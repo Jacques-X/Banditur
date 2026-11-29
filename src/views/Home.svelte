@@ -2,7 +2,7 @@
   import { projects, eventWork, useEvent } from '../lib/projects.svelte.js';
   import { studioJobs } from '../lib/studio-jobs.svelte.js';
   import { openProject } from '../lib/handoff.svelte.js';
-  import { app, go, openTool, openSettings, profileName, ls } from '../lib/app.svelte.js';
+  import { app, go, openTool, openSettings, ls } from '../lib/app.svelte.js';
   import { longDateWithDay, DAYS } from '../lib/format.js';
   import { withoutShown, resumeCards } from './home/home.js';
   import { cal, eventsFor, slotsFor, today } from './kalendarju/calendar.svelte.js';
@@ -55,7 +55,6 @@
     if (!comps && (isTauri || isMock())) invoke('components_status').then(c => (comps = c)).catch(() => {});
   });
   const setup = $derived([
-    { done: !!(app.profiles.length && app.profileId), label: 'Agħżel il-profil', hint: 'Is-sett ta’ Xogħol u Kalendarju li qed taħdem fuqu (fuq ix-xellug tal-bar; Settings → Profili)', act: 'Profili', run: () => openSettings('profili') },
     { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Ritratti', act: 'Watermarks', run: () => openSettings('marki') },
     { done: !comps || (comps.engine !== 'missing' && comps.model !== 'missing'), label: 'Installa l-engine u l-model tat-traskrizzjoni', hint: 'npm run build:local fil-folder tal-proġett', act: 'Components', run: () => openSettings('aggornamenti') },
   ]);

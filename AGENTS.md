@@ -23,7 +23,7 @@ is not project documentation. Do not add other Markdown files; `update.md`-style
 
 **Banditur** — a Tauri 2 desktop app (Rust + Svelte 5), fully local since 2.2.0: post-production (Ritratti: RAW → JPG
 and watermarking, Maltese transcription and subtitles, Murtali, post maker, YouTube download) and planning (Kalendarju
-with campaigns and planned posts, Xogħol to-do boards, per-profile). **Supabase and Vercel are gone**; scheduling,
+with campaigns and planned posts, Xogħol to-do boards). **Supabase and Vercel are gone**; scheduling,
 publishing, the archive and sharing return with an own server (DECISIONS.md, 2026-11-27). `backend/` stays as a
 **reference only** (not deployed, not called by the app, not part of a release). The UI is Maltese with English
 technical terms. Transcription targets macOS Apple Silicon only.
@@ -118,7 +118,7 @@ Module-by-module detail: README → Technical reference → Frontend modules / N
   (`timing_source: "whisper"` otherwise). The aligner and its model are non-commercial licensed.
 - Transcription is **one long-lived worker** (sidecar serve mode): the model stays loaded between videos, every event
   carries the request id, one request at a time, stopped after 1 unused minute (after warming or after a request) or by `cancel_transcribe`. `CORE_API` is 5.
-- Xogħol and Kalendarju are local only. Profiles are a local list (`banditur_profiles`, `lib/profiles.js`): never rename an id, because both stores key their data by it; removing a profile only hides its data. Undo-in-the-toast puts the saved localStorage value back (`lib/undo.js`).
+- Xogħol and Kalendarju are local only. There is no profile switcher; data is still keyed by a profile id (`app.profileId`, the one last in use, `lib/profiles.js`): never rename an id or drop the key, or stored data disappears from view. Undo-in-the-toast puts the saved localStorage value back (`lib/undo.js`).
 - Kalendarju **campaigns and planned posts (slots)** ride on the same local store; rules in `backend/api/_lib/event-rules.js` (imported), maths in `views/kalendarju/campaigns.js`. A slot's status is set by hand; *Ippubblikat* (`done`) means it went out, is closed for work (`isOpen`) but still counts for weekly targets and gaps. `post_id` stays in the data and is unused.
 - The sidecar finds ffmpeg itself (`_find_ffmpeg()`: imageio-ffmpeg first) because app bundles launch with a minimal `PATH`.
 - **Murtali** (`views/murtali/`, `src-tauri/src/fireworks.rs`, `sidecar/fireworks*.py`) detects from the sound plus a light peak: Python measures (audio curves, and a `light` curve from a 10 fps 32×18 grey decode of the picture; empty when the video can't be read), `segments.js` decides (`withLight`: a sound counts only after a light peak within the distance window), so a slider re-segments instantly. Saved projects without `curves.light` are re-analysed once on open. The video is never re-encoded except in the two exports (own sound only, no music); one Murtali analysis or export at a time; it never starts the Whisper model. `aresample` after `loudnorm` fails in ffmpeg 4.4: pin the format with `aformat` instead. A project LUT (`.cube`) goes through `sidecar/lut.py` (copied to `lut.cube` in the work folder — never put a user path inside a filter graph) and is previewed by `views/murtali/LutPreview.svelte` (WebGL2); the `<video>` uses `crossorigin="anonymous"` for that and falls back without it.

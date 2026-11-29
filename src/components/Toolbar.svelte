@@ -1,7 +1,7 @@
 <script>
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
-  import { app, go, openTool, openSettings, TOOLS, setProfile, profileName } from '../lib/app.svelte.js';
+  import { app, go, openTool, openSettings, TOOLS } from '../lib/app.svelte.js';
   import { toolbarActive } from '../lib/video-parts.js';
 
   import { upd } from '../lib/updates.svelte.js';
@@ -9,9 +9,6 @@
 
   // A dot on the Settings button while commits wait on GitHub or an update was built but not installed.
   const update = $derived(needsAttention(upd.status) && !upd.running);
-
-  let profileOpen = $state(false);
-  let profileWrap = $state();
 
   // Every screen is one click away. Labels fold into icons as the window narrows (see the CSS).
   const social = [
@@ -36,64 +33,17 @@
   onMount(() => {
     const ro = new ResizeObserver(() => fit());
     ro.observe(barEl);
-    const closeFor = (e) => { if (e.detail !== profileWrap) profileOpen = false; };
-    window.addEventListener('banditur:menu-open', closeFor);
-    return () => { ro.disconnect(); window.removeEventListener('banditur:menu-open', closeFor); };
+    return () => ro.disconnect();
   });
-  // A longer profile name changes what fits.
-  $effect(() => { profileName(); untrack(fit); });
-
-  function outside(e) {
-    if (profileOpen && !profileWrap?.contains(e.target)) profileOpen = false;
-  }
-  function menuKeys(e, close) {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = [...e.currentTarget.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')];
-    const i = items.indexOf(document.activeElement);
-    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-  }
-  function focusFirst(node) { node.querySelector('[role^="menuitem"]')?.focus(); }
 </script>
 
-<svelte:window onclick={outside} />
 
 <header class="bar" data-tauri-drag-region bind:this={barEl}>
   <!-- room for the macOS traffic lights (titleBarStyle: Overlay) -->
   <div class="side-l" data-tauri-drag-region bind:this={leftEl}>
     <div class="lights" data-tauri-drag-region aria-hidden="true"></div>
 
-    <div class="wrap" bind:this={profileWrap}>
-      {#if app.profiles.length < 2}
-        <span class="profile plain" title="Il-profil li qed taħdem fuqu">
-          <span class="swatch" aria-hidden="true">{profileName().slice(0, 1)}</span>
-          <span class="truncate">{profileName()}</span>
-        </span>
-      {:else}
-      <button class="profile" type="button" aria-haspopup="menu" aria-expanded={profileOpen}
-              onclick={() => { profileOpen = !profileOpen; if (profileOpen) window.dispatchEvent(new CustomEvent('banditur:menu-open', { detail: profileWrap })); }} title="Il-profil li qed taħdem fuqu">
-        <span class="swatch" aria-hidden="true">{profileName().slice(0, 1)}</span>
-        <span class="truncate">{profileName()}</span>
-        <Icon name="chevron" size={12} stroke={2.2} />
-      </button>
-      {/if}
-      {#if profileOpen && app.profiles.length >= 2}
-        <div class="menu left" role="menu" aria-label="Profili" tabindex="-1" onkeydown={e => menuKeys(e, () => (profileOpen = false))} use:focusFirst>
-          <div class="menu-h">Profiles</div>
-          {#each app.profiles as p (p.id)}
-            <button role="menuitemradio" aria-checked={p.id === app.profileId} type="button"
-                    onclick={() => { setProfile(p.id); profileOpen = false; }}>
-              <span class="check">{p.id === app.profileId ? '✓' : ''}</span>{p.name || p.id}
-            </button>
-          {/each}
-          <div class="sep" role="separator"></div>
-          <button role="menuitem" type="button" onclick={() => { profileOpen = false; openSettings('profili'); }}>
-            <span class="check"></span>Immaniġġja l-profili…
-          </button>
-        </div>
-      {/if}
-    </div>
+    <span class="brand" data-tauri-drag-region><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
   </div>
 
   <nav class="tabs {mode}" aria-label="Navigazzjoni" bind:this={navEl}>
@@ -136,16 +86,9 @@
     background: var(--bar); border-bottom: 1px solid var(--line);
   }
   .lights { width: 64px; align-self: stretch; }
-  .wrap { position: relative; }
-  .profile {
-    min-width: 0; display: flex; align-items: center; gap: 8px; max-width: 240px; height: 30px; padding: 0 10px 0 6px;
-    border-radius: 7px; border: 1px solid var(--line-strong); background: var(--card); color: var(--fg); font-weight: 600;
-  }
-  .profile.plain { border-color: transparent; background: transparent; padding-left: 0; }
-  .sep { height: 1px; background: var(--line-soft); margin: 4px 6px; }
+  .brand { min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; color: var(--fg); font-weight: 600; }
   .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
   .side-l { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .side-l .wrap { min-width: 0; }
   .side-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
   .tabs { display: flex; align-items: center; background: var(--track); border-radius: 9px; padding: 3px; }
   .tab {
@@ -169,17 +112,4 @@
   .updot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); border: 1.5px solid var(--bar, var(--card)); }
   .gear:hover, .gear[aria-current="page"] { background: var(--track); color: var(--fg); }
 
-  .menu {
-    position: absolute; top: calc(100% + 8px); z-index: 50; min-width: 220px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop);
-    padding: 6px; display: flex; flex-direction: column; outline: none;
-  }
-  .menu.left { left: 0; }
-  .menu-h { font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 10px 4px; }
-  .menu button {
-    display: flex; align-items: center; gap: 12px; text-align: left; padding: 9px 10px; border: 0; border-radius: 8px;
-    background: none; color: var(--fg);
-  }
-  .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: none; }
-  .menu .check { width: 14px; color: var(--accent-fg); font-weight: 700; }
 </style>

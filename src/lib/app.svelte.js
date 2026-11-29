@@ -1,7 +1,7 @@
-// App-wide state: where the user is, settings, profiles, theme, toasts and the
+// App-wide state: where the user is, settings, the profile id, theme, toasts and the
 // confirm dialog. Views read and write `app` directly.
 
-import { PROFILES_KEY, seedProfiles, addProfile, renameProfile, removeProfile } from './profiles.js';
+import { seedProfiles } from './profiles.js';
 import { VIDEO_PARTS, resolveTool, restoreTool, isVideoPart } from './video-parts.js';
 
 const ls = {
@@ -37,7 +37,6 @@ export const app = $state({
   videoPart: savedVideoPart,     // the Video tab's last part
   settingsSection: 'sistema',
   palette: false, // the ⌘K box
-  profiles: initialProfiles.list,
   profileId: initialProfiles.current,
   theme: ls.get('banditur_theme', 'system'),          // system | light | dark
   studioDark: ls.get('banditur_studio_dark', '1') === '1',
@@ -78,24 +77,10 @@ export function effectiveTheme() {
 export function setTheme(t) { app.theme = t; ls.set('banditur_theme', t); }
 export function setStudioDark(on) { app.studioDark = on; ls.set('banditur_studio_dark', on ? '1' : '0'); }
 
-// ── Profiles (kept on this Mac, see profiles.js) ───────────────────────────
-function persistProfiles() { ls.set(PROFILES_KEY, JSON.stringify($state.snapshot(app.profiles))); }
-export function setProfile(id) {
-  app.profileId = id;
-  ls.set('banditur_profile_id', id);
-}
-export const profileName = (id = app.profileId) => app.profiles.find(p => p.id === id)?.name || id;
-export function createProfile(name) {
-  const { list, id } = addProfile(app.profiles, name);
-  app.profiles = list; persistProfiles();
-  return id;
-}
-export function renameProfileTo(id, name) { app.profiles = renameProfile(app.profiles, id, name); persistProfiles(); }
-/** Takes the profile out of the list. Its Xogħol and Kalendarju data stays stored; adding the same id back shows it again. */
-export function deleteProfile(id) {
-  app.profiles = removeProfile(app.profiles, id); persistProfiles();
-  if (app.profileId === id) setProfile(app.profiles[0].id);
-}
+// ── Profile ─────────────────────────────────────────────────────────────────
+// There is no profile switcher any more: the app keeps showing the profile that was last in use. Xogħol,
+// Kalendarju, projects and the Posts brand are still stored per profile id, so other profiles' data stays
+// on this Mac, untouched and hidden.
 
 // ── Toasts ─────────────────────────────────────────────────────────────────
 export const toasts = $state([]);

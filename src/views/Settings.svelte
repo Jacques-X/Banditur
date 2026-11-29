@@ -3,7 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount } from './marka/packs.svelte.js';
-  import { app, toast, confirm, setTheme, setStudioDark, TOOLS, createProfile, renameProfileTo, deleteProfile, setProfile } from '../lib/app.svelte.js';
+  import { app, toast, confirm, setTheme, setStudioDark, TOOLS } from '../lib/app.svelte.js';
   import { health, runHealth } from '../lib/health.svelte.js';
   import { invoke } from '../lib/tauri.js';
   import { ago } from '../lib/format.js';
@@ -14,7 +14,7 @@
 
   let { active } = $props();
   const SECTIONS = [
-    ['sistema', 'Sistema'], ['profili', 'Profili'], ['dehra', 'Dehra'],
+    ['sistema', 'Sistema'], ['dehra', 'Dehra'],
     ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
@@ -22,18 +22,6 @@
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
 
-  // ── Profiles (kept on this Mac: each one has its own Xogħol boards and Kalendarju) ──
-  let newProfile = $state('');
-  function addProfileNow() {
-    const id = createProfile(newProfile);
-    if (!id) return;
-    newProfile = '';
-    toast('Profil miżjud.', 'ok');
-  }
-  async function removeProfileNow(p) {
-    if (!await confirm(`Tneħħi l-profil “${p.name}” mil-lista? Il-boards u l-kalendarju tiegħu jibqgħu miżmuma fuq dan il-Mac u jerġgħu jidhru jekk iżżid profil bl-istess id (“${p.id}”).`, { yes: 'Neħħi', no: 'Żomm', danger: true })) return;
-    deleteProfile(p.id);
-  }
   // ── Installed pieces (engine and model live outside the app: npm run build:local) ──
   let comps = $state(null);
   $effect(() => {
@@ -95,25 +83,6 @@
         {/each}
       </div>
       <p class="help">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
-
-    {:else if app.settingsSection === 'profili'}
-      <div class="h"><h2>Profili</h2></div>
-      <p class="help">Kull profil għandu l-boards ta’ Xogħol u l-kalendarju tiegħu. Jinżammu fuq dan il-Mac biss. Il-profil li qed taħdem fuqu hu fuq ix-xellug tal-bar ta’ fuq.</p>
-      <div class="card list">
-        {#each app.profiles as p (p.id)}
-          <div class="prow">
-            <input class="input pname" aria-label="Isem tal-profil {p.id}" value={p.name} maxlength="60"
-                   onchange={e => { renameProfileTo(p.id, e.currentTarget.value); e.currentTarget.value = app.profiles.find(x => x.id === p.id)?.name || p.name; }} />
-            <span class="mono muted small">{p.id}</span>
-            {#if p.id === app.profileId}<span class="pill ok">Qed jintuża</span>{:else}<button class="btn sm" type="button" onclick={() => setProfile(p.id)}>Uża</button>{/if}
-            <button class="btn ghost sm" type="button" disabled={app.profiles.length < 2} onclick={() => removeProfileNow(p)}>Neħħi</button>
-          </div>
-        {/each}
-      </div>
-      <form class="card form add" onsubmit={e => { e.preventDefault(); addProfileNow(); }}>
-        <label class="label" for="np-name">Profil ġdid</label>
-        <div class="actions"><input id="np-name" class="input" bind:value={newProfile} placeholder="Isem (eż. Żgħażagħ)" maxlength="60" /><button class="btn primary" type="submit" disabled={!newProfile.trim()}>Żid</button></div>
-      </form>
 
     {:else if app.settingsSection === 'dehra'}
       <div class="h"><h2>Dehra</h2></div>
@@ -225,8 +194,6 @@
   .chk.error { background: var(--danger-bg); } .chk.error .dot { background: var(--danger); }
   .ct { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .form { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-  .pname { flex: 1; min-width: 0; }
-  .add .actions .input { flex: 1; }
   .pieces { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
   .pieces th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line-soft); }
   .pieces td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
@@ -236,8 +203,6 @@
   .commits { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
   .logtail { margin: 8px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 8px; color: var(--fg); }
   .list { overflow: hidden; }
-  .prow { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
-  .prow:last-child { border-bottom: 0; }
   .themes { display: flex; gap: 12px; }
   .theme { width: 160px; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-align: left; }
   .theme[aria-checked="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }

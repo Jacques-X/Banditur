@@ -28,7 +28,7 @@
       { title: 'Awdjo', hint: 'Video → vuċi nadifa', icon: 'video', keywords: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve', rank: 0, run: run(() => openTool('awdjo')) },
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
       { title: 'Import watermark pack', hint: 'Settings → Watermarks', icon: 'drop', keywords: 'bwpack', rank: 1, run: run(() => openSettings('marki')) },
-      ...[['sistema', 'System'], ['profili', 'Profiles'], ['dehra', 'Appearance'], ['marki', 'Watermarks'], ['aggornamenti', 'Components'], ['shortcuts', 'Shortcuts']]
+      ...[['sistema', 'Sistema'], ['dehra', 'Dehra'], ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts']]
         .map(([id, label]) => ({ title: `Settings: ${label}`, hint: 'Settings', icon: 'sliders', key: id === 'sistema' ? '⌘,' : '', rank: 2, run: run(() => openSettings(id)) })),
     ];
     let events = [];

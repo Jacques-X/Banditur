@@ -862,3 +862,13 @@ Decision (the plan was `update.md`, mockups in one artboard per screen). Feature
 - **One field on YouTube.** A link downloads, any other text searches with yt-dlp `ytsearch5:` (no API key, top 5, no upload date because flat search has none). Trade-off: a search needs the network and yt-dlp, and a very new yt-dlp break shows as a search error like a download error.
 - **Esc closes, ⌘↵ saves** in the Kalendarju side panels; required fields show their error under the field and focus it (toasts are for results and failures). One menu open at a time; menus keep inside the window.
 - Not done from the plan: tasks are not listed on Home (Home has never shown them); the Murtali *Żid clip* button stays a disabled placeholder as before.
+
+
+## 2026-11-29 — Profiles removed from the interface
+Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" setup step, no profile name in the toolbar
+(it shows *Banditur*). The app opens the profile that was last in use and stays on it.
+- **Data kept, not merged.** Xogħol, Kalendarju, projects and the Posts brand are still stored per profile id; other
+  profiles' data stays on this Mac, hidden. Chosen over merging everything into one set so nothing is mixed by
+  accident; adding a switcher back would show it again.
+- `lib/profiles.js` stays (start-up seeding decides `app.profileId`), the profile CRUD in `app.svelte.js` is gone.
+

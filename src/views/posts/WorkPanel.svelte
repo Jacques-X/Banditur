@@ -167,7 +167,7 @@
   });
   function saveBrand() {
     ls.set(brandKey(), JSON.stringify({ name: brandName, color: brandColor, logo: brandLogo, caption: captionText }));
-    toast('Il-brand ġie miżmum għal dan il-profil.', 'ok');
+    toast('Il-brand ġie miżmum.', 'ok');
   }
   const addStarter = () => safe(async () => {
     const height = Number(format);
@@ -299,7 +299,7 @@
     <button class="btn sm" type="button" disabled={busy} onclick={exportPack}>Export templates…</button>
     <button class="btn sm" type="button" disabled={busy} onclick={importPack}>Import templates…</button>
   </div>
-  <div class="pm-field"><label class="form-label" for="pm-work-brand">Brand ta’ dan il-profil</label><input id="pm-work-brand" class="form-input" placeholder="Isem" disabled={busy} bind:value={brandName} /><input type="color" aria-label="Kulur tal-brand" disabled={busy} bind:value={brandColor} /><button class="btn sm" type="button" disabled={busy} onclick={pickLogo}>Agħżel logo…</button><button class="btn sm" type="button" disabled={busy} onclick={saveBrand}>Żomm il-brand</button></div>
+  <div class="pm-field"><label class="form-label" for="pm-work-brand">Brand</label><input id="pm-work-brand" class="form-input" placeholder="Isem" disabled={busy} bind:value={brandName} /><input type="color" aria-label="Kulur tal-brand" disabled={busy} bind:value={brandColor} /><button class="btn sm" type="button" disabled={busy} onclick={pickLogo}>Agħżel logo…</button><button class="btn sm" type="button" disabled={busy} onclick={saveBrand}>Żomm il-brand</button></div>
   <div class="pm-field"><label class="form-label" for="pm-work-names">Batch · isem wieħed kull linja, fl-ordni tar-ritratti</label><textarea id="pm-work-names" class="form-input" disabled={busy} bind:value={names} oninput={invalidateBatch}></textarea><div class="pm-row"><button class="btn sm" type="button" disabled={busy} onclick={pickBatch}>Agħżel ritratti…</button><button class="btn sm" type="button" disabled={busy} onclick={importCsv}>Importa CSV…</button><button class="btn sm" type="button" disabled={busy} onclick={review}>Ivverifika</button></div><div role="status">
       {#if batchRows.length}
         {#each batchRows as r, i}
