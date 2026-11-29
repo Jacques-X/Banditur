@@ -89,7 +89,10 @@
   }));
 
   function show(path) {
-    video.src = fileSrc(path);
+    // A fresh address per open: WKWebView can otherwise reuse a cached copy of the file (e.g. the speaker
+    // cut-out's crossorigin twin, subtitles/mirror.js) and play the sound with no picture.
+    const u = fileSrc(path);
+    video.src = u ? `${u}${u.includes('?') ? '&' : '?'}open=${Date.now()}` : u;
     open = true;
   }
   function close() {

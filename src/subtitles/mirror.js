@@ -15,6 +15,11 @@ export function needsSeek(vt, mt, playing) {
   return Math.abs(vt - mt) > (playing ? DRIFT_PLAYING : DRIFT_PAUSED);
 }
 
+/** The twin's own address for the same file, so WebKit never shares one cached (crossorigin) copy between the two. */
+export function twinSrc(src) {
+  return `${src}${src.includes('?') ? '&' : '?'}twin=1`;
+}
+
 /** `host`: an element in the page to hold the twin; `onFrame`: called when the twin has a new frame to draw. */
 export function createMirror(video, host, onFrame = () => {}) {
   const m = document.createElement('video');
@@ -28,16 +33,18 @@ export function createMirror(video, host, onFrame = () => {}) {
   host.appendChild(m);
   let failed = false;
 
+  let of = null;   // the visible video's src the twin was loaded for
   function syncSrc() {
-    const s = video.getAttribute('src');
-    if ((m.getAttribute('src') || null) === (s || null)) return;
+    const s = video.getAttribute('src') || null;
+    if (of === s) return;
+    of = s;
     failed = false;
-    if (s) m.src = s;
+    if (s) m.src = twinSrc(s);
     else { m.removeAttribute('src'); m.load(); }
   }
   function sync() {
     syncSrc();
-    if (failed || !m.getAttribute('src')) return;
+    if (failed || !of) return;
     const playing = !video.paused && !video.ended;
     if (m.playbackRate !== video.playbackRate) m.playbackRate = video.playbackRate;
     if (needsSeek(video.currentTime, m.currentTime, playing)) {
