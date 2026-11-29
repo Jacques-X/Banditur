@@ -35,17 +35,18 @@ class FakeModel:
 
 class ChunkTests(unittest.TestCase):
     def test_short_audio_is_one_pass(self):
-        self.assertEqual(ch.plan_chunks(48000 * 3, 48000), (48000 * 3, [0]))
-        self.assertEqual(ch.plan_chunks(48000 * 5, 48000), (48000 * 5, [0]))
+        short = int(48000 * ch.CHUNK_SECONDS)
+        self.assertEqual(ch.plan_chunks(short - 4800, 48000), (short - 4800, [0]))
+        self.assertEqual(ch.plan_chunks(short, 48000), (short, [0]))
 
     def test_plan_covers_every_sample_with_fixed_size_chunks(self):
         for length in (5 * 16000 + 1, 12 * 16000 + 123, 61 * 16000, 600 * 16000 + 7):
             chunk, starts = ch.plan_chunks(length, 16000)
-            self.assertEqual(chunk, 5 * 16000)
+            self.assertEqual(chunk, int(ch.CHUNK_SECONDS * 16000))
             self.assertEqual(starts[0], 0)
             self.assertEqual(starts[-1] + chunk, length)
             self.assertTrue(all(b > a for a, b in zip(starts, starts[1:])))
-            self.assertTrue(all(b - a <= chunk - 2.5 * 16000 + 1 for a, b in zip(starts, starts[1:])))   # always overlapping
+            self.assertTrue(all(b - a <= chunk - ch.OVERLAP_SECONDS * 16000 + 1 for a, b in zip(starts, starts[1:])))   # always overlapping
 
     def test_bad_plans_are_refused(self):
         with self.assertRaises(ValueError):
@@ -73,7 +74,7 @@ class ChunkTests(unittest.TestCase):
         self.assertTrue(np.isfinite(y).all())
         self.assertGreaterEqual(y.min(), 1.0 - 1e-5)
         self.assertLessEqual(y.max(), len(calls) + 1e-5)
-        self.assertEqual(set(calls), {rate * 5})
+        self.assertEqual(set(calls), {int(rate * ch.CHUNK_SECONDS)})
 
     def test_progress_and_cancel(self):
         x = np.zeros(8000 * 20, dtype=np.float32)

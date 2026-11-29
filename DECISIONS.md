@@ -833,3 +833,22 @@ Decision (user): a third Video part that gives, for each dropped video, a new fi
 - **Keyword line fits the frame.** The big line shrinks (down to 0.6) instead of wrapping when the keyword is long; the cue splitter and the *lines* check use `fitLimits()` (3 lines) for this layout, so 5 words are not cut into 2-line captions.
 - **Export = preview, one event per word.** libass cannot animate one word's position inside a line, and measuring text in JS would not match libass. So every word gets its own ASS event with the whole caption in it (libass lays it out) and all other words transparent; the event is moved (`\move`) and faded (`\t` on the alphas) and the keyword line scaled (`\t` on `\fscx\fscy`), in short linear pieces because libass has no easing. Cost: about 5–9 events per word. A zero-width invisible run keeps the keyword line's height fixed while it is scaled, otherwise the lines around it drifted by about 5 % of the keyword's size. Checked against real libass renders: words rise about 0.5 em and fade in, the keyword grows, no jumps between events, and the preview's text lands within about 4 px (of 1920) of the render. Not identical: glyph rasterisation, and `-webkit-text-stroke`/shadow rendering differ a little; the keyword scale of a second keyword word that is spoken later follows the line's scale (it is a line-level scale, starting when the first keyword word is spoken).
 - **Existing data keeps its look.** A stored look, saved style (`saved:`), session look or `.bstyle` import whose preset is `deheb` keeps every value and becomes `custom` (never snaps to Dinamiku); a caption whose own preset (`cue.style`) is `deheb` gets Deheb's animation layers (`active` word effect) as its own look on load (`migrateCueStyles`), and `effectiveLook` applies the same values for anything not yet migrated. Other unknown preset ids still start from the default, which is now Dinamiku.
+
+## 2026-11-29 — The transcription model unloads after 1 unused minute
+Decision (user: "1 min unused unload").
+- Before, opening Traskrittura warmed the model (~1 GB) and only a finished transcription started the 10-minute
+  idle timer, so a model warmed but never used stayed in memory until the app quit. Now `preload_transcribe`
+  starts the same timer (`stop_when_idle`), and `IDLE_STOP` is 60 s for both cases.
+- **Trade-off:** coming back to transcribe after more than a minute (e.g. after editing captions) loads the model
+  again, a few seconds' wait.
+
+## 2026-11-29 — Awdjo: 2.5 s chunks and a small MLX cache
+Supersedes the 5 s chunk size above (user: the engine used 5.12 GB while cleaning).
+- Memory is set by the dense encoder, which runs on the full-resolution spectrogram (at 48 kHz a 5 s chunk is
+  ~1000 frames × 961 bins × up to 320 channels, over 1 GB per intermediate), not by the 9.6M weights. It grows with
+  the chunk length, so chunks are now 2.5 s with 1.25 s overlap (still well inside the < 10 s training clips).
+- MLX keeps freed GPU buffers cached for reuse, which held the peak for the whole job: `MlxEnhancer` sets a
+  256 MB cache limit and clears the cache after every chunk.
+- **Trade-off:** shorter context per chunk (a possible small quality change, to be listened for) and more chunk
+  boundaries; the total model work is the same.
+

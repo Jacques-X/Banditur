@@ -105,11 +105,27 @@ class MlxEnhancer:
 
     def __init__(self, model, mx):
         self.model, self.mx = model, mx
+        # MLX keeps freed GPU buffers for reuse; without a limit that cache holds the largest chunk's
+        # memory for the whole job (GBs). Keep it small and empty it after every chunk.
+        _mlx_call(mx, "set_cache_limit", 256 * 1024 * 1024)
 
     def enhance_chunk(self, clip, rate):
         r = self.model.enhance_chunk(self.mx.array(clip), rate)
         self.mx.eval(r)
-        return np.array(r)
+        out = np.array(r)
+        del r
+        _mlx_call(self.mx, "clear_cache")
+        return out
+
+
+def _mlx_call(mx, name, *args):
+    """mx.<name>(...) on current MLX, mx.metal.<name>(...) on older versions; nothing if neither exists."""
+    fn = getattr(mx, name, None) or getattr(getattr(mx, "metal", None), name, None)
+    if fn is not None:
+        try:
+            fn(*args)
+        except Exception:
+            pass
 
 
 class Job:

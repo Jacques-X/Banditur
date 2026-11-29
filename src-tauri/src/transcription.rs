@@ -2,8 +2,8 @@
 //! model once and then takes one JSON request per stdin line. Every event it prints carries
 //! the request's id; only events for the request in flight reach the window
 //! (`transcribe-update`). The worker is started ahead (`preload_transcribe`), restarted once if
-//! a request cannot be written to it, stopped by `cancel_transcribe`, and stopped after ten idle
-//! minutes to give the memory back. An older engine that handles one request and exits still
+//! a request cannot be written to it, stopped by `cancel_transcribe`, and stopped after one
+//! unused minute (after warming or after a request) to give the memory back. An older engine that handles one request and exits still
 //! works: its events get the id added here, and the next request starts a new process.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +15,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 
 const EVENT: &str = "transcribe-update";
-const IDLE_STOP: Duration = Duration::from_secs(10 * 60);
+/// How long the loaded model may sit unused (warmed or after a request) before the engine stops.
+const IDLE_STOP: Duration = Duration::from_secs(60);
 
 struct Worker {
     child: CommandChild,
@@ -112,6 +113,13 @@ fn stop_worker(app: &AppHandle, generation: Option<u64>) {
 fn finish(app: &AppHandle, generation: u64) {
     let state = app.state::<TxState>();
     *lock(&state.current) = None;
+    stop_when_idle(app, generation);
+}
+
+/// Count from now: stop the worker of `generation` once it has had no request for `IDLE_STOP`.
+/// A later request or warm-up moves `last_used`, so an older timer then does nothing.
+fn stop_when_idle(app: &AppHandle, generation: u64) {
+    let state = app.state::<TxState>();
     *lock(&state.last_used) = Some(Instant::now());
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -199,7 +207,17 @@ fn read_worker(
 /// Warm the model before the user picks a file.
 #[tauri::command]
 pub(crate) async fn preload_transcribe(app: AppHandle) -> Result<(), String> {
-    ensure_worker(&app)
+    ensure_worker(&app)?;
+    // A warmed model that is never used is unloaded too (no request yet = no `finish`).
+    let state = app.state::<TxState>();
+    if lock(&state.current).is_some() {
+        return Ok(());
+    }
+    let generation = lock(&state.worker).as_ref().map(|w| w.generation);
+    if let Some(generation) = generation {
+        stop_when_idle(&app, generation);
+    }
+    Ok(())
 }
 
 #[tauri::command]

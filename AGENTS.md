@@ -117,7 +117,7 @@ Module-by-module detail: README → Technical reference → Frontend modules / N
 - Release engine bundles exclude `torch`, `torchaudio`, `scipy`, `hf_xet`, `transformers`, `tokenizers`, `nltk`, `ctc_forced_aligner` and `pyannote` (the build script fails if any is present; `huggingface_hub`, `safetensors`, `numba`, `tiktoken` stay, mlx-whisper needs them), so the MASRI alignment pass runs only in dev
   (`timing_source: "whisper"` otherwise). The aligner and its model are non-commercial licensed.
 - Transcription is **one long-lived worker** (sidecar serve mode): the model stays loaded between videos, every event
-  carries the request id, one request at a time, stopped after 10 idle minutes or by `cancel_transcribe`. `CORE_API` is 5.
+  carries the request id, one request at a time, stopped after 1 unused minute (after warming or after a request) or by `cancel_transcribe`. `CORE_API` is 5.
 - Xogħol and Kalendarju are local only. Profiles are a local list (`banditur_profiles`, `lib/profiles.js`): never rename an id, because both stores key their data by it; removing a profile only hides its data. Undo-in-the-toast puts the saved localStorage value back (`lib/undo.js`).
 - Kalendarju **campaigns and planned posts (slots)** ride on the same local store; rules in `backend/api/_lib/event-rules.js` (imported), maths in `views/kalendarju/campaigns.js`. A slot's status is set by hand; *Ippubblikat* (`done`) means it went out, is closed for work (`isOpen`) but still counts for weekly targets and gaps. `post_id` stays in the data and is unused.
 - The sidecar finds ffmpeg itself (`_find_ffmpeg()`: imageio-ffmpeg first) because app bundles launch with a minimal `PATH`.

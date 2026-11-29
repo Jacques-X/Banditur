@@ -13,8 +13,10 @@ import numpy as np
 # Sample rates the model accepts (Hz); anything else is resampled to FALLBACK_RATE.
 SUPPORTED_RATES = (8000, 16000, 22050, 24000, 32000, 44100, 48000)
 FALLBACK_RATE = 48000
-CHUNK_SECONDS = 5.0
-OVERLAP_SECONDS = 2.5
+# Memory grows with the chunk: the encoder works on the full-resolution spectrogram (at 48 kHz, 2.5 s is
+# ~500 frames x 961 bins x up to 320 channels), so chunks stay short; half of each chunk overlaps the next.
+CHUNK_SECONDS = 2.5
+OVERLAP_SECONDS = 1.25
 
 LAYOUT_CHANNELS = {
     "mono": 1, "stereo": 2, "2.1": 3, "3.0": 3, "3.0(back)": 3, "4.0": 4, "quad": 4, "quad(side)": 4,
