@@ -1,5 +1,5 @@
 <script>
-  // The Reel: the ticked fireworks in the order they will play (drag to reorder, or use the arrows),
+  // The Reel panel (right side of Murtali): the ticked fireworks in the order they will play (drag to reorder, or use the arrows),
   // a counter that guides toward 6-7, "Agħżel l-aqwa 7", "L-istess għal kollha" and the platform checks.
   import { clock, duration, aimed } from './reel.js';
   import { fileSrc } from '../../lib/tauri.js';
@@ -18,7 +18,8 @@
     <strong>{FW.reelStrip}</strong>
     <span class="count" role="status">{FW.reelCount(reel.length)}</span>
     <span class="muted small">{clock(total)}</span>
-    <span class="spacer"></span>
+  </div>
+  <div class="acts">
     <button class="btn sm" type="button" onclick={onbest}>{FW.best7}</button>
     <button class="btn sm" type="button" disabled={!canCopyCrop} onclick={oncopy}>{FW.sameForAll}</button>
   </div>
@@ -54,13 +55,14 @@
   .reel { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
   .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .count { font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--ok-bg); color: var(--ok-fg); font-size: 12px; }
-  .strip { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-  .chip { flex: 0 0 auto; width: 96px; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { flex: 0 0 auto; width: 88px; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
   .chip.sel .pic { outline: 2px solid var(--accent); }
   .chip.over { box-shadow: -3px 0 0 var(--accent); }
-  .pic { position: relative; width: 96px; height: 54px; border: 0; padding: 0; border-radius: 6px; background: #0c0d10; overflow: hidden; cursor: grab; }
+  .pic { position: relative; width: 88px; height: 50px; border: 0; padding: 0; border-radius: 6px; background: #0c0d10; overflow: hidden; cursor: grab; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .n { position: absolute; left: 4px; top: 3px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 4px; padding: 0 5px; }
+  .n { position: absolute; left: 4px; top: 3px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent-fill); border-radius: 4px; padding: 0 5px; }
   .na { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; text-align: center; color: #fff; background: #000a; }
   .ctl { display: flex; justify-content: space-between; }
 </style>

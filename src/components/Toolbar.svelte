@@ -36,7 +36,9 @@
   onMount(() => {
     const ro = new ResizeObserver(() => fit());
     ro.observe(barEl);
-    return () => ro.disconnect();
+    const closeFor = (e) => { if (e.detail !== profileWrap) profileOpen = false; };
+    window.addEventListener('banditur:menu-open', closeFor);
+    return () => { ro.disconnect(); window.removeEventListener('banditur:menu-open', closeFor); };
   });
   // A longer profile name changes what fits.
   $effect(() => { profileName(); untrack(fit); });
@@ -63,13 +65,20 @@
     <div class="lights" data-tauri-drag-region aria-hidden="true"></div>
 
     <div class="wrap" bind:this={profileWrap}>
+      {#if app.profiles.length < 2}
+        <span class="profile plain" title="Il-profil li qed taħdem fuqu">
+          <span class="swatch" aria-hidden="true">{profileName().slice(0, 1)}</span>
+          <span class="truncate">{profileName()}</span>
+        </span>
+      {:else}
       <button class="profile" type="button" aria-haspopup="menu" aria-expanded={profileOpen}
-              onclick={() => (profileOpen = !profileOpen)} title="Il-profil li qed taħdem fuqu">
+              onclick={() => { profileOpen = !profileOpen; if (profileOpen) window.dispatchEvent(new CustomEvent('banditur:menu-open', { detail: profileWrap })); }} title="Il-profil li qed taħdem fuqu">
         <span class="swatch" aria-hidden="true">{profileName().slice(0, 1)}</span>
         <span class="truncate">{profileName()}</span>
         <Icon name="chevron" size={12} stroke={2.2} />
       </button>
-      {#if profileOpen}
+      {/if}
+      {#if profileOpen && app.profiles.length >= 2}
         <div class="menu left" role="menu" aria-label="Profili" tabindex="-1" onkeydown={e => menuKeys(e, () => (profileOpen = false))} use:focusFirst>
           <div class="menu-h">Profiles</div>
           {#each app.profiles as p (p.id)}
@@ -78,6 +87,10 @@
               <span class="check">{p.id === app.profileId ? '✓' : ''}</span>{p.name || p.id}
             </button>
           {/each}
+          <div class="sep" role="separator"></div>
+          <button role="menuitem" type="button" onclick={() => { profileOpen = false; openSettings('profili'); }}>
+            <span class="check"></span>Immaniġġja l-profili…
+          </button>
         </div>
       {/if}
     </div>
@@ -128,7 +141,9 @@
     min-width: 0; display: flex; align-items: center; gap: 8px; max-width: 240px; height: 30px; padding: 0 10px 0 6px;
     border-radius: 7px; border: 1px solid var(--line-strong); background: var(--card); color: var(--fg); font-weight: 600;
   }
-  .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+  .profile.plain { border-color: transparent; background: transparent; padding-left: 0; }
+  .sep { height: 1px; background: var(--line-soft); margin: 4px 6px; }
+  .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
   .side-l { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .side-l .wrap { min-width: 0; }
   .side-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
@@ -145,7 +160,7 @@
   .tabs.text .tab.social, .tabs.text .tab.studio { padding: 0 10px; }
   .tabs.icon .tab.social, .tabs.icon .tab.studio { padding: 0 9px; }
   .tab:hover { color: var(--fg); }
-  .tab[aria-current="page"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm); }
+  .tab[aria-current="page"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent); }
   :global(:root[data-theme="dark"]) .tab[aria-current="page"] { background: #33363E; }
   .sep { width: 1px; height: 16px; background: var(--line-strong); margin: 0 4px; }
   .find { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--muted); }

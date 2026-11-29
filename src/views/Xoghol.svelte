@@ -41,6 +41,12 @@
   const colIds = $derived(new Set(columns.map(c => c.id)));
   const openCount = $derived(board.tasks.filter(t => colIds.has(t.column_id) && t.column_id !== lastId).length);
 
+  // Open tasks per board (everything but the last column), for the board chips.
+  const openIn = (b) => {
+    const cols = sortedColumns(board.columns.filter((c) => c.board_id === b.id));
+    const ids = new Set(cols.slice(0, -1).map((c) => c.id));
+    return board.tasks.filter((t) => ids.has(t.column_id)).length;
+  };
   const money = $derived(budgetTotals(board.tasks.filter(t => colIds.has(t.column_id))));
 
   $effect(() => {
@@ -250,9 +256,6 @@
     {/if}
     <span class="spacer"></span>
     {#if boards.length}
-      <span class="muted small hint">{mode === 'gantt'
-        ? 'Kaxkar il-bar biex iċċaqlaq · it-truf biex tibdel id-dati'
-        : 'Ikklikkja biex teditja · kaxkar jew ⌥ + vleġeġ biex iċċaqlaq'}</span>
       <div class="seg" role="group" aria-label="Veduta">
         <button type="button" aria-pressed={mode === 'board'} onclick={() => setMode('board')}>Board</button>
         <button type="button" aria-pressed={mode === 'gantt'} onclick={() => setMode('gantt')}>Gantt</button>
@@ -271,7 +274,7 @@
           <button type="button" role="tab" class="btab" data-board={b.id} aria-selected={b.id === board.boardId}
                   tabindex={b.id === board.boardId ? 0 : -1}
                   onclick={() => selectBoard(b.id)} ondblclick={() => { selectBoard(b.id); startRenameBoard(); }}
-                  onkeydown={e => tabKey(e, i)}>{b.title}</button>
+                  onkeydown={e => tabKey(e, i)}>{b.title}<span class="bcount">{openIn(b)}</span></button>
         {/if}
         {#if b.id === board.boardId && renamingBoard !== b.id}
           <span class="bmenu-wrap">
@@ -294,7 +297,7 @@
                  onblur={submitBoard}
                  onkeydown={e => { if (e.key === 'Enter') submitBoard(); if (e.key === 'Escape') { e.stopPropagation(); newBoard = null; } }} />
         {:else}
-          <button class="addtab" type="button" onclick={startBoard}><Icon name="plus" size={13} /> Board</button>
+          <button class="addtab" type="button" aria-label="Board ġdid" title="Board ġdid" onclick={startBoard}><Icon name="plus" size={13} /></button>
         {/if}
       {/if}
     </div>
@@ -325,6 +328,7 @@
     <div class="empty"><p class="muted">Qed jinħoloq il-board…</p></div>
   {:else if mode === 'gantt'}
     <GanttView {columns} {lastId} {today} title={current?.title} onopen={t => (editing = t)} />
+    <p class="foot muted small">Kaxkar il-bar biex iċċaqlaq · it-truf biex tibdel id-dati</p>
   {:else}
     <div class="board" bind:this={boardEl}>
       {#each columns as col (col.id)}
@@ -359,7 +363,10 @@
                         ondown={down} onopen={open} ontoggle={toggleItem} onkey={cardKey} />
             {/each}
             {#if drag?.colId === col.id && drag.index >= list.length}<div class="drop" style="height: {drag.h}px"></div>{/if}
-            {#if !list.length && !(drag?.colId === col.id)}<p class="none">M’hemm xejn hawn.</p>{/if}
+            {#if !list.length && !(drag?.colId === col.id) && adding !== col.id}
+              {#if col.id === lastId && columns.length > 1}<p class="dropHint">Kaxkar hawn il-kompiti lesti</p>
+              {:else}<p class="none">M’hemm xejn hawn.</p>{/if}
+            {/if}
           </div>
 
           {#if adding === col.id}
@@ -384,11 +391,12 @@
                    onblur={submitColumn}
                    onkeydown={e => { if (e.key === 'Enter') submitColumn(); if (e.key === 'Escape') { e.stopPropagation(); newColumn = null; } }} />
           {:else}
-            <button class="addbtn" type="button" onclick={startColumn}><Icon name="plus" size={14} /> Kolonna</button>
+            <button class="addbtn colbtn" type="button" onclick={startColumn}><Icon name="plus" size={14} /> Kolonna</button>
           {/if}
         </div>
       {/if}
     </div>
+    <p class="foot muted small">Ikklikkja biex teditja · kaxkar biex iċċaqlaq · ⌥ + vleġeġ bit-tastiera</p>
   {/if}
 </div>
 
@@ -407,7 +415,6 @@
   .head { padding: 18px 24px 12px; }
   .budget { font-size: 12px; font-weight: 600; color: var(--fg-2); background: var(--bg-sunken); border-radius: 6px; padding: 3px 8px; }
   .budget.over { background: var(--danger-bg); color: var(--danger-fg); }
-  .hint { margin-right: 8px; }
   .pad { padding: 0 24px; }
   .boards { display: flex; align-items: center; gap: 2px; padding: 0 24px 10px; flex-wrap: wrap; }
   .btab {
@@ -464,9 +471,12 @@
     background: transparent; color: var(--muted); font-weight: 600; text-align: left;
   }
   .addbtn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
-  .newcol { flex: 0 0 240px; }
-  .newcol .addbtn { margin: 0; width: 100%; border: 1px dashed var(--line-strong); }
+  .newcol { flex: 0 0 auto; }
+  .newcol .addbtn { margin: 0; height: 44px; padding: 0 14px; background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 12px; }
+  .newcol .input { height: 44px; width: 220px; }
+  .dropHint { margin: 2px 0 6px; padding: 14px 10px; font-size: 12px; text-align: center; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
+  .foot { margin: 0; padding: 0 24px 12px; flex-shrink: 0; }
+  .bcount { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--muted); }
   .drag-ghost { position: fixed; z-index: 90; pointer-events: none; transform: rotate(2deg); filter: drop-shadow(0 10px 22px rgba(16, 24, 40, .22)); }
-  :global(body.xg-dragging), :global(body.xg-dragging *) { cursor: grabbing !important; user-select: none !important; }
-  @media (max-width: 1100px) { .hint { display: none; } }
+  :global(body.xg-dragging), :global(body.xg-dragging *) { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 </style>

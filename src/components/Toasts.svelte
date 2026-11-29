@@ -39,7 +39,7 @@
     background: var(--fg); color: var(--bg); border-radius: 10px; box-shadow: var(--shadow-pop);
     animation: up .16s ease-out; line-height: 1.4;
   }
-  .dot { width: 8px; height: 8px; border-radius: 4px; background: #8AA4FF; flex-shrink: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); flex-shrink: 0; }
   .ok .dot { background: #5BD18B; }
   .warn .dot { background: #F2C14E; }
   .error .dot { background: #FF6B5E; }

@@ -4,7 +4,7 @@
   import { openPath } from '../lib/tauri.js';
 
   /** Progress, result and log of the photo runs of this `kind` (or list of kinds). */
-  let { kind, idle = 'Agħżel folder u ibda.', extra } = $props();
+  let { kind, idle = 'Agħżel folder u ibda.', extra, plan } = $props();
   const kinds = $derived(Array.isArray(kind) ? kind : [kind]);
   const mine = $derived(kinds.includes(job.kind));
   let logEl = $state();
@@ -27,6 +27,8 @@
     {#if job.result?.detail}<div class="notice {job.result.tone === 'error' ? 'danger' : job.result.tone}">{job.result.detail}</div>{/if}
   {:else if job.running}
     <div class="notice info">Għaddej xogħol ieħor. Dan jibda meta jispiċċa.</div>
+  {:else if plan}
+    {@render plan()}
   {:else}
     <div class="empty idle"><Icon name="image" size={30} stroke={1.4} /><span>{idle}</span></div>
   {/if}
@@ -45,7 +47,7 @@
   .top { display: flex; align-items: center; gap: 10px; min-height: 32px; }
   .title { font-size: 15px; font-weight: 600; }
   .idle { flex: 1; gap: 10px; }
-  .log { flex: 1; min-height: 120px; overflow: auto; border-radius: 10px; background: var(--card); border: 1px solid var(--line); padding: 10px 12px; line-height: 1.7; color: var(--fg-2); user-select: text; }
+  .log { flex: 1; min-height: 120px; overflow: auto; border-radius: 10px; background: var(--card); border: 1px solid var(--line); padding: 10px 12px; line-height: 1.7; color: var(--fg-2); -webkit-user-select: text; user-select: text; }
   .log .error { color: var(--danger-fg); }
   .log .warn { color: var(--warn-fg); }
   .log .ok { color: var(--fg-2); }

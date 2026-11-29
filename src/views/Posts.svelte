@@ -23,12 +23,10 @@
 </script>
 
 <div class="posts">
-  <div class="head"><h1>Posts</h1><span class="muted">Awguri, kondoljanzi u posts oħra li jirrepetu: template + ritratt + isem.</span></div>
   <div class="pm-host"><PostMaker bind:this={maker} {ontoast} /></div>
 </div>
 
 <style>
   .posts { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .head { display: flex; align-items: baseline; gap: 14px; padding: 18px 24px 8px; }
-  .pm-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .pm-host { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 16px; overflow-y: auto; }
 </style>

@@ -29,13 +29,17 @@
       }),
   );
   const load = $derived(perWeek(weeks, dated));
-  const most = $derived(Math.max(1, ...load));
+  // The weekly target line: the highest target among the campaigns shown (0 = none).
+  const target = $derived(Math.max(0, ...rows.map((r) => r.c.target || 0)));
+  const most = $derived(Math.max(1, target, ...load));
   const months = $derived.by(() => {
     const out = [];
     for (const [i, w] of weeks.entries()) {
       const m = w.slice(0, 7);
       if (!out.length || out.at(-1).m !== m) out.push({ m, i, n: 1 }); else out.at(-1).n++;
     }
+    // A partial first month has no room for its name.
+    if (out.length > 1 && out[0].n < 2) out[0].hide = true;
     return out;
   });
 </script>
@@ -44,7 +48,7 @@
   <div class="row head">
     <div class="name"></div>
     <div class="track">
-      <div class="months">{#each months as m (m.m)}<span style:grid-column="{m.i + 1} / span {m.n}">{MONTHS_SHORT[+m.m.slice(5) - 1]} {m.m.slice(0, 4)}</span>{/each}</div>
+      <div class="months">{#each months as m (m.m)}<span style:grid-column="{m.i + 1} / span {m.n}">{m.hide ? '' : MONTHS_SHORT[+m.m.slice(5) - 1]}</span>{/each}</div>
       <div class="weeks">{#each weeks as w (w)}<button type="button" class="wh" class:now={w <= today && today <= addDays(w, 6)} onclick={() => onpick(w, 'week')}>{+w.slice(8)}</button>{/each}</div>
     </div>
   </div>
@@ -85,9 +89,10 @@
     <div class="name"><span class="muted small">Posts ippjanati kollha<br />fil-ġimgħa</span></div>
     <div class="track">
       <div class="weeks loads">
+        {#if target}<span class="tline" style:bottom="calc(19px + (100% - 25px) * {target / most})" title="Mira: {target} fil-ġimgħa"></span>{/if}
         {#each load as n, i (weeks[i])}
           <button type="button" class="ld" onclick={() => onpick(weeks[i], 'week')} title="{n} fil-ġimgħa ta’ {short(weeks[i])}">
-            <span class="col" style:height="calc((100% - 16px) * {n / most})"></span><span class="mono">{n}</span>
+            {#if n > 0}<span class="col" style:height="calc((100% - 25px) * {n / most})"></span><span class="mono">{n}</span>{/if}
           </button>
         {/each}
       </div>
@@ -124,7 +129,8 @@
   .weeks .wc:hover { outline: 1px solid var(--line-strong); }
   .wc.short { background: var(--warn-bg); color: var(--warn-fg); font-weight: 700; }
   .wc.past { opacity: .5; }
-  .loads { height: 58px; align-items: end; }
+  .loads { height: 72px; align-items: end; position: relative; }
+  .tline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--warn); pointer-events: none; }
   .ld { all: unset; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding: 6px 4px 4px; cursor: pointer; }
   .ld .col { width: 60%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .7; }
   .ld:hover .col { opacity: 1; }

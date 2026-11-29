@@ -95,6 +95,13 @@ export function shortDateTime(date) {
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** "Il-Ħadd, 29 ta' Novembru 2026" */
+export function longDateWithDay(date) {
+  const d = maltaFields(date);
+  if (!d) return '';
+  return `${DAYS_LONG[d.getDay()]}, ${d.getDate()} ta' ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 /** "22 ta' Ottubru 2026" */
 export function longDate(date) {
   const d = maltaFields(date);

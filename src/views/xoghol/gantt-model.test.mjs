@@ -36,7 +36,11 @@ test('ticks: month bands, Monday lines with the day, weekends', () => {
   const { months, lines, weekends } = ticks({ start: '2026-10-26', days: 14 }, 'week', 10);
   assert.deepEqual(months.map((m) => [m.x, m.w]), [[0, 60], [60, 80]]);
   assert.match(months[1].label, /2026$/);
-  assert.deepEqual(lines, [{ x: 0, label: '26' }, { x: 70, label: '2' }]);
+  assert.deepEqual(lines.map((l) => l.x), [0, 70]);
+  assert.match(lines[0].label, /^\S+ 26$/);   // the first line names its month
+  assert.match(lines[1].label, /^\S+ 2$/);    // so does the first week of the next month
+  const mid = ticks({ start: '2026-11-02', days: 21 }, 'week', 10).lines.map((l) => l.label);
+  assert.deepEqual(mid.slice(1), ['9', '16']);
   assert.deepEqual(weekends.map((w) => w.x), [50, 120]);
   const m = ticks({ start: '2026-10-01', days: 61 }, 'month', 2);
   assert.deepEqual(m.lines.map((l) => l.x), [0, 62]);

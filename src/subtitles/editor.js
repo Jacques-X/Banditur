@@ -100,7 +100,7 @@ const clock = s => {
 };
 const clockTenths = s => `${clock(s)}.${Math.floor(((s || 0) % 1) * 10)}`;
 
-export function createSubtitleEditor({ root, video, invoke, saveDialog, openDialog, openPath, fileSrc, listen, toast, S, notify = () => {} }) {
+export function createSubtitleEditor({ root, video, invoke, saveDialog, openDialog, openPath, fileSrc, listen, toast, S, notify = () => {}, onRetranscribe = () => {}, metaExtra = () => '', getLang = () => '' }) {
   const $ = sel => root.querySelector(sel);
   const $$ = sel => [...root.querySelectorAll(sel)];
   const list = $('#tx-segments');
@@ -254,7 +254,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     if (kind === 'redo' && label) toast(S.redone(label), 'info');
   }
 
-  function snapshot() {return {v:2,projectState,savedAt:Date.now(),cues:clone(doc.cues),look:clone(look),split:clone(split),logo:logo ? clone(logo):null,endCard:clone(endCard),matte:matte?clone(matte):null,peaks:packPeaks(peaks)};}
+  function snapshot() {return {v:2,projectState,savedAt:Date.now(),lang:getLang(),cues:clone(doc.cues),look:clone(look),split:clone(split),logo:logo ? clone(logo):null,endCard:clone(endCard),matte:matte?clone(matte):null,peaks:packPeaks(peaks)};}
   function persist() {
     if(!videoPath || !doc.cues.length) return;
     clearTimeout(saveTimer);
@@ -299,9 +299,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       <span class="sub-row-meta">${presetName ? `<span class="sub-badge" title="${escapeHtml(S.style_override)}">${escapeHtml(presetName)}</span>` : ''}${badges}<span class="sub-row-dur">${dur.toFixed(1)}s</span></span>
       <span class="sub-row-tools">
         <button type="button" data-row="big" class="${c.style === PUNCH ? 'is-on' : ''}" title="${escapeHtml(S.t_big)}" aria-label="${escapeHtml(S.t_big)}" aria-pressed="${c.style === PUNCH}">A</button>
-        <button type="button" data-row="edit" title="${escapeHtml(S.t_edit)}" aria-label="${escapeHtml(S.t_edit)}">✎</button>
-        <button type="button" data-row="wordPrev" title="${escapeHtml(S.t_wordPrev)}" aria-label="${escapeHtml(S.t_wordPrev)}"${i === 0 ? ' disabled' : ''}>⇤</button>
-        <button type="button" data-row="wordNext" title="${escapeHtml(S.t_wordNext)}" aria-label="${escapeHtml(S.t_wordNext)}"${i === doc.cues.length - 1 ? ' disabled' : ''}>⇥</button>
+        <button type="button" data-row="retx" title="${escapeHtml(S.t_retx)}" aria-label="${escapeHtml(S.t_retx)}">↻</button>
         <button type="button" data-row="delete" title="${escapeHtml(S.t_delete)}" aria-label="${escapeHtml(S.t_delete)}">✕</button>
       </span>
     </div>`;
@@ -337,7 +335,8 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     const unsure = doc.cues.reduce((n, c) => n + c.words.filter(w => w.prob < LOW_CONFIDENCE).length, 0);
     const opts = lookOpts();
     const problems = doc.cues.filter(c => cueIssues(c, opts).length).length;
-    $('#sub-file-meta').textContent = S.cue_count(doc.cues.length);
+    const extra = metaExtra();
+    $('#sub-file-meta').textContent = S.cue_count(doc.cues.length) + (extra ? ` · ${extra}` : '');
     capFixes = findCaseFixes(doc.cues, nameList(myNames));
     $('#sub-caps-n').textContent = capFixes.length ? `· ${capFixes.length}` : '';
     $('#sub-caps-n').title = capFixes.length ? S.caps_badge(capFixes.length) : '';
@@ -411,6 +410,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
 
   function rowAction(name, i) {
     if (name === 'edit') return startEdit(i);
+    if (name === 'retx') return onRetranscribe(doc.cues[i]);
     if (name === 'delete') return runAt('delete', i);
     if (name === 'big') return toggleBig(i);
     if (name === 'wordPrev' || name === 'wordNext') return runAt(name, i);
@@ -899,8 +899,21 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     const on = force ?? menu.hidden;
     menu.hidden = !on;
     $('#sub-export-btn').setAttribute('aria-expanded', String(on));
-    if (on) menu.querySelector('button:not(:disabled)')?.focus();
+    if (on) {
+      window.dispatchEvent(new CustomEvent('banditur:menu-open', { detail: menu }));   // other menus (Proġett) close
+      fitMenu();
+      menu.querySelector('button:not(:disabled)')?.focus();
+    }
   }
+  /** Keep the open menu inside the window (it opens below the button, right-aligned). */
+  function fitMenu() {
+    menu.style.transform = '';
+    const r = menu.getBoundingClientRect();
+    const over = r.right - (window.innerWidth - 8);
+    if (over > 0) menu.style.transform = `translateX(${-over}px)`;
+    else if (r.left < 8) menu.style.transform = `translateX(${8 - r.left}px)`;
+  }
+  window.addEventListener('banditur:menu-open', e => { if (e.detail !== menu && !menu.hidden) toggleExportMenu(false); });
   $('#sub-export-btn').addEventListener('click', e => { e.stopPropagation(); toggleExportMenu(); });
   document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.sub-export-wrap')) toggleExportMenu(false); });
   menu.addEventListener('keydown', e => {
@@ -1644,6 +1657,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     get lastExportPath() {return lastExportPath?.endsWith('.mp4') ? lastExportPath : null;},
     getProject:()=>({id:projectId,version:1,kind:'subtitles',status:projectState,name:baseName(videoPath),mediaPath:videoPath,eventId:projectEventId,logoPath:logo?.path || '',data:snapshot()}),
     get selection() {return doc.cues[sel.i] || null;},
+    refreshMeta: updateMeta,
     replacePassage(start,end,words) {const next=replacePassage(doc.cues,start,end,words,{maxWords:split.maxWords,maxPause:split.maxPause,...fitOpts(frame().w,frame().h)});doc.apply(c=>{c.splice(0,c.length,...next);return true;},'Erġa’ traskrivi l-passaġġ');},
     importCues(cues) {doc.apply(c=>{c.splice(0,c.length,...clone(cues));return true;},'Import SRT');},
     review:()=>{

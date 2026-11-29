@@ -5,6 +5,7 @@
   import { onMount, untrack, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import MenuButton from '../components/MenuButton.svelte';
+  import VideoTabs from '../components/VideoTabs.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { projects, saveProject, removeProject } from '../lib/projects.svelte.js';
@@ -478,18 +479,19 @@
     else if (k === 'h' || k === 'H') toggleKeepHere();
     else if (k === 'i' || k === 'I') markIn = t;
     else if (k === 'o' || k === 'O') { if (markIn != null && t > markIn) { const a = markIn; markIn = null; edit((d) => I.add(d, 0, a, t, { duration: src.duration })); } }
+    else if (k === '?') toast(FW.keysAll, 'info');
     else if (k === '+' || k === '=') tl?.zoom(1.5);
     else if (k === '-' || k === '_') tl?.zoom(1 / 1.5);
   }
-  function markOutButton() { if (markIn != null && t > markIn) { const a = markIn; markIn = null; edit((d) => I.add(d, 0, a, t, { duration: src.duration })); } else markIn = t; }
 </script>
 
 <svelte:window onkeydown={keydown} />
 
 <div class="mu">
   {#if phase !== 'edit'}
-    <div class="drop-view scroll">
-      <button class="drop" class:over class:busy={phase === 'analysing'} type="button" onclick={pick} disabled={busy}>
+    <div class="vhead"><VideoTabs /></div>
+    <div class="drop-view vdrop-wrap scroll">
+      <button class="drop vdrop" class:over class:busy={phase === 'analysing'} type="button" onclick={pick} disabled={busy}>
         <Icon name="video" size={40} />
         <strong>{phase === 'analysing' ? FW.analysing : FW.dropTitle}</strong>
         <span class="muted">{phase === 'analysing' ? baseName(pending?.path || '') : FW.dropHint}</span>
@@ -521,34 +523,13 @@
       {/if}
     </div>
   {:else}
-    <div class="bar">
-      <button class="btn sm" type="button" onclick={back} disabled={busy}>← {FW.back}</button>
-      <strong class="truncate name" title={src?.path}>{project.name}</strong>
-      <label class="small ctl" title={FW.sensitivityTip}>{FW.sensitivity}
-        <input type="range" min="0" max="1" step="0.01" value={settings.sensitivity} oninput={onSensitivity} onchange={onSensitivityDone} disabled={busy} /></label>
-      <label class="small ctl" title={FW.distanceTip}>{FW.distance}
-        <select class="input" value={settings.distance} onchange={onDistance} disabled={busy}>
-          {#each Object.entries(FW.distances) as [id, label] (id)}<option value={id}>{label}</option>{/each}
-        </select></label>
-      <label class="small ctl" title={lightOk ? FW.lightTip : FW.lightNone}>
-        <input type="checkbox" checked={settings.useLight !== false && lightOk} onchange={onUseLight} disabled={busy || !lightOk} /> {FW.light}</label>
-      <span class="ctl lutc">
-        {#if settings.lut}
-          <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title="{FW.lutChange} · {settings.lut.path}"><span class="truncate lutn">{FW.lutLabel(settings.lut.name)}</span></button>
-          <input type="range" min="0" max="1" step="0.01" value={settings.lut.strength} aria-label={FW.lutStrength} title={FW.lutStrength}
-                 oninput={(e) => setStrength(+e.currentTarget.value)} onchange={(e) => { rememberLut(); e.currentTarget.blur(); }} disabled={busy} />
-          <span class="small muted pct">{Math.round((settings.lut.strength ?? 1) * 100)}%</span>
-          {#if !lutPreviewOff}<button class="btn ghost sm" type="button" aria-pressed={!lutView} title={FW.lutCompareTip} onclick={() => (lutView = !lutView)}>{lutView ? FW.lutBefore : FW.lutAfter}</button>{/if}
-          <button class="btn ghost sm" type="button" aria-label={FW.lutRemove} title={FW.lutRemove} onclick={clearLut} disabled={busy}>✕</button>
-        {:else}
-          <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title={FW.lutAddTip}>{FW.lutAdd}</button>
-        {/if}
-      </span>
-      <button class="btn sm" type="button" disabled title={FW.addClipSoon}>{FW.addClip}</button>
+    <div class="vhead">
+      <VideoTabs />
+      <button class="btn ghost icon" type="button" onclick={back} disabled={busy} aria-label={FW.back} title={FW.back}><Icon name="chevronLeft" /></button>
+      <div class="fname"><strong class="truncate" title={src?.path}>{project.name}</strong><span class="muted small">{FW.headMeta(clock(src.duration), kept.length, clock(totalDuration(kept)))}</span></div>
       <span class="spacer"></span>
-      <button class="btn ghost sm" type="button" onclick={undo} disabled={!canUndo} title="{FW.undo} (⌘Z)">↶</button>
-      <button class="btn ghost sm" type="button" onclick={redo} disabled={!canRedo} title="{FW.redo} (⇧⌘Z)">↷</button>
-      <label class="small ctl"><input type="checkbox" bind:checked={settings.size1080} />{FW.size1080}</label>
+      <button class="btn ghost sm" type="button" onclick={undo} disabled={!canUndo} title="{FW.undo} (⌘Z)" aria-label={FW.undo}>↶</button>
+      <button class="btn ghost sm" type="button" onclick={redo} disabled={!canRedo} title="{FW.redo} (⇧⌘Z)" aria-label={FW.redo}>↷</button>
       <MenuButton cls="btn primary sm" label={FW.export} items={exportItems} align="right" />
     </div>
 
@@ -556,7 +537,9 @@
       {#if missing}<div class="notice warn">{FW.missingFile}<button class="btn sm" type="button" onclick={locate}>{FW.findFile}</button></div>{/if}
       {#if lutOn && lutPreviewOff}<div class="notice small">{FW.lutPreviewOff}</div>{/if}
 
-      <div class="top">
+      <div class="cols">
+        <div class="main">
+          <div class="top">
         <div class="pv" bind:clientWidth={boxW} bind:clientHeight={boxH}>
           <div class="stage" style="width:{stage.w}px;height:{stage.h}px">
             <!-- svelte-ignore a11y_media_has_caption -->
@@ -571,57 +554,85 @@
             {/if}
           </div>
         </div>
-        <div class="side">
-          <button class="btn sm" type="button" onclick={togglePlay}>{playing ? '❚❚' : '▶'}</button>
-          <button class="btn sm" type="button" onclick={playEverything} disabled={!kept.length}>{playAll && playing ? FW.stopAll : FW.playAll}</button>
-          <button class="btn sm" type="button" onclick={() => selectedId && edit((d) => I.split(d, t, 0))}>{FW.split}</button>
-          <button class="btn sm" type="button" disabled={!selectedId} onclick={() => edit((d) => I.join(d, selectedId))}>{FW.join}</button>
-          <button class="btn sm" type="button" onclick={() => (markIn = t)}>{FW.markIn}</button>
-          <button class="btn sm" type="button" onclick={markOutButton} disabled={markIn == null}>{FW.markOut}</button>
-          <button class="btn sm" type="button" disabled={!selectedId} onclick={() => { const id = selectedId; selectedId = null; edit((d) => I.remove(d, id)); }}>{FW.remove}</button>
-          <button class="btn sm" class:primary={!!here && !reelOf[here.id]} type="button" disabled={!here} onclick={toggleReelHere}>{here && reelOf[here.id] ? FW.forReelOut : FW.forReel}</button>
-          <button class="btn sm" type="button" disabled={!here} onclick={toggleKeepHere}>{here && here.keep === false ? FW.keepOn : FW.keepOff}</button>
-          <span class="spacer"></span>
-          <span class="small muted">{clock(t)} / {clock(src.duration)}</span>
-          <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1 / 1.5)} title="{FW.zoomOut} (−)">−</button>
-          <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1.5)} title="{FW.zoomIn} (+)">+</button>
+            <div class="side">
+              <button class="btn sm" type="button" onclick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+              <span class="small muted time">{clock(t)} / {clock(src.duration)}</span>
+              <button class="btn sm" type="button" onclick={() => edit((d) => I.split(d, t, 0))}>{FW.split}</button>
+              <button class="btn sm" type="button" disabled title={FW.addClipSoon}>{FW.addClip}</button>
+              <button class="btn sm" class:primary={!!here && !reelOf[here.id]} type="button" disabled={!here} onclick={toggleReelHere}>{here && reelOf[here.id] ? FW.forReelOut : FW.forReel}</button>
+              <button class="btn sm" type="button" disabled={!selectedId} onclick={() => { const id = selectedId; selectedId = null; edit((d) => I.remove(d, id)); }}>{FW.remove} <kbd>⌫</kbd></button>
+              <span class="spacer"></span>
+              <button class="btn sm" type="button" onclick={playEverything} disabled={!kept.length}>{playAll && playing ? FW.stopAll : FW.playAll}</button>
+              <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1 / 1.5)} title="{FW.zoomOut} (−)">−</button>
+              <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1.5)} title="{FW.zoomIn} (+)">+</button>
+            </div>
+            <p class="keys small muted">{FW.keysHint}</p>
+          </div>
+
+          <Timeline bind:this={tl} peaks={src.curves.peaks} peaksRate={src.curves.peaksRate} {score} rate={src.curves.rate || 10} duration={src.duration}
+                    items={doc.items} {reelOf} {selectedId} {t} {markIn} follow={playing}
+                    onseek={seek} onselect={(id) => (selectedId = id)}
+                    ontrimstart={begin} ontrim={(id, part) => live((d) => I.trim(d, id, part, { duration: src.duration }))} ontrimend={end} />
+
+          <div class="summary small muted">{summary({ sources: project.sources, items: doc.items, reel: doc.reel })}</div>
+
+          {#if job}
+            <div class="status card" role="status">
+              <span>{job.status}</span>
+              <div class="progress" class:indeterminate={job.pct < 0}><span style="width: {job.pct < 0 ? 35 : job.pct}%"></span></div>
+              <div><button class="btn sm" type="button" onclick={cancelJob}>{FW.cancel}</button></div>
+            </div>
+          {:else if lastExport}
+            <div class="notice ok done">
+              <span>{FW.exportDone(lastExport.kind === 'reel' ? FW.exportReel : FW.exportFull)} <span class="muted small">{baseName(lastExport.path)}</span></span>
+              <button class="btn sm" type="button" onclick={() => openPath(lastExport.path)}>{FW.open}</button>
+            </div>
+          {/if}
+
         </div>
+
+        <aside class="panels" aria-label={FW.analysis}>
+          <ReelStrip reel={reelObjs} numbers={numberOf} {thumbs} {selectedId} total={reelTotal} canCopyCrop={!!selected?.crop && !!reelOf[selected.id]}
+                   onselect={(id) => { selectedId = id; const it = doc.items.find((i) => i.id === id); if (it) seek(it.start); }}
+                   onreorder={(a, b) => edit((d) => I.reorderReel(d, a, b))} onremove={(id) => edit((d) => I.toggleReel(d, id))}
+                   onbest={() => edit((d) => I.setReel(d, bestN(d.items, 7).map((i) => i.id)))} oncopy={() => edit((d) => I.copyCropToAll(d, selectedId))} />
+
+
+          <section class="card analiz" aria-label={FW.analysis}>
+            <strong>{FW.analysis}</strong>
+            <label class="small ctl col" title={FW.sensitivityTip}>{FW.sensitivity}
+              <input type="range" min="0" max="1" step="0.01" value={settings.sensitivity} oninput={onSensitivity} onchange={onSensitivityDone} disabled={busy} /></label>
+            <label class="small ctl col" title={FW.distanceTip}>{FW.distance}
+              <select class="input" value={settings.distance} onchange={onDistance} disabled={busy}>
+                {#each Object.entries(FW.distances) as [id, label] (id)}<option value={id}>{label}</option>{/each}
+              </select></label>
+            <label class="small ctl" title={lightOk ? FW.lightTip : FW.lightNone}>
+              <input type="checkbox" checked={settings.useLight !== false && lightOk} onchange={onUseLight} disabled={busy || !lightOk} /> {FW.light}</label>
+            <span class="ctl lutc">
+              {#if settings.lut}
+                <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title="{FW.lutChange} · {settings.lut.path}"><span class="truncate lutn">{FW.lutLabel(settings.lut.name)}</span></button>
+                <input type="range" min="0" max="1" step="0.01" value={settings.lut.strength} aria-label={FW.lutStrength} title={FW.lutStrength}
+                       oninput={(e) => setStrength(+e.currentTarget.value)} onchange={(e) => { rememberLut(); e.currentTarget.blur(); }} disabled={busy} />
+                <span class="small muted pct">{Math.round((settings.lut.strength ?? 1) * 100)}%</span>
+                {#if !lutPreviewOff}<button class="btn ghost sm" type="button" aria-pressed={!lutView} title={FW.lutCompareTip} onclick={() => (lutView = !lutView)}>{lutView ? FW.lutBefore : FW.lutAfter}</button>{/if}
+                <button class="btn ghost sm" type="button" aria-label={FW.lutRemove} title={FW.lutRemove} onclick={clearLut} disabled={busy}>✕</button>
+              {:else}
+                <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title={FW.lutAddTip}>{FW.lutAdd}</button>
+              {/if}
+            </span>
+            <label class="small ctl"><input type="checkbox" bind:checked={settings.size1080} />{FW.size1080}</label>
+          </section>
+        </aside>
       </div>
-
-      <Timeline bind:this={tl} peaks={src.curves.peaks} peaksRate={src.curves.peaksRate} {score} rate={src.curves.rate || 10} duration={src.duration}
-                items={doc.items} {reelOf} {selectedId} {t} {markIn} follow={playing}
-                onseek={seek} onselect={(id) => (selectedId = id)}
-                ontrimstart={begin} ontrim={(id, part) => live((d) => I.trim(d, id, part, { duration: src.duration }))} ontrimend={end} />
-
-      <div class="summary small muted">{summary({ sources: project.sources, items: doc.items, reel: doc.reel })}</div>
-
-      {#if job}
-        <div class="status card" role="status">
-          <span>{job.status}</span>
-          <div class="progress" class:indeterminate={job.pct < 0}><span style="width: {job.pct < 0 ? 35 : job.pct}%"></span></div>
-          <div><button class="btn sm" type="button" onclick={cancelJob}>{FW.cancel}</button></div>
-        </div>
-      {:else if lastExport}
-        <div class="notice ok done">
-          <span>{FW.exportDone(lastExport.kind === 'reel' ? FW.exportReel : FW.exportFull)} <span class="muted small">{baseName(lastExport.path)}</span></span>
-          <button class="btn sm" type="button" onclick={() => openPath(lastExport.path)}>{FW.open}</button>
-        </div>
-      {/if}
-
-      <ReelStrip reel={reelObjs} numbers={numberOf} {thumbs} {selectedId} total={reelTotal} canCopyCrop={!!selected?.crop && !!reelOf[selected.id]}
-                 onselect={(id) => { selectedId = id; const it = doc.items.find((i) => i.id === id); if (it) seek(it.start); }}
-                 onreorder={(a, b) => edit((d) => I.reorderReel(d, a, b))} onremove={(id) => edit((d) => I.toggleReel(d, id))}
-                 onbest={() => edit((d) => I.setReel(d, bestN(d.items, 7).map((i) => i.id)))} oncopy={() => edit((d) => I.copyCropToAll(d, selectedId))} />
-
     </div>
   {/if}
 </div>
 
 <style>
   .mu { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 56px 40px; }
+  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px; }
   .drop {
-    width: min(720px, 100%); height: 220px; border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
+    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
   }
   .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
@@ -639,8 +650,14 @@
   .ro :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
   .rt { display: flex; flex-direction: column; min-width: 0; }
 
-  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-  .name { max-width: 240px; }
+  .fname { display: flex; flex-direction: column; min-width: 0; max-width: 360px; line-height: 1.25; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panels { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .analiz { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .ctl.col { flex-direction: column; align-items: stretch; }
+  .keys { margin: 0; }
+  .time { min-width: 9ch; }
   .ctl { display: inline-flex; align-items: center; gap: 6px; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; overflow-y: auto; }
   .top { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }

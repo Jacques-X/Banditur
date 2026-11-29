@@ -4,10 +4,9 @@
   import Toolbar from './components/Toolbar.svelte';
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
-  import VideoTabs from './components/VideoTabs.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import { anyModalOpen } from './components/Modal.svelte';
-  import { app, go, openTool, openSettings, effectiveTheme, confirm, toast, TOOLS, VIDEO_PARTS } from './lib/app.svelte.js';
+  import { app, go, openTool, openSettings, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
   import { startUpdateChecks } from './lib/updates.svelte.js';
   import { guardClose, invoke, isTauri, onDragDrop } from './lib/tauri.js';
@@ -130,6 +129,8 @@
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
       if (tool) { e.preventDefault(); openTool(tool.id); return; }
+      const top = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' }[e.key];
+      if (top) { e.preventDefault(); if (top === 'home') openTool(null); else go(top); return; }
     }
     if (typing || mod || e.altKey) return;
     // Plain number keys switch tabs — but not inside Studio tools, where the editor uses them.
@@ -150,7 +151,6 @@
 {/if}
 <main class="views">
   {#if ready}
-    {#if app.view === 'studio' && VIDEO_PARTS.includes(app.tool)}<VideoTabs />{/if}
     {#if seen.home}<section class="view" hidden={key !== 'home'}><Home /></section>{/if}
     {#each SCREENS as screen (screen.key)}
       {#if seen[screen.key]}

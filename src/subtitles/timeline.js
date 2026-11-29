@@ -271,6 +271,9 @@ export function createTimeline({ root, video, getDoc, getSel, getTarget, onSelec
 
   scroller.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
+    // Not on the scrollbar: stop WebKit from starting a text selection while dragging.
+    if (e.clientY - scroller.getBoundingClientRect().top < scroller.clientHeight) e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     const el = e.target.closest('.sub-tl-cue');
     scroller.setPointerCapture(e.pointerId);
     const tick = e.target.closest('.sub-tl-wtick');

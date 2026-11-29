@@ -6,6 +6,7 @@
   import Modal from '../components/Modal.svelte';
   import { projects, saveProject, exportProject, importProject, eventWork } from '../lib/projects.svelte.js';
   import MenuButton from '../components/MenuButton.svelte';
+  import VideoTabs from '../components/VideoTabs.svelte';
   import { parseSrt } from '../subtitles/import.js';
   import { wordsFromSidecar } from '../subtitles/model.js';
   import Icon from '../components/Icon.svelte';
@@ -33,25 +34,32 @@
   let resume = $state(null);        // { path, saved, resolve }
   let recent = $state(listRecentSessions(6));
   let taskId='';
-  let language=$state('mt'), missing=$state(null), review=$state(null), passage=$state(null), replacement=$state(null);
+  let language=$state('mt'), missing=$state(null), passage=$state(null), replacement=$state(null);
+  let docLang = $state('');         // language of the open file (shown in the subtitle line under its name)
+  const LANGS = { mt: 'Malti', en: 'English', it: 'Italiano', auto: 'Lingwa awtomatika' };
   let armed = $state('');           // path whose × was clicked once
-  let actionsEl = $state();         // the Lingwa · Proġett · Għodda row
-  let anchor = null;                // where that row lives while no file is open
+  let actionsEl = $state();         // Proġett
+  let tabsEl = $state();            // the Video tabs
+  const anchors = new Map();        // where each of those lives while no file is open
 
-  // With a file open the row moves into the editor's top bar (one bar instead of two); back to its place on close.
-  $effect(() => {
-    if (!actionsEl || !root) return;
-    if (!anchor) { anchor = document.createComment(''); actionsEl.before(anchor); }
-    const slot = root.querySelector('#sub-bar-slot');
-    if (open && slot) slot.appendChild(actionsEl);
-    else if (anchor.parentNode) anchor.after(actionsEl);
-  });
+  // With a file open the header row's pieces move into the editor's top bar (one bar instead of two); back on close.
+  function relocate(el, slotSel) {
+    if (!el || !root) return;
+    if (!anchors.has(el)) { const a = document.createComment(''); el.before(a); anchors.set(el, a); }
+    const slot = root.querySelector(slotSel);
+    if (open && slot) slot.appendChild(el);
+    else if (anchors.get(el).parentNode) anchors.get(el).after(el);
+  }
+  $effect(() => { open; relocate(actionsEl, '#sub-bar-slot'); relocate(tabsEl, '#sub-tabs-slot'); });
 
   onMount(() => {
     video = root.querySelector('#tx-video');
     editor = createSubtitleEditor({
       root, video, invoke, saveDialog, openDialog, openPath, fileSrc, listen,
       toast: (m, t) => toast(m, t), S: SUB, notify,
+      onRetranscribe: (c) => { if (processing) { toast('Traskrizzjoni oħra għaddejja.', 'warn'); return; } if (c) passage = { start: c.start, end: c.end }; },
+      metaExtra: () => LANGS[docLang] || '',
+      getLang: () => docLang,
     });
     root.querySelector('#tx-btn-back').addEventListener('click', close);
     video.addEventListener('error', () => {
@@ -96,6 +104,7 @@
   }
   function openSaved(path, saved) {
     videoPath = path;
+    docLang = saved.lang || '';
     show(path);
     editor.load({ cues: saved.cues, session: saved, videoPath: path, srtPath: path.replace(/\.[^./\\]+$/, '') + '.srt' });
   }
@@ -149,6 +158,7 @@
       stop();
       notify('Traskrizzjoni lesta', baseName(videoPath || ''));
       if(passage) {replacement=wordsFromSidecar(d.all_words || []);return;}
+      docLang = language;
       show(videoPath);
       editor.load({
         words: d.all_words || [], videoPath, srtPath: d.srt_path,
@@ -211,26 +221,26 @@
     { label: 'Save project…', onclick: saveProj(false), disabled: !open },
     { label: 'Save project bil-media…', onclick: saveProj(true), disabled: !open },
   ]);
-  const toolItems = $derived([
-    { label: 'Verifika qabel export', onclick: () => (review = editor.review()) },
-    { label: 'Erġa’ traskrivi passaġġ…', disabled: processing, onclick: () => { const c = editor.selection; if (c) passage = { start: c.start, end: c.end }; } },
-  ]);
 </script>
 
 <div class="tx">
-  <div class="tx-actions" class:in-bar={open} bind:this={actionsEl}>
-    <label class="small">Lingwa <select class="input" bind:value={language} disabled={processing}><option value="mt">Malti</option><option value="en">English</option><option value="it">Italiano</option><option value="auto">Agħraf il-lingwa</option></select></label>
-    <MenuButton cls="btn sm" label="Proġett" items={projectItems} />
-    {#if open}<MenuButton cls="btn sm" label="Għodda" items={toolItems} />{/if}
+  <div class="vhead" class:hidden-head={open}>
+    <div class="tabs-box" bind:this={tabsEl}><VideoTabs /></div>
+    <span class="spacer"></span>
+    <div class="tx-actions in-bar" bind:this={actionsEl}>
+      <MenuButton cls="btn sm" label="Proġett" items={projectItems} align="right" />
+    </div>
   </div>
   {#if missing}<div class="notice warn">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<button class="btn sm" onclick={()=>locate(missing.path)}>Sib il-file…</button></div>{/if}
   {#if !open}
-    <div class="drop-view scroll">
-      <button class="drop" class:over class:busy={processing} type="button" onclick={pick} disabled={processing}>
+    <div class="drop-view vdrop-wrap scroll">
+      <button class="drop vdrop" class:over class:busy={processing} type="button" onclick={pick} disabled={processing}>
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
         <strong>{processing ? 'Qed jittraskrivi…' : "Waqqa' video jew audio hawn"}</strong>
         <span class="muted">{processing ? baseName(videoPath) : 'jew ikklikkja biex tagħżel · .mp4 .mov .mp3 .wav · bil-Malti'}</span>
       </button>
+
+      <label class="lang small">Lingwa <select class="input" bind:value={language} disabled={processing}><option value="mt">Malti</option><option value="en">English</option><option value="it">Italiano</option><option value="auto">Agħraf il-lingwa</option></select></label>
 
       {#if status}
         <div class="status card" class:err={statusTone === 'error'} role="status">
@@ -275,15 +285,9 @@
   </div>
 </div>
 
-{#if review}
-  <Modal title="Verifika tas-subtitles" onclose={()=>review=null} width={680}>
-    {#each review as issue}<button class="btn" type="button" onclick={()=>{editor.seekCue(issue.index);review=null;}}>{issue.index+1} · {issue.text} · {issue.issues.join(', ')}</button>{:else}<p>Ma nstabu l-ebda twissijiet ta’ qari jew kliem dubjuż.</p>{/each}
-    <p class="muted small">L-ismijiet u l-artikli jistgħu jiġu riveduti fit-tab Ismijiet.</p>
-  </Modal>
-{/if}
 {#if passage}
   <Modal title="Erġa’ traskrivi l-passaġġ" onclose={()=>{if(!processing) {passage=null;replacement=null;}}} width={680}>
-    <div class="tx-actions"><label>Bidu (sekondi)<input class="input" type="number" min="0" step="0.1" bind:value={passage.start} disabled={processing}/></label><label>Tmiem<input class="input" type="number" min="0" step="0.1" bind:value={passage.end} disabled={processing}/></label><button class="btn primary" disabled={processing} onclick={transcribePassage}>{processing?'Qed jittraskrivi…':'Traskrivi'}</button></div>
+    <div class="tx-actions"><label>Lingwa <select class="input" bind:value={language} disabled={processing}><option value="mt">Malti</option><option value="en">English</option><option value="it">Italiano</option><option value="auto">Agħraf il-lingwa</option></select></label><label>Bidu (sekondi)<input class="input" type="number" min="0" step="0.1" bind:value={passage.start} disabled={processing}/></label><label>Tmiem<input class="input" type="number" min="0" step="0.1" bind:value={passage.end} disabled={processing}/></label><button class="btn primary" disabled={processing} onclick={transcribePassage}>{processing?'Qed jittraskrivi…':'Traskrivi'}</button></div>
     {#if replacement}<p><strong>Issa</strong><br/>{editor.doc.cues.filter(c=>c.end>passage.start && c.start<passage.end).map(c=>c.words.map(w=>w.text).join(' ')).join(' ')}</p><p><strong>Proposta</strong><br/>{replacement.map(w=>w.text).join(' ')}</p><button class="btn primary" onclick={()=>{try {editor.replacePassage(passage.start,passage.end,replacement);passage=null;replacement=null;}catch(e){toast(e.message,'error');}}}>Applika · tista’ tirtira</button>{/if}
     {#if statusTone==='error'}<p class="notice danger">{status}</p>{/if}
   </Modal>
@@ -292,14 +296,16 @@
   .tx-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);}
   .tx-actions label {display:flex;align-items:center;gap:6px;}
   .tx-actions.in-bar {padding:0;border-bottom:0;gap:6px;flex-wrap:nowrap;}
-  .tx-actions.in-bar label {font-size:12px;color:var(--muted);}
+  .vhead.hidden-head {display:none;}
+  .tabs-box {display:flex;align-items:center;}
+  .lang {display:flex;align-items:center;gap:8px;width:min(720px,100%);}
   .tx-actions.in-bar :global(select) {max-width:120px;}
 
   .tx { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .tx :global(#tx-editor-view) { flex: 1; min-height: 0; }
-  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 56px 40px; }
+  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px; }
   .drop {
-    width: min(720px, 100%); height: 220px; border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
+    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
   }
   .drop svg { color: var(--accent-fg); margin-bottom: 6px; }

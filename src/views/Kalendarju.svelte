@@ -23,6 +23,8 @@
     setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
+  import { keyIntent, autofocus, required } from '../lib/formkeys.js';
+  import { anyModalOpen } from '../components/Modal.svelte';
   import { addDays, addMonths, mondayOf, monthGrid, occurrences, moved, shiftWall, wallOf, dayOf, timeOf, weekday } from './kalendarju/model.js';
 
   let { active } = $props();
@@ -71,14 +73,16 @@
 
   const title = $derived.by(() => {
     const d = cal.day, m = (s) => MONTHS[+s.slice(5, 7) - 1];
-    if (cal.view === 'day') return `${+d.slice(8)} ta' ${m(d)} ${d.slice(0, 4)}`;
+    if (cal.view === 'day') return `${+d.slice(8)} ${MONTHS_SHORT[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
     if (cal.view === 'plan') {
       const a = d.slice(0, 7) + '-01', b = addMonths(a, 2);
-      return `${MS[+a.slice(5, 7) - 1]} ${a.slice(0, 4) === b.slice(0, 4) ? '' : a.slice(0, 4) + ' '}– ${MS[+b.slice(5, 7) - 1]} ${b.slice(0, 4)}`;
+      return `${MS[+a.slice(5, 7) - 1]} – ${MS[+b.slice(5, 7) - 1]} ${b.slice(0, 4)}`;
     }
     if (cal.view === 'week') {
       const a = days[0], b = days[6];
-      return `${+a.slice(8)} ${MONTHS_SHORT[+a.slice(5, 7) - 1]} – ${+b.slice(8)} ${MONTHS_SHORT[+b.slice(5, 7) - 1]} ${b.slice(0, 4)}`;
+      const ma = MONTHS_SHORT[+a.slice(5, 7) - 1], mb = MONTHS_SHORT[+b.slice(5, 7) - 1];
+      if (a.slice(0, 4) !== b.slice(0, 4)) return `${+a.slice(8)} ${ma} ${a.slice(0, 4)} – ${+b.slice(8)} ${mb} ${b.slice(0, 4)}`;
+      return ma === mb ? `${+a.slice(8)}–${+b.slice(8)} ${mb} ${b.slice(0, 4)}` : `${+a.slice(8)} ${ma} – ${+b.slice(8)} ${mb} ${b.slice(0, 4)}`;
     }
     return `${m(d)} ${d.slice(0, 4)}`;
   });
@@ -124,23 +128,47 @@
     const start = wallOf(day, minutes);
     cal.day = day;
     closePanels();
+    titleErr = '';
     inspector = { mode: 'create', id: null, revision: null, title: '', label: '', allDay: false, start, location: '', description: '', freq: '', interval: 1, until: '', campaign: filterC?.id || defaultCampaign(cal.campaigns, day) };
   }
   function openEdit(e) {
     cal.day = dayOf(e.start);
     closePanels();
+    titleErr = '';
     inspector = { mode: 'edit', id: e.id, revision: e.revision, title: e.title, label: e.label || '', allDay: e.allDay, start: e.start, location: e.location || '', description: e.description || '', freq: e.repeat?.freq || '', interval: e.repeat?.interval || 1, until: e.repeat?.until || '', campaign: e.campaign || '' };
   }
   // An event has one time (like a post); the grids show it as a short block.
   const SLOT = 30;
+  const setDate = (d) => { if (d) inspector.start = inspector.allDay ? d : `${d}T${timeOf(inspector.start) || '09:00'}`; };
+  const setTime = (t) => { if (t) inspector.start = `${dayOf(inspector.start)}T${t}`; };
   function toggleAllDay(on) {
     const d = dayOf(inspector.start);
     inspector.allDay = on;
     inspector.start = on ? d : wallOf(d, 9 * 60);
   }
+  let titleErr = $state('');
+  /** Esc closes the side panel, ⌘↵ saves its form (when one is open). */
+  function panelKeys(e) {
+    if (!active || anyModalOpen()) return;
+    const intent = keyIntent(e);
+    if (!intent) return;
+    if (intent === 'close') {
+      if (!(slotForm || campaignForm || campPage || inspector || page)) return;
+      if (e.defaultPrevented || e.target?.closest?.('[role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      closePanels();
+      return;
+    }
+    if (intent === 'save' && (slotForm || campaignForm || inspector)) {
+      e.preventDefault();
+      document.querySelector('.cal .side form')?.requestSubmit();
+    }
+  }
   function save() {
     if (saving) return;
     const i = inspector;
+    titleErr = required(i.title, 'It-titlu huwa meħtieġ.');
+    if (titleErr) { document.getElementById('ev-title')?.focus(); return; }
     const body = { title: i.title, label: i.label, allDay: i.allDay, start: i.start, end: i.allDay ? addDays(dayOf(i.start), 1) : shiftWall(i.start, SLOT), location: i.location, description: i.description, repeat: i.freq ? { freq: i.freq, interval: i.interval, until: i.until || null } : null, campaign: i.campaign || '' };
     saving = true;
     try {
@@ -226,7 +254,7 @@
   let campKey = $state(0);
   let campPage = $state(''); // the campaign whose page is open
   const campPageC = $derived(campPage ? campaignOf(campPage) : null);
-  const PALETTE = ['#C2410C', '#0F766E', '#6D28D9', '#B45309', '#2563EB', '#BE185D', '#15803D'];
+  const PALETTE = ['#C2410C', '#0F766E', '#6D28D9', '#B45309', '#4D7C0F', '#BE185D', '#15803D'];
   function newCampaign(from = cal.day) {
     closePanels();
     campaignForm = { id: '', name: '', color: PALETTE[cal.campaigns.length % PALETTE.length], from, to: addDays(from, 27), target: 3, goal: '', notes: '' };
@@ -259,15 +287,17 @@
   const goTo = (d, view) => { cal.day = d; if (view) setView(view); };
 
   // ── Labels ────────────────────────────────────────────────────────────────
-  let newLabel = $state({ name: '', color: '#3355D1' });
+  let newLabel = $state({ name: '', color: '#830026' });
   const editLabels = (fn) => { try { setLabels(fn(cal.labels.map((l) => ({ ...l })))); } catch (e) { toast(e.message, 'error'); } };
   const dayEvents = $derived(dayItems.filter((i) => i.kind === 'event'));
 </script>
 
+<svelte:window onkeydown={panelKeys} />
+
 <div class="cal">
   <section class="main">
     <div class="head">
-      <h1 class="title">{title}</h1>
+      <h1 class="title" title={title}>{title}</h1>
       <div class="nav">
         <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
         <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
@@ -283,8 +313,7 @@
           {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
         </select>
       {/if}
-      <span class="muted small">Ħin ta’ Malta</span>
-      <button class="btn" type="button" onclick={() => newSlot()} title="Post li għadu ma sarx: idea, abbozz jew lest"><Icon name="plus" size={15} />Ippjana post</button>
+      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
       <button class="btn primary" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
     </div>
     {#if cal.error}<div class="notice danger" role="status">Il-kalendarju maqsum ma setax jinqara: {cal.error}</div>{/if}
@@ -298,6 +327,7 @@
     {:else}
       <TimeGrid {days} {items} today={todayStr} selected={cal.day} onselect={pick} onopen={openItem} onmove={moveItem} oncreate={(d, m) => openCreate(d, m)} />
     {/if}
+    <p class="foot muted small">Ħin ta’ Malta</p>
   </section>
 
   <aside class="side" aria-label="Il-jum magħżul">
@@ -317,14 +347,18 @@
       <form class="insp" onsubmit={(e) => { e.preventDefault(); save(); }}>
         <div class="insp-h"><h2>{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
           <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={() => (inspector = null)}><Icon name="x" /></button></div>
-        <div class="field"><label class="label" for="ev-title">Titlu</label><input id="ev-title" class="input" bind:value={inspector.title} /></div>
+        <div class="field"><label class="label" for="ev-title">Titlu</label><input id="ev-title" class="input" use:autofocus bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
+          {#if titleErr}<span class="field-error" id="ev-title-err" role="alert">{titleErr}</span>{/if}</div>
         <div class="field"><label class="label" for="ev-label">Label</label>
           <select id="ev-label" class="select" bind:value={inspector.label}>
             <option value="">Bla label</option>
             {#each cal.labels as l}<option value={l.name}>{l.name}</option>{/each}
           </select></div>
         <label class="check"><input type="checkbox" checked={inspector.allDay} onchange={(e) => toggleAllDay(e.currentTarget.checked)} />Il-jum kollu</label>
-        <div class="field"><label class="label" for="ev-s">{inspector.allDay ? 'Jum' : 'Ħin'}</label><input id="ev-s" class="input" type={inspector.allDay ? 'date' : 'datetime-local'} bind:value={inspector.start} /></div>
+        <div class="two">
+          <div class="field"><label class="label" for="ev-s">Jum</label><input id="ev-s" class="input" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></div>
+          {#if !inspector.allDay}<div class="field"><label class="label" for="ev-t">Ħin</label><input id="ev-t" class="input" type="time" value={timeOf(inspector.start)} onchange={(e) => setTime(e.currentTarget.value)} /></div>{/if}
+        </div>
         <div class="field"><label class="label" for="ev-r">Jirrepeti</label>
           <select id="ev-r" class="select" bind:value={inspector.freq}>
             <option value="">Le</option><option value="daily">Kuljum</option><option value="weekly">Kull ġimgħa</option><option value="monthly">Kull xahar</option><option value="yearly">Kull sena</option>
@@ -342,11 +376,13 @@
               {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
             </select></div>
         {/if}
-        <div class="field"><label class="label" for="ev-loc">Post</label><input id="ev-loc" class="input" bind:value={inspector.location} /></div>
+        <div class="field"><label class="label" for="ev-loc">Fejn</label><input id="ev-loc" class="input" bind:value={inspector.location} /></div>
         <div class="field"><label class="label" for="ev-desc">Noti</label><textarea id="ev-desc" class="textarea" rows="3" bind:value={inspector.description}></textarea></div>
         <div class="insp-actions">
-          <button class="btn primary" type="submit">Save</button>
+          <button class="btn primary" type="submit">Issejvja <kbd>⌘↵</kbd></button>
+          <button class="btn" type="button" onclick={() => (inspector = null)}>Ikkanċella</button>
           {#if inspector.mode === 'edit'}
+            <span class="spacer"></span>
             <button class="link danger" type="button" onclick={remove}>Ħassar</button>
           {/if}
         </div>
@@ -424,9 +460,13 @@
 
 <style>
   .cal { overflow: hidden; display: flex; gap: 16px; height: 100%; min-height: 0; padding: 16px 20px; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .title { font-size: 20px; margin: 0 8px 0 0; }
+  .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .head { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+  .head > * { flex-shrink: 0; }
+  .head .spacer { flex: 1 1 0; min-width: 0; }
+  .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }
+  .title { font-size: 20px; margin: 0 8px 0 0; width: 176px; flex-shrink: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot { margin: 0; text-align: right; }
   .nav { display: flex; gap: 4px; }
   .spacer { flex: 1; }
   .side { width: 300px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }

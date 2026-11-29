@@ -54,7 +54,7 @@ test('timeline bars are clipped to the range', () => {
 
 test('campaign and slot validation', () => {
   assert.deepEqual(cleanCampaign({ name: ' Festa ', from: '2026-06-03', to: '2026-06-21', target: '5', color: 'red' }).campaign,
-    { name: 'Festa', color: '#3355D1', from: '2026-06-03', to: '2026-06-21', goal: '', target: 5, notes: '' });
+    { name: 'Festa', color: '#830026', from: '2026-06-03', to: '2026-06-21', goal: '', target: 5, notes: '' });
   assert.ok(cleanCampaign({ name: 'X', from: '2026-06-03', to: '2026-06-02' }).error);
   assert.ok(cleanCampaign({ name: 'X', from: '2026-06-03', to: '2026-06-03', target: 2.5 }).error);
   assert.ok(cleanCampaign({ name: '', from: '2026-06-03', to: '2026-06-03' }).error);

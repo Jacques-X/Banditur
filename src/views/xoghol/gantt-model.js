@@ -83,7 +83,8 @@ export function ticks(range, scale, px) {
   for (let n = s; n < e; n++) {
     const d = new Date(n * DAY);
     if (scale === 'week') {
-      if (weekday(n) === 0) lines.push({ x: (n - s) * px, label: String(d.getUTCDate()) });
+      // The first week line of the chart and of each month carries the month name ("Nov 23"); the others just the day.
+      if (weekday(n) === 0) lines.push({ x: (n - s) * px, label: !lines.length || d.getUTCDate() <= 7 ? `${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}` : String(d.getUTCDate()) });
       if (weekday(n) === 5) weekends.push({ x: (n - s) * px, w: Math.min(2, e - n) * px });
     } else if (d.getUTCDate() === 1) lines.push({ x: (n - s) * px, label: '' });
   }

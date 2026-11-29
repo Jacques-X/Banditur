@@ -4,11 +4,12 @@
   // never changed. One file at a time; the pure rules (names, formats, queue) are in views/awdjo/awdjo.js.
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import { app, toast, ls, confirm } from '../lib/app.svelte.js';
+  import VideoTabs from '../components/VideoTabs.svelte';
+  import { app, toast, ls } from '../lib/app.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify } from '../lib/tauri.js';
   import { AW, friendlyError } from '../strings.js';
-  import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, removeAwdjoModel, mb } from '../lib/awdjo-model.svelte.js';
+  import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, mb } from '../lib/awdjo-model.svelte.js';
   import * as Q from './awdjo/awdjo.js';
 
   let { active } = $props();
@@ -25,6 +26,8 @@
 
   const c = $derived(Q.counts(queue));
   const waiting = $derived(c.wait);
+  // The model is missing: step 1 (download) comes first and the drop zone waits for it.
+  const needsModel = $derived(awdjoModel.known && !awdjoModel.installed);
   const total = $derived(Q.overallPct(queue));
   const hasEnded = $derived(c.done + c.error + c.cancelled > 0);
   const fmt = (path) => Q.soundFormat(Q.outputExt(path)).label;
@@ -127,11 +130,6 @@
   const retry = () => { queue = Q.retryFailed(queue); };
   const reveal = (path) => invoke('reveal_in_finder', { path }).catch((e) => toast(String(e), 'error'));
 
-  async function dropModel() {
-    if (!await confirm(AW.modelRemoveAsk, { yes: AW.modelRemove, no: AW.cancel, danger: true })) return;
-    await removeAwdjoModel();
-  }
-
   // ── before / after: 6 s of the original, then 6 s of the clean file, from the middle of the clip ──
   let cmp = $state(null);                     // { id, side: 'before' | 'after' }
   let audioEl = null;
@@ -164,24 +162,25 @@
 </script>
 
 <div class="aw">
-  <div class="wrap scroll">
-    <button class="drop" class:over type="button" onclick={pick}>
-      <Icon name="video" size={40} />
-      <strong>{AW.dropTitle}</strong>
-      <span class="muted">{AW.dropHint}</span>
-    </button>
-
-    {#if awdjoModel.known && !awdjoModel.installed}
-      <div class="notice info model" role="status">
+  <div class="vhead"><VideoTabs /></div>
+  <div class="wrap vdrop-wrap scroll">
+    {#if needsModel}
+      <div class="card model" role="status">
         <div class="mt">
-          <strong>{AW.modelTitle}</strong>
-          <span class="small">{awdjoModel.downloading ? AW.modelDownloading : AW.modelNeed}</span>
+          <strong>{AW.step1}</strong>
+          <span class="small muted">{awdjoModel.downloading ? AW.modelDownloading : AW.modelNeed}</span>
           {#if awdjoModel.downloading}<div class="progress"><span style="width: {awdjoModel.pct}%"></span></div>{/if}
           {#if awdjoModel.error}<span class="small err">{awdjoModel.error}</span>{/if}
         </div>
-        <button class="btn primary sm" type="button" onclick={getModel} disabled={awdjoModel.downloading}>{AW.modelDownload}</button>
+        <button class="btn primary" type="button" onclick={getModel} disabled={awdjoModel.downloading}>{awdjoModel.downloading ? `${awdjoModel.pct}%` : AW.modelDownload}</button>
       </div>
     {/if}
+
+    <button class="drop vdrop" class:over class:waitmodel={needsModel} type="button" onclick={pick} disabled={needsModel}>
+      <Icon name="video" size={40} />
+      <strong>{needsModel ? AW.step2 : AW.dropTitle}</strong>
+      <span class="muted">{AW.dropHint}</span>
+    </button>
 
     <div class="opts">
       <label class="small ctl" title={AW.strengthTip}>{AW.strength}
@@ -190,7 +189,6 @@
       <span class="spacer"></span>
       {#if awdjoModel.installed}
         <span class="small muted">{AW.modelReady} ({mb(awdjoModel.bytes)})</span>
-        <button class="link small" type="button" onclick={dropModel} disabled={running}>{AW.modelRemove}</button>
       {/if}
     </div>
 
@@ -244,22 +242,23 @@
     {:else}
       <p class="muted small explain">{AW.explain}</p>
     {/if}
-    <p class="muted small explain">{AW.formats}</p>
   </div>
 </div>
 
 <style>
   .aw { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px 32px; overflow-y: auto; }
+  .wrap > .vdrop { width: min(720px, 100%); }
   .wrap > * { width: min(720px, 100%); }
   .drop {
-    height: 190px; border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken); flex-shrink: 0;
+    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken); flex-shrink: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
   }
   .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
   .drop strong { font-size: 15px; }
   .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .model { align-items: center; justify-content: space-between; }
+  .model { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+  .drop:disabled { opacity: .55; cursor: not-allowed; }
   .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
   .err { color: var(--danger-fg); }
   .ok { color: var(--ok-fg); }

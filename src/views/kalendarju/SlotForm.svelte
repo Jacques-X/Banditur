@@ -6,6 +6,7 @@
   import { PLATFORMS } from '../../platforms.js';
   import { STATUS_NAMES, CONTENT_TYPES } from './campaigns.js';
   import { dayOf } from './model.js';
+  import { autofocus, required } from '../../lib/formkeys.js';
 
   // owners / categories: names and types already used, offered while typing.
   let { value, campaigns, events, owners = [], categories = [], onsave, onremove, oncard, onclose } = $props();
@@ -13,6 +14,13 @@
   // A copy to edit; the parent re-creates this component ({#key}) for another slot.
   let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])] })));
   const isNew = untrack(() => !value.id);
+  let err = $state('');
+  function submit(e) {
+    e.preventDefault();
+    err = required(f.title, 'It-titlu huwa meħtieġ.');
+    if (err) { document.getElementById('sl-title')?.focus(); return; }
+    onsave($state.snapshot(f));
+  }
   const platforms = PLATFORMS;
   // Events near the slot's day (and the linked one), newest first.
   const nearby = $derived.by(() => {
@@ -25,11 +33,12 @@
   const toggle = (id) => { f.platforms = f.platforms.includes(id) ? f.platforms.filter((x) => x !== id) : [...f.platforms, id]; };
 </script>
 
-<form class="insp" onsubmit={(e) => { e.preventDefault(); onsave($state.snapshot(f)); }}>
+<form class="insp" onsubmit={submit}>
   <div class="insp-h"><h2>{isNew ? 'Post ippjanat ġdid' : 'Post ippjanat'}</h2>
     <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={onclose}><Icon name="x" /></button></div>
   <p class="muted small hint">Post li għadu ma sarx: idea, abbozz jew lest. Meta joħroġ, immarkah Ippubblikat.</p>
-  <div class="field"><label class="label" for="sl-title">X’se jkun</label><input id="sl-title" class="input" bind:value={f.title} placeholder="eż. Teaser tal-poster" /></div>
+  <div class="field"><label class="label" for="sl-title">X’se jkun</label><input id="sl-title" class="input" use:autofocus bind:value={f.title} placeholder="eż. Teaser tal-poster" aria-invalid={err ? 'true' : undefined} aria-describedby={err ? 'sl-title-err' : undefined} oninput={() => (err = '')} />
+    {#if err}<span class="field-error" id="sl-title-err" role="alert">{err}</span>{/if}</div>
   <div class="two">
     <div class="field"><label class="label" for="sl-day">Jum</label><input id="sl-day" class="input" type="date" bind:value={f.day} /></div>
     <div class="field"><label class="label" for="sl-time">Ħin <span class="muted">(mhux bilfors)</span></label><input id="sl-time" class="input" type="time" bind:value={f.time} /></div>
@@ -65,7 +74,8 @@
     </select></div>
   <div class="field"><label class="label" for="sl-notes">Noti</label><textarea id="sl-notes" class="textarea" rows="3" bind:value={f.notes} placeholder="Ideat, ritratti, min jagħmlu…"></textarea></div>
   <div class="insp-actions">
-    <button class="btn primary" type="submit">Save</button>
+    <button class="btn primary" type="submit">Issejvja <kbd>⌘↵</kbd></button>
+    <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
     {#if f.status !== 'done'}<button class="btn ghost" type="button" onclick={() => oncard($state.snapshot(f))} title="Kard f’Xogħol bit-titlu, min jagħmlu u d-data “lest sa”"><Icon name="grid" size={14} />Kard f’Xogħol</button>{/if}
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>

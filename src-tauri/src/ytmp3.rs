@@ -610,6 +610,83 @@ pub(crate) async fn yt_download(
     }
 }
 
+// ── Song search ───────────────────────────────────────────────────────────────
+
+/// One search hit, as the interface shows it.
+#[derive(Serialize, Debug, PartialEq)]
+pub(crate) struct YtSearchResult {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) channel: String,
+    /// 0 when YouTube gives no length (a live stream).
+    pub(crate) duration_s: u32,
+    pub(crate) thumbnail: String,
+    pub(crate) url: String,
+}
+
+/// yt-dlp's `--flat-playlist -J` output → results. Entries without an id are skipped.
+fn parse_search(json: &str) -> Result<Vec<YtSearchResult>, String> {
+    let root: serde_json::Value =
+        serde_json::from_str(json).map_err(|_| "Ma fhimtx it-tweġiba ta' yt-dlp.".to_string())?;
+    let entries = root.get("entries").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let mut out = Vec::new();
+    for e in &entries {
+        let id = text(e, "id");
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            continue;
+        }
+        let channel = [text(e, "channel"), text(e, "uploader")]
+            .into_iter()
+            .find(|c| !c.is_empty())
+            .unwrap_or_default();
+        let thumbnail = e
+            .get("thumbnails")
+            .and_then(|t| t.as_array())
+            .and_then(|t| t.last())
+            .map(|t| text(t, "url"))
+            .filter(|u| u.starts_with("https://"))
+            .unwrap_or_else(|| format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg"));
+        let listed = text(e, "url");
+        let url = if listed.starts_with("https://www.youtube.com/") || listed.starts_with("https://youtu.be/") {
+            listed
+        } else {
+            format!("https://www.youtube.com/watch?v={id}")
+        };
+        let duration_s = e.get("duration").and_then(|d| d.as_f64()).map(|d| d.max(0.0).round() as u32).unwrap_or(0);
+        out.push(YtSearchResult { title: text(e, "title"), id, channel, duration_s, thumbnail, url });
+    }
+    Ok(out)
+}
+
+/// Search YouTube for a song (no API key: yt-dlp's `ytsearchN:`). The query is user text, so it is
+/// cleaned of control characters and passed as one element of an argument array, never through a shell.
+#[tauri::command]
+pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) -> Result<Vec<YtSearchResult>, String> {
+    let q: String = query.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
+    if q.is_empty() {
+        return Err("Ikteb isem ta' kanzunetta biex tfittex.".into());
+    }
+    if q.chars().count() > 200 {
+        return Err("It-test tal-ħarsa huwa twil wisq.".into());
+    }
+    let limit = limit.unwrap_or(5).clamp(1, 10);
+    let id = "yt-search";
+    let ytdlp = get_ytdlp(&app, id).await?;
+    let mut args = runtime_args(&app, id, &ytdlp).await;
+    args.extend(["--flat-playlist".to_string(), "-J".to_string(), "--no-warnings".to_string(), format!("ytsearch{limit}:{q}")]);
+    let run = tokio::process::Command::new(&ytdlp.path).args(&args).kill_on_drop(true).output();
+    let out = tokio::time::timeout(std::time::Duration::from_secs(45), run)
+        .await
+        .map_err(|_| "Il-fittxija damet wisq. Iċċekkja l-internet u erġa' pprova.".to_string())?
+        .map_err(|e| format!("Ma stajtx nibda yt-dlp: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(if err.trim().is_empty() { "yt-dlp falla.".to_string() } else { explain_ytdlp_error(&err) });
+    }
+    parse_search(&String::from_utf8_lossy(&out.stdout))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -652,5 +729,35 @@ mod tests {
         std::fs::write(&p, "").unwrap();
         assert!(!check_due(&p, UPDATE_EVERY));
         assert!(check_due(&p, std::time::Duration::ZERO));
+    }
+
+    #[test]
+    fn search_json_maps_to_results() {
+        let json = r#"{"_type":"playlist","entries":[
+            {"id":"abc123XYZ_-","title":"Kanzunetta","channel":"Il-Kanal","duration":212.0,
+             "thumbnails":[{"url":"https://i.ytimg.com/a.jpg"},{"url":"https://i.ytimg.com/b.jpg"}],
+             "url":"https://www.youtube.com/watch?v=abc123XYZ_-"},
+            {"id":"live00000aa","title":"Live","uploader":"Xi Ħadd","duration":null},
+            {"title":"no id"},
+            {"id":"bad id!","title":"unsafe id"}
+        ]}"#;
+        let r = parse_search(json).unwrap();
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].id, "abc123XYZ_-");
+        assert_eq!(r[0].channel, "Il-Kanal");
+        assert_eq!(r[0].duration_s, 212);
+        assert_eq!(r[0].thumbnail, "https://i.ytimg.com/b.jpg");
+        assert_eq!(r[0].url, "https://www.youtube.com/watch?v=abc123XYZ_-");
+        assert_eq!(r[1].channel, "Xi Ħadd");
+        assert_eq!(r[1].duration_s, 0);
+        assert_eq!(r[1].thumbnail, "https://i.ytimg.com/vi/live00000aa/mqdefault.jpg");
+        assert_eq!(r[1].url, "https://www.youtube.com/watch?v=live00000aa");
+    }
+
+    #[test]
+    fn search_json_without_entries_is_empty_and_garbage_is_an_error() {
+        assert!(parse_search(r#"{"entries":[]}"#).unwrap().is_empty());
+        assert!(parse_search("{}").unwrap().is_empty());
+        assert!(parse_search("not json").is_err());
     }
 }

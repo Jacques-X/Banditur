@@ -3,7 +3,8 @@
   import { studioJobs } from '../lib/studio-jobs.svelte.js';
   import { openProject } from '../lib/handoff.svelte.js';
   import { app, go, openTool, openSettings, profileName, ls } from '../lib/app.svelte.js';
-  import { longDate, DAYS } from '../lib/format.js';
+  import { longDateWithDay, DAYS } from '../lib/format.js';
+  import { withoutShown, resumeCards } from './home/home.js';
   import { cal, eventsFor, slotsFor, today } from './kalendarju/calendar.svelte.js';
   import { comingDue, isOpen, slotTimes, STATUS_NAMES } from './kalendarju/campaigns.js';
   import { occurrences, addDays, dayOf, timeOf } from './kalendarju/model.js';
@@ -31,7 +32,9 @@
       key: `slot-${x.id}`, sort: slotTimes(x).allDay ? `${x.day}T00:00` : `${x.day}T${x.time}`, when: wallLabel(slotTimes(x).start, slotTimes(x).allDay), title: x.title,
       kind: `Post ippjanat · ${STATUS_NAMES[x.status]}`, tone: '', open: () => openSlot(x),
     }));
-    return [...ev, ...posts].sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0)).slice(0, 8);
+    // What "Issa" already lists is not repeated here.
+    const shown = due.slice(0, 6).map((d) => `slot-${d.slot.id}`);
+    return withoutShown([...ev, ...posts], shown).sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0)).slice(0, 8);
   });
 
   // Planned posts that must be ready within 3 days (or are late) and are not Lest yet.
@@ -41,8 +44,7 @@
   });
   const dueLabel = (d) => { const t = today(); return d < t ? 'Tard' : d === t ? 'Illum' : d === addDays(t, 1) ? 'Għada' : `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${+d.slice(8, 10)}/${+d.slice(5, 7)}`; };
   const openSlot = (sl) => { cal.day = sl.day; cal.focusSlot = sl.id; go('kalendarju'); };
-  const unfinished=$derived(projects.items.filter(p=>p.kind!=='event' && p.status!=='exported' && (!p.data?.profileId || p.data.profileId===app.profileId)));
-  const resumeProject = openProject;
+  const resume = $derived(app.view === 'home' ? resumeCards(projects.items, app.profileId) : []);
   const hello = () => { const h = new Date().getHours(); return h < 18 ? 'Bonġu' : 'Bonswa'; };
   // First run: what still has to be set up. Shown until everything is done or it is hidden.
   let comps = $state(null);
@@ -62,13 +64,13 @@
   const toolOf = j => (['raw', 'marka'].includes(j.kind) ? 'ritratti' : j.kind === 'youtube' ? 'youtube' : String(j.kind).startsWith('murtali') ? 'murtali' : j.kind === 'awdjo' ? 'awdjo' : 'traskrittura');
   const stuck = $derived(studioJobs.filter(j => ['failed', 'interrupted'].includes(j.state)));
   const running = $derived(studioJobs.filter(j => ['running', 'queued'].includes(j.state)));
-  const needsMe = $derived(!!(due.length || stuck.length || running.length || projects.error || unfinished.length));
+  const needsMe = $derived(!!(due.length || stuck.length || running.length || projects.error));
 </script>
 
 <div class="studio scroll">
   <div>
     <h1>{hello()}</h1>
-    <p class="muted lead">{longDate(new Date())} · {profileName()}</p>
+    <p class="muted lead">{longDateWithDay(new Date())}</p>
   </div>
 
   {#if setupLeft}
@@ -104,7 +106,20 @@
     {#each stuck.slice(0,4) as j}<button class="btn" onclick={()=>openTool(toolOf(j))}>{j.name} · {j.state==='failed'?'Falla':'Ġie interrott'} · Iftaħ biex tkompli</button>{/each}
     {#each running as j}<button class="btn" onclick={()=>openTool(toolOf(j))}>{j.name} · {j.state==='running'?'Għaddej':'Fil-queue'}</button>{/each}
     {#if projects.error}<div class="notice danger">Ma setax jinżamm il-proġett: {projects.error}</div>{/if}
-    {#each unfinished.slice(0,4) as p}<button class="btn" onclick={()=>resumeProject(p)}>Kompli · {p.kind==='subtitles'?'Traskrittura':p.kind==='fireworks'?'Murtali':'Posts'} · {p.name}</button>{/each}
+  </section>
+  {/if}
+
+  {#if resume.length}
+  <section class="recent" aria-label="Kompla">
+    <div class="rh"><h2>Kompla</h2></div>
+    <div class="cards">
+      {#each resume as r (r.project.id)}
+        <button class="rc card" type="button" onclick={() => openProject(r.project)}>
+          <span class="muted small">{r.tool}</span>
+          <strong class="truncate">{r.name}</strong>
+        </button>
+      {/each}
+    </div>
   </section>
   {/if}
 
@@ -150,6 +165,10 @@
   .lateTxt { color: var(--danger-fg); font-weight: 600; }
   .st.ok { color: var(--ok-fg); } .st.warn { color: var(--warn-fg); } .st.error { color: var(--danger-fg); }
   .st { justify-self: end; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .rc { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px 16px; text-align: left; color: var(--fg); cursor: pointer; min-width: 0; }
+  .rc:hover { border-color: var(--line-strong); background: var(--hover); }
+  .rc .truncate { max-width: 100%; }
   .active-ev { display: flex; align-items: center; gap: 12px; }
   .sr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 16px; border-bottom: 1px solid var(--line-soft); }
   .sr:last-child { border-bottom: 0; }

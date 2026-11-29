@@ -14,8 +14,8 @@
 
   let { active } = $props();
   const SECTIONS = [
-    ['sistema', 'System'], ['profili', 'Profili'], ['dehra', 'Appearance'],
-    ['marki', 'Watermarks'], ['aggornamenti', 'Components'], ['shortcuts', 'Shortcuts'],
+    ['sistema', 'Sistema'], ['profili', 'Profili'], ['dehra', 'Dehra'],
+    ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
 
@@ -75,7 +75,7 @@
 
   <section class="content scroll">
     {#if app.settingsSection === 'sistema'}
-      <div class="h"><h2>System</h2><span class="muted small">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="spacer"></span>
+      <div class="h"><h2>Sistema</h2><span class="muted small">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="spacer"></span>
         <button class="btn" type="button" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</button>
         <button class="btn" type="button" onclick={async () => {
           const text = [`Banditur ${app.version || '?'} · ${navigator.userAgent}`, ...health.checks.map(c => `[${c.tone}] ${c.name}: ${c.detail}${c.ver ? ` (${c.ver})` : ''}`)].join('\n');
@@ -116,7 +116,7 @@
       </form>
 
     {:else if app.settingsSection === 'dehra'}
-      <div class="h"><h2>Appearance</h2></div>
+      <div class="h"><h2>Dehra</h2></div>
       <div class="themes" role="radiogroup" aria-label="Tema">
         {#each [['light', 'Light'], ['dark', 'Dark'], ['system', 'System (bħall-Mac)']] as [id, label]}
           <button type="button" role="radio" aria-checked={app.theme === id} class="theme" onclick={() => setTheme(id)}>
@@ -171,21 +171,24 @@
         {#if upd.status && !upd.status.configured}<p class="help">{UPD.setup_help}</p>{/if}
       </div>
 
-      <div class="h"><h2>Components</h2></div>
+      <div class="h"><h2>Komponenti</h2></div>
       <div class="card form">
         <p>Banditur <span class="mono">{app.version ? `v${app.version}` : ''}</span></p>
         {#if comps}
-          <dl class="pieces">
-            {#if comps.uiBad?.length}<dt>Interface (screens)</dt><dd class="bad">ma ħdimtx: {comps.uiBad.join(', ')}</dd>{/if}
-            <dt>Transcription engine</dt><dd class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}</dd>
-            <dt>Maltese model</dt><dd class:bad={comps.model === 'missing'}>{pieceText(comps.model)}</dd>
-            <dt>{AW.settingsRow}</dt>
-            <dd>{#if awdjoModel.downloading}{AW.modelDownloading} {awdjoModel.pct}%{:else if awdjoModel.installed}imniżżel ({mb(awdjoModel.bytes)}){:else}{AW.settingsMissing}{/if}
-              {#if awdjoModel.known && !awdjoModel.downloading}
-                {#if awdjoModel.installed}<button class="btn sm" type="button" onclick={dropAwdjoModel}>{AW.modelRemove}</button>
-                {:else}<button class="btn sm" type="button" onclick={getAwdjoModel}>{AW.modelDownload}</button>{/if}
-              {/if}</dd>
-          </dl>
+          <table class="pieces">
+            <thead><tr><th>Isem</th><th>Stat</th><th>Azzjoni</th></tr></thead>
+            <tbody>
+              {#if comps.uiBad?.length}<tr><td>Interface (screens)</td><td class="bad">ma ħdimtx: {comps.uiBad.join(', ')}</td><td></td></tr>{/if}
+              <tr><td>Transcription engine</td><td class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}</td><td></td></tr>
+              <tr><td>Maltese model</td><td class:bad={comps.model === 'missing'}>{pieceText(comps.model)}</td><td></td></tr>
+              <tr><td>{AW.settingsRow}</td>
+                <td>{#if awdjoModel.downloading}{AW.modelDownloading} {awdjoModel.pct}%{:else if awdjoModel.installed}imniżżel ({mb(awdjoModel.bytes)}){:else}{AW.settingsMissing}{/if}</td>
+                <td>{#if awdjoModel.known && !awdjoModel.downloading}
+                  {#if awdjoModel.installed}<button class="btn sm" type="button" onclick={dropAwdjoModel}>{AW.modelRemove}</button>
+                  {:else}<button class="btn sm" type="button" onclick={getAwdjoModel}>{AW.modelDownload}</button>{/if}
+                {/if}</td></tr>
+            </tbody>
+          </table>
           <p class="help">{AW.settingsHelp}</p>
           <p class="help">Dawn jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna jew b’<span class="mono">npm run build:local</span>.</p>
         {/if}
@@ -195,7 +198,7 @@
     {:else}
       <div class="h"><h2>Shortcuts</h2></div>
       <div class="card keys">
-        {#each [['0 – 2', 'Home, Kalendarju, Xogħol'], ...TOOLS.map(t => [`⌘${t.key}`, t.label]), ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
+        {#each [['⌘0', 'Home'], ['⌘1', 'Kalendarju'], ['⌘2', 'Xogħol'], ...TOOLS.map(t => [`⌘${t.key}`, t.label]), ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
           <div class="krow"><kbd>{k}</kbd><span>{d}</span></div>
         {/each}
       </div>
@@ -224,10 +227,11 @@
   .form { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
   .pname { flex: 1; min-width: 0; }
   .add .actions .input { flex: 1; }
-  .pieces { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 4px 0 10px; }
-  .pieces dt { color: var(--muted); }
-  .pieces dd { margin: 0; font-weight: 600; }
-  .pieces dd.bad { color: var(--danger-fg); }
+  .pieces { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
+  .pieces th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line-soft); }
+  .pieces td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
+  .pieces td:first-child { color: var(--muted); font-weight: 500; }
+  .pieces td.bad { color: var(--danger-fg); }
   .actions { display: flex; gap: 10px; align-items: center; }
   .commits { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
   .logtail { margin: 8px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 8px; color: var(--fg); }

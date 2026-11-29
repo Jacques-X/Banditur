@@ -64,3 +64,21 @@ export function planRun(o) {
     ],
   };
 }
+
+/** "1 ritratt", "5 ritratti", "24 ritratt" (Maltese counts: 2–10 plural, 11+ singular). */
+export function photoCount(n) {
+  return n === 1 ? '1 ritratt' : n >= 2 && n <= 10 ? `${n} ritratti` : `${n} ritratt`;
+}
+
+/** The big button's text: it names how many photos the run will take. */
+export function runLabel({ count = 0, queued = false, convertOnly = false } = {}) {
+  if (queued) return 'Żid fil-queue';
+  if (!count) return convertOnly ? 'Ikkonverti għal JPG' : 'Ipproċessa r-ritratti';
+  return convertOnly ? `Ikkonverti ${photoCount(count)} għal JPG` : `Ipproċessa ${photoCount(count)}`;
+}
+
+/** The first `max` files of the kind the run will use, for the preview grid ('raw' | 'jpg'). */
+export function previewFiles(files = [], source, max = 12) {
+  const want = source === 'raw' ? RAW_EXT : IMAGE_EXT;
+  return files.filter((f) => want.includes(ext(f))).slice(0, max);
+}

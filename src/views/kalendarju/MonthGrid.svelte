@@ -41,7 +41,7 @@
 
 <div class="mg">
   <div class="mg-head">{#each head as h}<span>{h}</span>{/each}</div>
-  <div class="mg-body" style:grid-template-rows="repeat({weeks.length}, minmax(112px, 1fr))">
+  <div class="mg-body" style:grid-template-rows="repeat({weeks.length}, minmax(0, 1fr))">
     {#each weeks as week}
       {#each week as d (d)}
         {@const list = on(d)}
@@ -70,7 +70,7 @@
   .mg { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
   .mg-head { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); background: var(--bg-sunken); }
   .mg-head span { padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .mg-body { display: grid; grid-template-columns: repeat(7, 1fr); flex: 1; min-height: 0; overflow-y: auto; }
+  .mg-body { display: grid; grid-template-columns: repeat(7, 1fr); flex: 1; min-height: 0; overflow: hidden; }
   .cell { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 3px 4px; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
   .cell:nth-child(7n) { border-right: 0; }
   .cell.out { background: var(--bg-sunken); }
@@ -86,8 +86,8 @@
   .chip.slot { background: transparent; border: 1px dashed var(--c); border-left: 3px dotted var(--c); }
   .chip .st { font-size: 9.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
   .num { font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
-  .cell.today .num { background: var(--accent); color: var(--on-accent); }
-  .chip { display: flex; gap: 4px; align-items: baseline; font-size: 11.5px; line-height: 1.35; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) 18%, transparent); border-left: 3px solid var(--c); color: var(--fg); overflow: hidden; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; }
+  .cell.today .num { background: var(--accent-fill); color: var(--on-accent); }
+  .chip { display: flex; gap: 4px; align-items: baseline; font-size: 11.5px; line-height: 1.35; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) 18%, transparent); border-left: 3px solid var(--c); color: var(--fg); overflow: hidden; white-space: nowrap; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
   .chip.fixed { cursor: pointer; }
   .chip.post { background: var(--bg-sunken); border-left-style: dashed; }
   .chip .t { font-family: var(--font-mono); color: var(--muted); font-size: 10.5px; }

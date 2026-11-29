@@ -10,10 +10,10 @@
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, select, markCount } from './marka/packs.svelte.js';
   import { start, ensureListening, job } from '../lib/photojob.svelte.js';
-  import { invoke, onDragDrop, baseName } from '../lib/tauri.js';
+  import { invoke, onDragDrop, baseName, fileSrc } from '../lib/tauri.js';
   import { ls } from '../lib/app.svelte.js';
   import { handoff } from '../lib/handoff.svelte.js';
-  import { countFiles, sourceOf, planRun } from './ritratti/plan.js';
+  import { countFiles, sourceOf, planRun, runLabel, previewFiles, photoCount } from './ritratti/plan.js';
   const BLUR_NAMES = { light: 'Ħafifa', normal: 'Normali', strict: 'Stretta' };
   import { ERR, WM } from '../strings.js';
 
@@ -22,6 +22,7 @@
   let input = $state('');
   let output = $state('');
   let counts = $state(null); // { raw, images } of the chosen folder
+  let files = $state([]);    // the folder's media files (for the preview grid)
   let use = $state('raw');   // a folder with both kinds: which to use
   let watermark = $state(saved.watermark ?? true);
   let quality = $state(saved.quality ?? 85);
@@ -49,12 +50,15 @@
   $effect(() => { if (handoff.ritrattiInput) { setInput(handoff.ritrattiInput); handoff.ritrattiInput = ''; } });
 
   async function setInput(p) {
-    input = p; output = resultFolder(p); errors = {}; counts = null;
-    try { counts = countFiles(await invoke('list_media_files', { path: p })); } catch { counts = null; }
+    input = p; output = resultFolder(p); errors = {}; counts = null; files = [];
+    try { files = await invoke('list_media_files', { path: p }); counts = countFiles(files); } catch { counts = null; files = []; }
   }
 
   const source = $derived(counts ? sourceOf(counts, use) : null);
   const both = $derived(!!(counts?.raw && counts?.images));
+  const count = $derived(source === 'raw' ? counts?.raw || 0 : source === 'jpg' ? counts?.images || 0 : 0);
+  const shown = $derived(previewFiles(files, source));
+  const picked = $derived(marks.packs.flatMap(p => p.watermarks.map(w => ({ ...w, pack: p.name, v: `${p.id}/${w.id}` }))).find(m => m.v === marks.selected));
   const SIZES = [[1080, '1080'], [1600, '1600'], [2048, '2048'], [4096, '4096'], [0, 'Original']];
   const plan = $derived(planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg }));
 
@@ -69,87 +73,104 @@
   }
 </script>
 
+{#snippet planView()}
+  {#if counts}
+    <div class="plan card">
+      <div class="ph"><strong>Il-pjan</strong><span class="muted small">{counts.raw && counts.images ? `${counts.raw} RAW · ${counts.images} JPG/PNG` : source === 'raw' ? `${photoCount(counts.raw)} RAW` : source === 'jpg' ? `${photoCount(counts.images)} JPG/PNG` : 'L-ebda ritratt f’dan il-folder'}</span></div>
+      {#if both}
+        <div class="seg" role="group" aria-label="Liema files">
+          <button type="button" aria-pressed={use === 'raw'} onclick={() => { use = 'raw'; }}>Uża r-RAW</button>
+          <button type="button" aria-pressed={use === 'jpg'} onclick={() => { use = 'jpg'; }}>Uża l-JPGs</button>
+        </div>
+      {/if}
+      <dl class="facts">
+        <dt>Daqs</dt><dd>{Number(maxDim) ? `${maxDim} px` : 'Original'} · kwalità {quality}%</dd>
+        <dt>Watermark</dt><dd>{watermark ? (picked ? `${picked.name} · ${picked.pack}` : 'Għad ma ntgħażilx') : 'Le'}</dd>
+        <dt>Fejn</dt><dd class="truncate" title={output}>{output ? baseName(output) : '—'}</dd>
+      </dl>
+      {#if shown.length}
+        <div class="thumbs" aria-label="L-ewwel ritratti">
+          {#each shown as f (f)}
+            <div class="th" title={baseName(f)}>
+              {#if source === 'jpg'}<img src={fileSrc(f)} alt="" loading="lazy" />{:else}<span class="ext">{(f.match(/\.([^./\\]+)$/)?.[1] || '').toUpperCase()}</span>{/if}
+              <span class="nm truncate">{baseName(f)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else}
+    <div class="empty idle"><span>Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn.</span></div>
+  {/if}
+{/snippet}
+
 <div class="tool">
   <section class="settings" aria-label="Settings tax-xogħol">
-    <div>
+    <div class="form">
       <h1>Ritratti</h1>
-      <p class="muted lead">Folder ritratti jew RAW: joħorġu JPGs bil-watermark tal-fotografu, fid-daqs li trid, f’folder wieħed. L-oriġinali ma jintmessux.</p>
-    </div>
 
-    <FolderField id="rt-in" label="Ritratti jew RAW" bind:value={input} onpick={setInput} error={errors.input} placeholder="Agħżel jew waqqa' folder…" />
-    {#if counts}
-      <div class="found">
-        <span class="muted small">{[counts.raw && `${counts.raw} RAW`, counts.images && `${counts.images} JPG/PNG`].filter(Boolean).join(' · ') || 'L-ebda ritratt f’dan il-folder'}</span>
-        {#if both}
-          <div class="seg" role="group" aria-label="Liema files">
-            <button type="button" aria-pressed={use === 'raw'} onclick={() => { use = 'raw'; }}>Uża r-RAW</button>
-            <button type="button" aria-pressed={use === 'jpg'} onclick={() => { use = 'jpg'; }}>Uża l-JPGs</button>
-          </div>
-        {/if}
-      </div>
-    {/if}
-    <FolderField id="rt-out" label="Fejn jinħażnu" bind:value={output} placeholder="Ħdejn il-folder tar-ritratti" />
+      <FolderField id="rt-in" label="Minn" bind:value={input} onpick={setInput} error={errors.input} placeholder="Agħżel jew waqqa' folder…" />
+      <FolderField id="rt-out" label="Fejn" bind:value={output} placeholder="Ħdejn il-folder tar-ritratti" />
 
-    <div class="field">
-      <div class="lrow">
-        <label class="check"><input type="checkbox" bind:checked={watermark} /><span class="label">Żid watermark</span></label>
-        <span class="spacer"></span>
-        <button class="link small" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button>
-      </div>
-      {#if watermark}
-        {#if !marks.loaded}
-          <p class="muted small">Qed jgħabbi…</p>
-        {:else if !markCount()}
-          <div class="notice warn">{WM.none_installed} <button class="link" type="button" onclick={() => (packsOpen = true)}>Import pack</button></div>
-        {:else}
-          <div class="marks" role="radiogroup" aria-label="Watermark">
-            {#each marks.packs.filter(p => p.watermarks.length) as p (p.id)}
-              <div class="group" role="group" aria-label={p.name}>
-                <div class="gh"><span class="truncate">{p.name}</span><span class="muted small">{p.watermarks.length}</span></div>
-                <div class="gl">
+      <div class="field">
+        <div class="lrow">
+          <label class="check"><input type="checkbox" bind:checked={watermark} /><span class="label">Żid watermark</span></label>
+          <span class="spacer"></span>
+          <button class="link small" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button>
+        </div>
+        {#if watermark}
+          {#if !marks.loaded}
+            <p class="muted small">Qed jgħabbi…</p>
+          {:else if !markCount()}
+            <div class="notice warn">{WM.none_installed} <button class="link" type="button" onclick={() => (packsOpen = true)}>Import pack</button></div>
+          {:else}
+            <div class="marks" role="radiogroup" aria-label="Watermark">
+              <div class="gl">
+                {#each marks.packs.filter(p => p.watermarks.length) as p (p.id)}
                   {#each p.watermarks as w (w.id)}
                     {@const v = `${p.id}/${w.id}`}
                     <button type="button" role="radio" aria-checked={marks.selected === v} class="mark" onclick={() => { select(v); errors.mark = ''; }}>
                       <strong class="truncate">{w.name}</strong>
+                      <span class="muted small truncate">{p.name}</span>
                     </button>
                   {/each}
-                </div>
+                {/each}
               </div>
-            {/each}
-          </div>
+            </div>
+          {/if}
+          {#if errors.mark}<span class="field-error" role="alert">{errors.mark}</span>{/if}
         {/if}
-        {#if errors.mark}<span class="field-error" role="alert">{errors.mark}</span>{/if}
-      {/if}
-    </div>
+      </div>
 
-    <ImageOptions id="rt-q" bind:quality bind:maxDim sizes={SIZES} />
-    <label class="check"><input type="checkbox" bind:checked={dedupe} />Aqbeż ritratti duplikati (fil-folder kollu, mhux biss wara xulxin)</label>
-    <div class="field">
-      <label class="check"><input type="checkbox" bind:checked={bright} />Auto-brightness: dawwal ritratti skuri lejn neutral</label>
-      {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad u l-kuluri jżommu l-bilanċ. Ritratti normali ma jintmessux. “Preview” juri r-riżultat.</p>{/if}
-    </div>
-    <div class="field">
-      <label class="check"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż ritratti mċajpra (barra mill-fokus)</label>
-      {#if blur}
-        <div class="seg" role="group" aria-label="Sensittività tal-mċajpar">
-          {#each Object.entries(BLUR_NAMES) as [k, l]}<button type="button" aria-pressed={blur === k} onclick={() => { blur = k; }}>{l}</button>{/each}
-        </div>
-        <p class="muted small">Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx. Uża “Preview” biex tara x’se jitqabbeż u erġa’ żomm li trid.</p>
-      {/if}
-    </div>
+      <ImageOptions id="rt-q" bind:quality bind:maxDim sizes={SIZES} />
 
-    {#if source === 'raw' && (watermark || dedupe || blur || bright)}
-      <label class="check"><input type="checkbox" bind:checked={keepJpg} />Żomm ukoll JPGs sħaħ tar-RAW (aktar bil-mod)</label>
-      {#if plan.keptJpg}<p class="muted small">L-ewwel ir-RAW isiru JPG f’<span class="mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</p>{/if}
-    {/if}
-    <span class="spacer"></span>
-    <button class="btn primary lg" type="button" onclick={run}>
-      {job.running ? 'Żid fil-queue' : source === 'raw' && !(watermark || dedupe || blur || bright) ? 'Ikkonverti għal JPG' : 'Ipproċessa r-ritratti'}
-    </button>
+      <fieldset class="also">
+        <legend class="label">Ukoll</legend>
+        <label class="check"><input type="checkbox" bind:checked={dedupe} />Aqbeż duplikati<span class="muted small"> · fil-folder kollu</span></label>
+        <label class="check"><input type="checkbox" bind:checked={bright} />Dawwal ir-ritratti skuri<span class="muted small"> · lejn neutral</span></label>
+        {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. “Preview” juri r-riżultat.</p>{/if}
+        <label class="check"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż mċajpra<span class="muted small"> · barra mill-fokus</span></label>
+        {#if blur}
+          <div class="seg" role="group" aria-label="Sensittività tal-mċajpar">
+            {#each Object.entries(BLUR_NAMES) as [k, l]}<button type="button" aria-pressed={blur === k} onclick={() => { blur = k; }}>{l}</button>{/each}
+          </div>
+          <p class="muted small">Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx.</p>
+        {/if}
+        {#if source === 'raw' && (watermark || dedupe || blur || bright)}
+          <label class="check"><input type="checkbox" bind:checked={keepJpg} />Żomm JPGs sħaħ tar-RAW<span class="muted small"> · aktar bil-mod</span></label>
+          {#if plan.keptJpg}<p class="muted small">L-ewwel ir-RAW isiru JPG f’<span class="mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</p>{/if}
+        {/if}
+      </fieldset>
+    </div>
+    <footer class="foot">
+      <button class="btn primary lg" type="button" onclick={run}>
+        {runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !(watermark || dedupe || blur || bright) })}
+      </button>
+    </footer>
   </section>
 
   <section class="out">
-    <JobPanel kind={['raw', 'marka']} idle="Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn." />
+    <JobPanel kind={['raw', 'marka']} idle="Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn." plan={planView} />
   </section>
 </div>
 
@@ -157,12 +178,22 @@
 
 <style>
   .tool { flex: 1; min-height: 0; display: flex; }
-  .settings { width: 420px; flex-shrink: 0; border-right: 1px solid var(--line); padding: 24px; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
-  .lead { margin-top: 4px; line-height: 1.45; }
-  .found { display: flex; flex-direction: column; gap: 8px; margin-top: -8px; }
+  .settings { width: 420px; flex-shrink: 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .form { flex: 1; min-height: 0; overflow: auto; padding: 24px 24px 12px; display: flex; flex-direction: column; gap: 18px; }
+  .foot { flex-shrink: 0; padding: 12px 24px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+  .foot .btn { width: 100%; }
+  .also { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .also legend { padding: 0 0 4px; }
+  .plan { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ph { display: flex; align-items: baseline; gap: 10px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; font-weight: 500; min-width: 0; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .th { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--muted); }
+  .th img, .th .ext { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: var(--bg-sunken); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; color: var(--fg-2); }
   .lrow { display: flex; align-items: center; gap: 8px; }
-  .marks { display: flex; flex-direction: column; gap: 12px; max-height: 300px; overflow: auto; padding: 2px; }
-  .gh { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 2px 5px; position: sticky; top: 0; background: var(--bg); }
+  .marks { max-height: 260px; overflow: auto; padding: 2px; }
   .gl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .mark { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); min-width: 0; }
   .mark:hover { border-color: var(--line-strong); }

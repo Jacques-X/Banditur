@@ -101,8 +101,9 @@
     overlayTick++;
   }
 
+  /** Returns true when the template was deleted. */
   async function removeTemplate() {
-    if (!current || !await confirm(S.deleteConfirm(current.name), { yes: S.remove, no: S.keep, danger: true })) return;
+    if (!current || !await confirm(S.deleteConfirm(current.name), { yes: S.remove, no: S.keep, danger: true })) return false;
     try {
       const id = current.id;
       await invoke('delete_post_template', { id });
@@ -110,8 +111,10 @@
       current = null;
       toast(S.deleted, 'ok');
       await reload();
+      return true;
     } catch (err) {
       toast(`${S.saveFail} (${err})`, 'error');
+      return false;
     }
   }
 
@@ -268,13 +271,16 @@
 <!-- Any typing on this screen (names, panel fields) autosaves the project, as before. -->
 <div class="pm" bind:this={root} oninput={() => panel?.autosave()}>
   <div class="pm-make" hidden={editing !== undefined}>
-    <div class="pm-stage-col">
+    <div class="pm-head">
+      <h1 title="Awguri, kondoljanzi u posts oħra li jirrepetu: template + ritratt + isem.">Posts</h1>
       <div class="pm-tplbar" role="tablist" aria-label={S.templates}>
         {#each templates as t (t.id)}
           <button class="pm-chip" type="button" role="tab" aria-selected={t.id === current?.id} disabled={busy} onclick={() => select(t)}>{t.name}</button>
         {/each}
         <button class="pm-chip pm-chip-new" type="button" disabled={busy} onclick={() => (editing = null)}>{S.newTemplate}</button>
       </div>
+    </div>
+    <div class="pm-stage-col">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="pm-stage" id="pm-stage" tabindex="0" role="application" aria-label={S.stageLabel}
            class:pm-stage-none={!current} class:is-dragging={dragging} bind:this={stage} inert={busy}
@@ -296,7 +302,7 @@
       {:else}
         <div id="pm-controls">
         <div class="form-card pm-card">
-          <div class="pm-card-title">{S.photo}</div>
+          <div class="pm-card-title">1 · {S.photo}</div>
           <div class="pm-row">
             <button class="btn-secondary btn-sm" type="button" disabled={busy} onclick={pickPhoto}>{photo ? S.changePhoto : S.pickPhoto}</button>
             <span class="pm-filename truncate">{photo?.name || ''}</span>
@@ -315,7 +321,7 @@
           {#if level !== 'ok'}<div class="pm-warn" data-level={level}>{level === 'bad' ? S.lowResBad : S.lowResSoft}</div>{/if}
         </div>
         <div class="form-card pm-card">
-          <div class="pm-card-title">{S.text}</div>
+          <div class="pm-card-title">2 · {S.text}</div>
           <div id="pm-fields">
           {#each current.zones as z, i (z.id)}
             <div class="pm-field">
@@ -326,14 +332,11 @@
           </div>
           {#if tooLong.length}<div class="pm-warn">{tooLong.map(z => S.tooLong(z.label)).join(' ')}</div>{/if}
         </div>
-        <div class="pm-actions">
-          <button class="btn-primary" type="button" disabled={!!reason || busy} onclick={exportImage}>{S.exportBtn}</button>
-
+        <div class="pm-actions" title={reason}>
+          <button class="btn-primary" type="button" disabled={!!reason || busy} title={reason || undefined} onclick={exportImage}>{S.exportBtn}</button>
         </div>
-        <div class="pm-reason" role="status">{reason}</div>
         <div class="pm-tplactions">
           <button class="btn-link" type="button" disabled={busy} onclick={() => (editing = current)}>{S.edit}</button>
-          <button class="btn-link pm-danger" type="button" disabled={busy} onclick={removeTemplate}>{S.remove}</button>
         </div>
         </div>
       {/if}
@@ -344,7 +347,7 @@
 
   {#if editing !== undefined}
     {#await overlayFor(editing) then overlay}
-      <TemplateEditor tpl={editing} overlay={editing ? overlay : null} {templates} onclose={closeEditor} />
+      <TemplateEditor tpl={editing} overlay={editing ? overlay : null} {templates} onclose={closeEditor} onremove={async () => { if (await removeTemplate()) editing = undefined; }} />
     {/await}
   {/if}
 </div>

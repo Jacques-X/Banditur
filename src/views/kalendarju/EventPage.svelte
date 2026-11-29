@@ -40,10 +40,10 @@
   {#if event.description}<p class="desc">{event.description}</p>{/if}
 
   <div class="acts">
-    <button class="btn primary" type="button" onclick={onedit}>Editja</button>
+    <button class="btn" type="button" onclick={onedit}>Editja</button>
   </div>
 
-  <button class="work" class:on={active} type="button" onclick={work} aria-pressed={active}>
+  <button class="work primary" class:on={active} type="button" onclick={work} aria-pressed={active}>
     <span class="dot" aria-hidden="true"></span>
     <span><strong>{active ? 'Qed taħdem fuqu' : 'Aħdem fuq dan l-avveniment'}</strong>
       <span class="muted small">{active ? 'Proġetti ġodda jintrabtu miegħu. Agħfas biex tieqaf.' : 'X-xogħol tal-Studio ġdid jintrabat miegħu.'}</span></span>
@@ -72,6 +72,9 @@
   .acts .btn { display: inline-flex; align-items: center; gap: 6px; }
   .work { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
   .work > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+  .work.primary:not(.on) { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+  .work.primary:not(.on) .muted { color: inherit; opacity: .85; }
+  .work.primary:not(.on) .dot { border-color: currentColor; }
   .work:hover { border-color: var(--line-strong); }
   .work.on { border-color: var(--accent); background: var(--accent-soft); }
   .work .dot { width: 10px; height: 10px; border-radius: 5px; margin-top: 4px; border: 2px solid var(--line-strong); flex-shrink: 0; }

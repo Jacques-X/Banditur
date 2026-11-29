@@ -4,12 +4,12 @@
 </script>
 
 <div class="field">
-  <label class="label lrow" for={id}>Quality <span class="spacer"></span><span class="mono muted">{quality}%</span></label>
+  <label class="label lrow" for={id}>Kwalità <span class="spacer"></span><span class="mono muted">{quality}%</span></label>
   <input {id} type="range" min="60" max="95" bind:value={quality} />
 </div>
 <div class="field">
-  <span class="label">Max size (px)</span>
-  <div class="seg" role="group" aria-label="Max size">
+  <span class="label">Daqs massimu</span>
+  <div class="seg" role="group" aria-label="Daqs massimu (px)">
     {#each sizes as [v, l]}<button type="button" aria-pressed={Number(maxDim) === v} onclick={() => (maxDim = v)}>{l}</button>{/each}
   </div>
 </div>

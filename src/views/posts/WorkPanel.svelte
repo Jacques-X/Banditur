@@ -1,4 +1,5 @@
 <script>
+  let panelOpen = $state(false);
   // Posts → "Proġetti, templates u batch": durable projects (autosave, open,
   // export), branded starter templates, .btemplate packs, per-profile brand,
   // and the reviewed batch (names/CSV + photos → JPGs).
@@ -277,8 +278,10 @@
   });
 </script>
 
-<details class="form-card pm-card">
-  <summary>Proġetti, templates u batch</summary>
+<button class="btn-link pm-batchlink" type="button" aria-expanded={panelOpen} onclick={() => (panelOpen = !panelOpen)}>{panelOpen ? 'Aħbi l-batch' : 'Ħafna ismijiet (batch)…'}</button>
+{#if panelOpen}
+<div class="form-card pm-card">
+  <div class="pm-card-title">Proġetti, templates u batch</div>
   <div class="pm-field"><label class="form-label" for="pm-work-format">Format</label>
     <select id="pm-work-format" class="form-input" disabled={busy} bind:value={format} onchange={changeFormat}>
       <option value="1350">Portrait · 4:5</option><option value="1080">Square · 1:1</option><option value="1920">Story · 9:16</option>
@@ -305,4 +308,5 @@
       {:else}{batchNote}{/if}
     </div><div class="pm-row"><button class="btn sm" type="button" disabled={busy || !batchRows.length || batchBad} onclick={runBatch}>Export batch…</button><button class="btn sm" type="button" hidden={!running} onclick={() => (cancelled = true)}>Ikkanċella</button></div></div>
   <p class="pm-hint" role="status">{status}</p>
-</details>
+</div>
+{/if}

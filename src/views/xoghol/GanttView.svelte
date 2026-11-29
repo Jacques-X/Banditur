@@ -131,6 +131,12 @@
     if (sub) setStepDates(task.id, sub.id, dragDates(sub, e.shiftKey ? 'end' : 'move', by));
     else setDates(task.id, dragDates(task, e.shiftKey ? 'end' : 'move', by));
   }
+  /** An undated card gets today and the next 3 days. */
+  async function putToday(task) {
+    setDates(task.id, { start_date: today, due_date: addDays(today, 3) });
+    await tick();
+    scroller?.querySelector(`[data-bar="${task.id}"]`)?.focus();
+  }
   async function place(e, task) {
     const r = e.currentTarget.getBoundingClientRect();
     setDates(task.id, newSpan(dayAt(e.clientX - r.left, range, px)));
@@ -245,6 +251,8 @@
                 {:else}
                   <button type="button" class="place" aria-label="Agħti dati lil “{task.title}”" title="Ikklikkja biex tpoġġi ġimgħa minn dak il-jum"
                           onclick={e => place(e, task)}></button>
+                  <button type="button" class="chip" style="left: {Math.max(4, todayX)}px" disabled={isTemp(task.id)}
+                          aria-label="Poġġi “{task.title}” fil-kalendarju minn illum" onclick={() => putToday(task)}>+ Poġġi fil-kalendarju</button>
                 {/if}
               </div>
             </div>
@@ -279,7 +287,7 @@
               </div>
             {/if}
           {/each}
-          {#if !g.tasks.length}<div class="row sub empty"><div class="label"><span class="muted">L-ebda kompitu hawn</span></div><div class="track" style="width: {width}px"></div></div>{/if}
+          {#if !g.tasks.length}<div class="row sub empty"><span class="emptylabel">L-ebda kompitu hawn.</span><span class="emptyfill"></span></div>{/if}
         {/each}
       </div>
     </div>
@@ -310,14 +318,14 @@
   .day { position: absolute; top: 26px; padding-left: 4px; font-size: 11px; color: var(--muted); }
   .tmark {
     position: absolute; top: 26px; transform: translateX(-50%); font-size: 10px; font-weight: 700;
-    background: var(--danger, #D9483B); color: #fff; border-radius: 4px; padding: 1px 5px;
+    background: var(--danger); color: #fff; border-radius: 4px; padding: 1px 5px;
   }
   .body { position: relative; }
   .grid { position: absolute; top: 0; bottom: 0; left: var(--label); pointer-events: none; z-index: 0; }
   .weekend { position: absolute; top: 0; bottom: 0; background: var(--bg-sunken); opacity: .7; }
   .line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-soft); }
   .month-line { background: var(--line); }
-  .today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger, #D9483B); opacity: .8; }
+  .today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger); opacity: .8; }
 
   .group {
     position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; height: 30px;
@@ -377,6 +385,11 @@
     background: var(--fg); color: var(--card); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
   }
   .row:first-of-type .tip { transform: none; top: 31px; }
+  .row.empty { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); position: relative; z-index: 2; background: var(--card); }
+  .emptylabel { position: sticky; left: 0; z-index: 3; padding-left: 24px; line-height: 26px; font-size: 12px; color: var(--muted); background: var(--card); border-right: 1px solid var(--line); }
+  .emptyfill { background: var(--card); }
+  .chip { position: absolute; top: 7px; height: 22px; z-index: 2; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 6px; background: var(--card); color: var(--fg-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-fg); background: var(--accent-soft); }
   .place { position: absolute; inset: 0; border: 0; background: transparent; cursor: copy; }
   .place:hover { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--accent-soft) 8px 10px); }
   :global(body.xg-dragging) .bar { cursor: grabbing; }

@@ -46,7 +46,7 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const C = { wave: css('--muted', '#888'), accent: css('--accent', '#3355d1'), soft: css('--accent-soft-2', '#dde'), line: css('--line-strong', '#ccc'), fg: css('--fg', '#111'), warn: css('--warn', '#b7791f') };
+    const C = { wave: css('--muted', '#888'), accent: css('--accent', '#830026'), soft: css('--accent-soft-2', '#dde'), line: css('--line-strong', '#ccc'), fg: css('--fg', '#111'), warn: css('--warn', '#b7791f') };
     const top = 22, mid = top + (height - top) / 2, half = (height - top) / 2 - 4;
     // ruler
     ctx.fillStyle = C.wave; ctx.font = '11px system-ui'; ctx.textBaseline = 'top';
@@ -105,6 +105,8 @@
   const clampT = (v) => Math.max(0, Math.min(duration, v));
 
   function down(e) {
+    e.preventDefault(); // no text selection while scrubbing (WebKit)
+    window.getSelection()?.removeAllRanges();
     canvas.setPointerCapture(e.pointerId);
     const x = xOf(e);
     const hit = hitTest(items, x, view);
@@ -152,4 +154,5 @@
 <style>
   .tl { position: relative; height: 150px; min-height: 100px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-sunken); overflow: hidden; }
   canvas { display: block; touch-action: none; }
+  .tl { -webkit-user-select: none; user-select: none; }
 </style>

@@ -48,6 +48,7 @@ async function invoke(cmd, args) {
     case 'process_images': return fakeRun('done', { processed: 212, failed: 2, duplicates: 0, output_dir: args.outputDir, elapsed_ms: 9000 });
     case 'convert_raw_batch': return fakeRun('raw-done', { converted: 96, skipped: 2, output_dir: args.outputDir, elapsed_ms: 4000 });
     case 'yt_download': return fakeYt(args);
+    case 'yt_search': return /^xejn/i.test(args?.query || '') ? [] : mockSongs(args?.query || '', args?.limit ?? 5);
     case 'process_video': fakeTranscribe(args?.requestId); return args?.requestId || 'req-mock';
     case 'cancel_transcribe': return null;
     case 'fireworks_fingerprint': return { size: 4_200_000_000, mtimeMs: 1_700_000_000_000 };
@@ -93,6 +94,11 @@ async function fakeRun(doneEvent, payload) {
     emit('log', { tag: i === 14 ? 'error' : 'ok', msg: i === 14 ? `✕ DSC_01${i}.jpg — il-fajl huwa bil-ħsara` : `✓ DSC_01${String(i).padStart(2, '0')}.jpg` });
   }
   emit(doneEvent, payload);
+}
+/** Five search hits for any query (a query starting with "xejn" finds nothing). No thumbnails: the screen shows its grey box. */
+function mockSongs(query, limit) {
+  const base = [['Għanja tal-Festa', 'Banda San Ġorġ', 214], ['Marċ funebri', 'Banda Re Mannarino', 187], ['L-Innu Malti (live)', 'TVM Malta', 96], ['Serenata tal-Għajnsielem', 'Kor Santa Marija', 251], ['Marċ tal-Poplu', 'Banda Għaqda Mużikali', 305]];
+  return base.slice(0, limit).map(([title, channel, duration_s], i) => ({ id: `mock${i}abcdefg`, title: i ? title : `${title} · ${query}`, channel, duration_s, thumbnail: '', url: `https://www.youtube.com/watch?v=mock${i}abcdefg` }));
 }
 async function fakeYt({ format }) {
   for (let i = 0; i <= 100; i += 10) { await delay(200); emit('yt-update', { type: 'progress', value: i, format }); }

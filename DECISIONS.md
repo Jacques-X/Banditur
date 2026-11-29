@@ -852,3 +852,13 @@ Supersedes the 5 s chunk size above (user: the engine used 5.12 GB while cleanin
 - **Trade-off:** shorter context per chunk (a possible small quality change, to be listened for) and more chunk
   boundaries; the total model work is the same.
 
+
+## 2026-11-29 — UX pass: brand red accent, danger moved to orange, Għodda menu removed, Video tabs inline
+Decision (the plan was `update.md`, mockups in one artboard per screen). Features and ids stay; labels and layout change.
+- **Accent = the icon's red** (`#830026`, dark `#E5728E`; filled buttons use `--accent-fill`, `#9E1239` in dark, with white text). The old blue is gone from tokens and from the hard-coded colours (Kalendarju label default, toast dot, post-maker handles, Murtali timeline fallback).
+- **Danger moved to orange** (`#C2410C`, dark `#F08A5D`) so errors, overdue dates, the Iċċekkja badge and the Gantt today line do not read as the brand. Destructive confirms are an orange outline, not a filled button.
+- **Għodda removed.** *Verifika qabel export* duplicated the Iċċekkja tab (Export already runs the checks); *Erġa' traskrivi passaġġ* is now ↻ on the selected subtitle row. `editor.review()` stays in the editor module, unused. The cue row has a fixed 88 px right column (duration, or A / ↻ / ✕ on hover); the ✎, ⇤ and ⇥ buttons left the row (Enter / double-click, `1` and `2` still do their work).
+- **Video tabs inline.** The separate 54 px bar is gone; the segmented control is the first item of each part's header row (and of the captions editor's top bar).
+- **One field on YouTube.** A link downloads, any other text searches with yt-dlp `ytsearch5:` (no API key, top 5, no upload date because flat search has none). Trade-off: a search needs the network and yt-dlp, and a very new yt-dlp break shows as a search error like a download error.
+- **Esc closes, ⌘↵ saves** in the Kalendarju side panels; required fields show their error under the field and focus it (toasts are for results and failures). One menu open at a time; menus keep inside the window.
+- Not done from the plan: tasks are not listed on Home (Home has never shown them); the Murtali *Żid clip* button stays a disabled placeholder as before.

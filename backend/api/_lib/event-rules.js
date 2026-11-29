@@ -88,7 +88,7 @@ export function cleanCampaign(input = {}) {
   if (notes.length > LIMITS.description) return { error: 'In-noti twal wisq.' };
   const t = input.target === '' || input.target == null ? 0 : Number(input.target);
   if (!Number.isInteger(t) || t < 0 || t > 50) return { error: 'Il-mira trid tkun bejn 0 u 50 post fil-ġimgħa.' };
-  const color = /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : '#3355D1';
+  const color = /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : '#830026';
   return { campaign: { name, color, from, to, goal, target: t, notes } };
 }
 
@@ -134,7 +134,7 @@ export function cleanLabels(labels) {
     if (!name || name.length > LIMITS.label) return { error: 'Isem tal-label mhux validu.' };
     if (seen.has(name.toLowerCase())) return { error: `Il-label "${name}" teżisti diġà.` };
     seen.add(name.toLowerCase());
-    clean.push({ name, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#3355D1', visible: l.visible !== false });
+    clean.push({ name, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#830026', visible: l.visible !== false });
   }
   return { labels: clean };
 }

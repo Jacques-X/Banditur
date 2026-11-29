@@ -78,3 +78,24 @@ test('auto-brightness is passed on, and RAW with it goes through the processing 
   assert.deepEqual(raw.steps.map((s) => s.cmd), ['process_images']);
   assert.equal(raw.steps[0].args.source, 'raw');
 });
+
+import { photoCount, runLabel, previewFiles } from './plan.js';
+
+test('photoCount follows Maltese counting', () => {
+  assert.equal(photoCount(1), '1 ritratt');
+  assert.equal(photoCount(5), '5 ritratti');
+  assert.equal(photoCount(24), '24 ritratt');
+});
+
+test('runLabel names the count; queued and empty fall back', () => {
+  assert.equal(runLabel({ count: 24 }), 'Ipproċessa 24 ritratt');
+  assert.equal(runLabel({ count: 3, convertOnly: true }), 'Ikkonverti 3 ritratti għal JPG');
+  assert.equal(runLabel({ count: 0 }), 'Ipproċessa r-ritratti');
+  assert.equal(runLabel({ count: 9, queued: true }), 'Żid fil-queue');
+});
+
+test('previewFiles takes the first files of the kind in use', () => {
+  const files = ['/a/1.ARW', '/a/2.JPG', '/a/3.arw', '/a/4.png', '/a/5.txt'];
+  assert.deepEqual(previewFiles(files, 'raw'), ['/a/1.ARW', '/a/3.arw']);
+  assert.deepEqual(previewFiles(files, 'jpg', 1), ['/a/2.JPG']);
+});

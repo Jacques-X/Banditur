@@ -74,11 +74,12 @@
   .items .done span { text-decoration: line-through; color: var(--muted); }
   .more { margin: 0; font-size: 12px; color: var(--muted); }
   footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  footer span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); border-radius: 5px; padding: 2px 6px; background: var(--bg-sunken); }
-  .due.overdue { background: var(--danger-bg); color: var(--danger-fg); }
-  .due.today { background: var(--warn-bg); color: var(--warn-fg); }
-  .due.soon { background: var(--accent-soft); color: var(--accent-fg); }
-  .money.over { background: var(--danger-bg); color: var(--danger-fg); }
-  .prog.all { background: var(--ok-bg); color: var(--ok-fg); }
+  footer { gap: 10px; }
+  footer span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  .due.overdue { color: var(--danger-fg); font-weight: 600; }
+  .due.today { color: var(--warn-fg); font-weight: 600; }
+  .due.soon { color: var(--fg-2); }
+  .money.over { color: var(--danger-fg); font-weight: 600; }
+  .prog.all { color: var(--ok-fg); }
   .notes { padding: 2px 4px; }
 </style>

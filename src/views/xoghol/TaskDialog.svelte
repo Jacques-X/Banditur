@@ -167,7 +167,7 @@
     </div>
 
     <div class="row dates">
-      {#each [['start_date', 'Mill-', 'Neħħi d-data tal-bidu'], ['due_date', 'Sa meta', 'Neħħi d-data']] as [key, text, clear]}
+      {#each [['start_date', 'Mill', 'Neħħi d-data tal-bidu'], ['due_date', 'Sa meta', 'Neħħi d-data']] as [key, text, clear]}
         <label class="field">
           <span class="label">{text}</span>
           <span class="field-row">
@@ -180,7 +180,7 @@
     </div>
 
     <div class="row money">
-      {#each [['budget', 'Budget (€)'], ['spent', 'Spent so far (€)']] as [key, text]}
+      {#each [['budget', 'Budget (€)'], ['spent', 'Intefaq s’issa (€)']] as [key, text]}
         <label class="field">
           <span class="label">{text}</span>
           <input class="input" inputmode="decimal" placeholder="0" bind:value={draft[key]} maxlength="12" />

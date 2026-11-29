@@ -10,13 +10,13 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 #app { height: 100dvh; display: flex; flex-direction: column; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-input, textarea, select, [contenteditable="true"] { user-select: text; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
 a { color: var(--accent-fg); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1, h2, h3, p { margin: 0; }
@@ -50,9 +50,10 @@ kbd, .kbd {
   transition: background .12s, border-color .12s, color .12s;
 }
 .btn:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { background: var(--hover); text-decoration: none; }
-.btn.primary, .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary, .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover:not(:disabled), .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+.btn.danger { background: transparent; border-color: var(--danger); color: var(--danger-fg); font-weight: 600; }
+.btn.danger:hover:not(:disabled) { background: var(--danger-bg); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover:not(:disabled) { background: var(--hover); }
 .btn.sm, .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
@@ -166,3 +167,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .cp-chip { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); padding: 0; cursor: pointer; }
 .cp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="color"] { cursor: pointer; }
+
+/* The header row of a Video part: the Video tabs at the left, then the part's own controls. */
+.vhead { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); flex-shrink: 0; background: var(--bg); }
+.vhead .spacer { flex: 1; }
+/* The drop screens of Traskrittura, Murtali and Awdjo start at the same height and share a size. */
+.vdrop { width: min(720px, 100%); height: 220px; flex-shrink: 0; }
+.vdrop-wrap { padding-top: 48px; }

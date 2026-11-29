@@ -75,7 +75,7 @@ test('labels: validated, unique ignoring case; removing one clears it from event
   throws(() => store.saveLabels([{ name: 'A', color: '#000000' }, { name: 'a', color: '#000000' }]), 400);
   throws(() => store.saveLabels([{ name: '  ' }]), 400);
   const saved = store.saveLabels([{ name: 'Prova', color: 'oops', visible: false }]);
-  assert.deepEqual(saved, [{ name: 'Prova', color: '#3355D1', visible: false }]);
+  assert.deepEqual(saved, [{ name: 'Prova', color: '#830026', visible: false }]);
   assert.equal(store.get(e.id).label, '', 'event lost its removed label');
 });
 

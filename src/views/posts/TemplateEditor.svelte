@@ -10,7 +10,7 @@
   import { PM as S } from '../../strings.js';
 
   /** tpl: the template to edit, or null for a new one. onclose(savedId?) */
-  let { tpl, overlay = null, templates, onclose } = $props();
+  let { tpl, overlay = null, templates, onclose, onremove = null } = $props();
 
   const fontOptions = FONTS.filter(f => f.bundled).map(f => [f.family, f.family.replace('Montserrat', '').trim() || 'Regular']);
   const NUMBERS = [['minSize', 8, 400, 1], ['maxSize', 8, 400, 1], ['maxLines', 1, 4, 1], ['lineHeight', 0.8, 2, 0.02]];
@@ -195,5 +195,6 @@
       <button class="btn-primary" type="button" onclick={save}>{S.saveTemplate}</button>
       <button class="btn-secondary" type="button" onclick={() => onclose()}>{S.cancel}</button>
     </div>
+    {#if !isNew && onremove}<div class="pm-tplactions"><button class="btn-link pm-danger" type="button" onclick={onremove}>{S.remove} (template)</button></div>{/if}
   </aside>
 </div>

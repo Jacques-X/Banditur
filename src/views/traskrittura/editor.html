@@ -1,4 +1,5 @@
               <header class="sub-bar">
+                <div class="sub-tabs-slot" id="sub-tabs-slot"></div>
                 <button type="button" class="sub-tool sub-icon" id="tx-btn-back" title="Lura għal-lista tal-files (il-bidliet tiegħek jinżammu)" aria-label="Lura">←</button>
                 <div class="sub-file">
                   <strong id="sub-file-name"></strong>
@@ -7,7 +8,7 @@
                 <span class="sub-bar-spacer"></span>
                 <div class="sub-bar-slot" id="sub-bar-slot"></div>
                 <div class="sub-export-wrap">
-                  <button type="button" class="btn-primary sub-export-main" id="sub-export-btn" aria-haspopup="menu" aria-expanded="false">Export ▾</button>
+                  <button type="button" class="btn-primary sub-export-main" id="sub-export-btn" aria-haspopup="menu" aria-expanded="false">Export <svg class="sub-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
                   <div class="sub-menu" id="sub-export-menu" role="menu" hidden>
                     <button type="button" role="menuitem" data-export="burn"><strong>MP4 bis-subtitles</strong><span>Is-subtitles mdaħħlin fil-video. Lest għal Facebook u Instagram</span></button>
                     <button type="button" role="menuitem" data-export="alpha"><strong>Transparent MOV</strong><span>Subtitles biss (ProRes 4444), biex titfgħu fuq editjar</span></button>
@@ -65,7 +66,7 @@
                     <div class="sub-tiles" id="sub-presets"></div>
 
                     <div class="sub-grid sub-everyday">
-                      <label class="sub-field sub-span2">Size <span class="sub-val" data-val="sizePct"></span>
+                      <label class="sub-field sub-span2"><span class="sub-lbl">Daqs <span class="sub-val" data-val="sizePct"></span></span>
                         <input type="range" data-look="sizePct" min="3" max="14" step="0.2" />
                       </label>
                       <label class="sub-field">Fejn
@@ -168,7 +169,7 @@
                             <option value="bl">Isfel ix-xellug</option>
                           </select>
                         </label>
-                        <label class="sub-field" data-logoonly>Size <span class="sub-val" data-val="logoWidth"></span>
+                        <label class="sub-field" data-logoonly><span class="sub-lbl">Daqs <span class="sub-val" data-val="logoWidth"></span></span>
                           <input type="range" id="sub-logo-width" min="4" max="40" step="1" />
                         </label>
                         <label class="sub-field" data-logoonly>Opacity <span class="sub-val" data-val="logoOpacity"></span>
@@ -199,13 +200,13 @@
                     </details>
 
                     <div class="sub-look-actions">
-                      <button type="button" class="btn-secondary sub-mini" id="sub-save-look">Save style</button>
+                      <button type="button" class="btn-secondary sub-mini" id="sub-save-look">Issejvja l-istil</button>
                       <button type="button" class="btn-secondary sub-mini" id="sub-import-look">Import…</button>
                       <button type="button" class="btn-secondary sub-mini" id="sub-export-look">Export…</button>
                     </div>
                     <div class="sub-save-row" id="sub-save-look-row" hidden>
                       <input type="text" class="form-input" id="sub-save-look-name" placeholder="Isem, eż. Reels tal-każin" maxlength="60" autocomplete="off" />
-                      <button type="button" class="btn-primary sub-mini" id="sub-save-look-ok">Save</button>
+                      <button type="button" class="btn-primary sub-mini" id="sub-save-look-ok">Issejvja</button>
                       <button type="button" class="btn-secondary sub-mini" id="sub-save-look-cancel">Ikkanċella</button>
                     </div>
 

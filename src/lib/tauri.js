@@ -50,7 +50,7 @@ export async function openUrl(url) {
 }
 export async function getVersion() {
   if (isTauri) return tGetVersion();
-  return mock ? '1.0.1' : '0.0.0';
+  return mock ? '2.3.1' : '0.0.0';
 }
 
 /**
