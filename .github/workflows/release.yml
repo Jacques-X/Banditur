@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-14
+    runs-on: macos-latest  # Apple Silicon; macos-14 is no longer offered
     timeout-minutes: 90
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -54,7 +54,8 @@ jobs:
           python -m venv venv
           venv/bin/python -m pip install --upgrade pip
           venv/bin/python -m pip install -r sidecar/requirements.txt pyinstaller
-      - run: npm run test:py
+      # The Python tests need numpy and friends: run them with the engine's venv first on PATH.
+      - run: PATH="$PWD/venv/bin:$PATH" npm run test:py
       - run: bash scripts/build-transcribe-sidecar.sh
       - run: npm run build
       - run: npm run tauri -- build --bundles app --config src-tauri/tauri.local.json

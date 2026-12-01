@@ -12,33 +12,33 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CATALOGUE="$ROOT/src-tauri/models.json"
-MALTESE_DIR="$ROOT/mlx-maltese-whisper-4bit"
+CATALOGUE="${ROOT}/src-tauri/models.json"
+MALTESE_DIR="${ROOT}/mlx-maltese-whisper-4bit"
 HF="https://huggingface.co/nvidia/NVIDIA-NemotronLabs-RE-USE/resolve/main"
-REPO="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).repo)' "$CATALOGUE")"
-TAG="${MODELS_TAG:-$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).models[0].tag)' "$CATALOGUE")}"
+REPO="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).repo)' "${CATALOGUE}")"
+TAG="${MODELS_TAG:-$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).models[0].tag)' "${CATALOGUE}")}"
 
 command -v gh >/dev/null || { echo "gh (GitHub CLI) is needed: brew install gh && gh auth login" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login" >&2; exit 1; }
 for f in config.json weights.safetensors; do
-  [[ -f "$MALTESE_DIR/$f" ]] || { echo "Missing $MALTESE_DIR/$f" >&2; exit 1; }
+  [[ -f "${MALTESE_DIR}/$f" ]] || { echo "Missing ${MALTESE_DIR}/$f" >&2; exit 1; }
 done
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/banditur-models.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/assets"
+trap 'rm -rf "${WORK}"' EXIT
+mkdir -p "${WORK}/assets"
 
 echo "Downloading NVIDIA RE-USE from Hugging Face…"
 for f in LICENSE config.json model.safetensors; do
-  curl -fSL --retry 2 -o "$WORK/assets/nemotron-reuse.$f" "$HF/$f"
+  curl -fSL --retry 2 -o "${WORK}/assets/nemotron-reuse.$f" "${HF}/$f"
 done
 
 echo "Copying the Maltese model…"
-cp "$MALTESE_DIR/config.json" "$WORK/assets/maltese-whisper.config.json"
-cp "$MALTESE_DIR/weights.safetensors" "$WORK/assets/maltese-whisper.weights.safetensors"
+cp "${MALTESE_DIR}/config.json" "${WORK}/assets/maltese-whisper.config.json"
+cp "${MALTESE_DIR}/weights.safetensors" "${WORK}/assets/maltese-whisper.weights.safetensors"
 
-echo "Writing sizes and checksums into $CATALOGUE…"
-node - "$CATALOGUE" "$WORK/assets" "$TAG" <<'NODE'
+echo "Writing sizes and checksums into ${CATALOGUE}…"
+node - "${CATALOGUE}" "${WORK}/assets" "${TAG}" <<'NODE'
 const { readFileSync, writeFileSync, statSync, createReadStream } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { join } = require('node:path');
@@ -62,15 +62,15 @@ const sha = (p) => new Promise((ok, fail) => {
 })().catch((e) => { console.error(e); process.exit(1); });
 NODE
 
-FILES=("$WORK"/assets/*)
+FILES=("${WORK}"/assets/*)
 NOTES="Models for Banditur (downloaded on demand by the app, never part of an update). maltese-whisper: the Maltese Whisper model (MLX, 4-bit). nemotron-reuse: NVIDIA NemotronLabs RE-USE (OpenMDW-1.1 license, included)."
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-  echo "Release $TAG exists: uploading the files (--clobber)…"
-  gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber
+if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
+  echo "Release ${TAG} exists: uploading the files (--clobber)…"
+  gh release upload "${TAG}" "${FILES[@]}" --repo "${REPO}" --clobber
 else
-  echo "Creating release $TAG…"
-  gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --latest=false --prerelease \
-    --title "Banditur models ${TAG#models-}" --notes "$NOTES"
+  echo "Creating release ${TAG}…"
+  gh release create "${TAG}" "${FILES[@]}" --repo "${REPO}" --latest=false --prerelease \
+    --title "Banditur models ${TAG#models-}" --notes "${NOTES}"
 fi
 
 echo

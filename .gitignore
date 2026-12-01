@@ -58,3 +58,4 @@ _to_delete*/
 
 # GitHub release pieces built by scripts/release-pack.mjs
 release/
+Claude outputs/

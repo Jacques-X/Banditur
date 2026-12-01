@@ -26,13 +26,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The sidecar tests import numpy and use the bundled ffmpeg (MLX tests skip themselves off a Mac).
+      - run: python -m pip install "numpy>=1.24,<2.6" imageio-ffmpeg
       - run: npm run test:py
 
   # Run by hand (Actions → Tests → Run workflow → tick "rust"). macOS minutes are
   # expensive on a private repository, and the build needs cmake plus a config file.
   rust:
     if: github.event_name == 'workflow_dispatch' && inputs.rust
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
