@@ -1,5 +1,4 @@
 mod album_cover;
-mod archive;
 mod awdjo;
 mod components;
 mod fireworks;
@@ -7,6 +6,7 @@ mod ui_loader;
 mod image_processor;
 mod jpeg;
 mod models;
+mod platform;
 mod photo_jobs;
 mod photo_scan;
 mod post_templates;
@@ -25,18 +25,6 @@ use fireworks::FireworksState;
 use subtitle_render::RenderState;
 use tauri::{AppHandle, Emitter};
 use transcription::TxState;
-
-// ── Baked-in config ───────────────────────────────────────────────────────────
-
-const CONFIG_JSON: &str = include_str!("../banditur-config.json");
-
-#[tauri::command]
-fn get_config() -> Result<serde_json::Value, String> {
-    // P2-12: surface a clear error instead of silently returning null, which left
-    // the frontend with no backend config and no indication why.
-    serde_json::from_str(CONFIG_JSON)
-        .map_err(|e| format!("Konfigurazzjoni invalida (banditur-config.json): {e}"))
-}
 
 #[tauri::command]
 fn restart_app(app: AppHandle) {
@@ -140,14 +128,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            archive::archive_volumes,
-            archive::archive_scan,
-            archive::archive_put,
-            archive::archive_copy,
-            archive::archive_cancel,
-            archive::archive_eject,
             photo_jobs::cancel_photo_job,
-            get_config,
             projects::save_project,
             projects::list_projects,
             projects::delete_project,
@@ -157,6 +138,9 @@ pub fn run() {
             projects::save_work_text,
             projects::list_media_files,
             restart_app,
+            platform::app_platform,
+            platform::allow_folder,
+            platform::allow_file,
             image_processor::process_images,
             photo_scan::scan_photos,
             photo_scan::photo_preview,
@@ -180,6 +164,7 @@ pub fn run() {
             post_templates::delete_post_template,
             post_templates::save_post_image,
             components::components_status,
+            components::engine_capabilities,
             release_update::update_status,
             release_update::update_install,
             release_update::update_restart,

@@ -170,6 +170,7 @@ pub(crate) async fn analyse_fireworks(
     request_id: String,
 ) -> Result<(), String> {
     check_source(&path)?;
+    crate::platform::allow_path(&app, Path::new(&path));
     if state.child.lock().unwrap().is_some() {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }

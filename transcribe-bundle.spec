@@ -1,20 +1,88 @@
 # -*- mode: python ; coding: utf-8 -*-
+# One spec, two engines. macOS (Apple Silicon): mlx-whisper + MLX Awdjo. Windows 11 x64: faster-whisper /
+# CTranslate2 + the CUDA DLLs from the pip wheels (nvidia-cublas-cu12, nvidia-cudnn-cu12, ...) + onnxruntime-gpu.
+# Both are --onedir (never --onefile: it unpacks to a temp folder, and MLX cannot start Metal from there).
+# The Windows bundle is made on Windows with sidecar/requirements-windows.txt: `py -3.13 -m PyInstaller transcribe-bundle.spec`.
+import glob
+import importlib.util
+import os
+import sys
+
 from PyInstaller.utils.hooks import collect_all
+
+WINDOWS = sys.platform == 'win32'
 
 datas = []
 binaries = []
 hiddenimports = []
-tmp_ret = collect_all('mlx_whisper')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-hiddenimports = [name for name in hiddenimports if name != 'mlx_whisper.torch_whisper']
-tmp_ret = collect_all('mlx')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('onnxruntime')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('imageio_ffmpeg')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-# Awdjo (NVIDIA RE-USE on MLX): vendored in sidecar/reuse_mlx, needs only mlx + numpy. Its licence texts travel with the engine.
-datas += [('sidecar/reuse_mlx/LICENSE-mlx-audio.txt', 'reuse_mlx'), ('sidecar/reuse_mlx/NOTICE-NVIDIA.txt', 'reuse_mlx')]
+
+
+def add_all(package):
+    global datas, binaries, hiddenimports
+    ret = collect_all(package)
+    datas += ret[0]; binaries += ret[1]; hiddenimports += ret[2]
+
+
+def nvidia_dlls():
+    """(file, 'nvidia/<wheel>/bin') for every DLL of the pip-installed CUDA wheels. They go in as plain data, not as
+    binaries: PyInstaller would otherwise scan every DLL for dependencies and may move them next to the exe, but
+    sidecar/asr_backend.py looks for them under nvidia/<wheel>/bin (os.add_dll_directory)."""
+    found = []
+    for wheel in ('cublas', 'cudnn', 'cuda_runtime', 'cufft', 'curand', 'nvjitlink', 'cuda_nvrtc'):
+        try:
+            spec = importlib.util.find_spec('nvidia.' + wheel)
+        except (ImportError, ValueError):
+            spec = None
+        for root in (spec.submodule_search_locations or []) if spec else []:
+            for dll in glob.glob(os.path.join(root, 'bin', '*.dll')):
+                found.append((dll, 'nvidia/%s/bin' % wheel))
+    return found
+
+
+if WINDOWS:
+    add_all('faster_whisper')        # assets/silero_vad_v6.onnx (the optional VAD)
+    add_all('ctranslate2')           # ctranslate2.dll, libiomp5md.dll, the extension
+    add_all('onnxruntime')           # onnxruntime_providers_cuda.dll, ..._shared.dll (onnxruntime-gpu)
+    add_all('av')                    # faster_whisper.audio imports it at module level
+    add_all('tokenizers')            # faster-whisper builds its tokenizer from tokenizer.json (the Mac engine drops it)
+    add_all('huggingface_hub')       # resolves a model name ("large-v3") to a download when no folder is given
+    add_all('imageio_ffmpeg')
+    datas += nvidia_dlls()
+    # Awdjo through ONNX (sidecar/reuse_onnx/, agent D): only when that package exists; its licence texts travel with it.
+    if os.path.isdir('sidecar/reuse_onnx'):
+        hiddenimports += ['reuse_onnx']
+        datas += [(f, 'reuse_onnx') for f in glob.glob('sidecar/reuse_onnx/LICENSE*') + glob.glob('sidecar/reuse_onnx/NOTICE*')]
+else:
+    add_all('mlx_whisper')
+    hiddenimports = [name for name in hiddenimports if name != 'mlx_whisper.torch_whisper']
+    add_all('mlx')
+    add_all('onnxruntime')
+    add_all('imageio_ffmpeg')
+    # Awdjo (NVIDIA RE-USE on MLX): vendored in sidecar/reuse_mlx, needs only mlx + numpy. Its licence texts travel with the engine.
+    datas += [('sidecar/reuse_mlx/LICENSE-mlx-audio.txt', 'reuse_mlx'), ('sidecar/reuse_mlx/NOTICE-NVIDIA.txt', 'reuse_mlx')]
+
+# What stays out of both engines (the Mac build script fails if any is present). `tokenizers` is out on the Mac
+# only: mlx-whisper does not need it, faster-whisper does.
+excludes = [
+    'hf_xet',
+    'scipy',
+    'torch',
+    'mlx_whisper.torch_whisper',
+    'transformers',
+    'torchaudio',
+    'nltk',
+    'ctc_forced_aligner',
+    'pyannote',
+]
+if WINDOWS:
+    excludes += ['mlx', 'mlx_whisper']
+else:
+    excludes += ['tokenizers']
+
+engine_modules = ['subtitle_render', 'maltese', 'peaks', 'fireworks', 'fireworks_render', 'lut', 'matte', 'asr_backend',
+                  'awdjo', 'awdjo_chunks']
+if not WINDOWS:
+    engine_modules += ['reuse_mlx', 'reuse_mlx.model', 'reuse_mlx.config', 'reuse_mlx.mamba', 'reuse_mlx.network', 'reuse_mlx.dsp']
 
 
 a = Analysis(
@@ -22,23 +90,11 @@ a = Analysis(
     pathex=['sidecar'],
     binaries=binaries,
     datas=datas,
-    hiddenimports=hiddenimports + ['subtitle_render', 'maltese', 'peaks', 'fireworks', 'fireworks_render', 'lut', 'matte',
-                                       'awdjo', 'awdjo_chunks', 'reuse_mlx', 'reuse_mlx.model', 'reuse_mlx.config', 'reuse_mlx.mamba', 'reuse_mlx.network', 'reuse_mlx.dsp'],
+    hiddenimports=hiddenimports + engine_modules,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[
-        'hf_xet',
-        'scipy',
-        'torch',
-        'mlx_whisper.torch_whisper',
-        'transformers',
-        'tokenizers',
-        'torchaudio',
-        'nltk',
-        'ctc_forced_aligner',
-        'pyannote',
-    ],
+    excludes=excludes,
     noarchive=False,
     optimize=0,
 )
@@ -53,7 +109,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=not WINDOWS,  # UPX corrupts CUDA / onnxruntime DLLs
     console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -66,7 +122,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=not WINDOWS,
     upx_exclude=[],
     name='transcribe-bundle',
 )

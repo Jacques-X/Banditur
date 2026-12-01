@@ -3,28 +3,50 @@
 //! `src-tauri/models.json` lists every model: its release tag, and each file with the asset name on
 //! GitHub, the exact size and the SHA-256. A model lives in `<app data>/models/<id>/`. It counts as
 //! installed when every file is there with the exact size. A download goes through
-//! `<app data>/models/<id>.partial/` (curl, then size and checksum checks) and the folder is renamed
+//! `<app data>/models/<id>.partial/` (`platform::download`, then size and checksum checks) and the folder is renamed
 //! into place only when everything matched, so a half download never looks installed.
 //!
 //! `scripts/upload-models.sh` publishes the files and fills in sizes and checksums. A model whose
-//! checksums are still empty is "not published yet" and refuses to download.
+//! checksums are still empty (or a file of size 0) is "not published yet": it is listed as unavailable and
+//! refuses to download.
 //!
-//! The helpers `curl_download`, `sha256_file` and `verify_file` are shared with `release_update.rs`.
+//! Each model names the platforms it is for (`"platforms"`, e.g. `macos-aarch64`, `windows-x86_64`); every
+//! command only sees this platform's models. On Windows the models live under `%LOCALAPPDATA%`.
+//!
+//! The helpers `curl_download` (now `platform::download`), `sha256_file` and `verify_file` are shared with `release_update.rs`.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 const CATALOGUE: &str = include_str!("../models.json");
 
 pub(crate) const MALTESE: &str = "maltese-whisper";
 pub(crate) const NEMOTRON: &str = "nemotron-reuse";
+pub(crate) const MALTESE_CT2: &str = "maltese-whisper-ct2";
+pub(crate) const NEMOTRON_ONNX: &str = "nemotron-reuse-onnx";
 
-const OFFLINE: &str = "Ma setax tniżżel il-fajl. Iċċekkja l-konnessjoni u erġa' pprova.";
+/// The ids of the transcription model and the Awdjo model on `platform` (the Mac keeps the MLX ones).
+pub(crate) fn model_ids_for(platform: &str) -> (&'static str, &'static str) {
+    if platform.starts_with("windows") {
+        (MALTESE_CT2, NEMOTRON_ONNX)
+    } else {
+        (MALTESE, NEMOTRON)
+    }
+}
+
+/// The transcription model of this platform.
+pub(crate) fn transcription_model_id() -> &'static str {
+    model_ids_for(crate::platform::platform_id()).0
+}
+
+/// The Awdjo model of this platform.
+pub(crate) fn awdjo_model_id() -> &'static str {
+    model_ids_for(crate::platform::platform_id()).1
+}
+
 const NOT_PUBLISHED: &str =
     "Dan il-model għadu mhux ippubblikat fuq GitHub (is-sums tal-fajls għadhom vojta). Ara RELEASE.md, “upload-models.sh”.";
 const BAD_FILE: &str = "Il-fajl imniżżel mhuwiex dak mistenni (id-daqs jew il-checksum ma jaqblux). Erġa' pprova.";
@@ -48,7 +70,16 @@ pub(crate) struct ModelEntry {
     pub(crate) id: String,
     pub(crate) tag: String,
     pub(crate) label: String,
+    /// Platform ids the model is for (`macos-aarch64`, `windows-x86_64`). Empty means every platform.
+    #[serde(default)]
+    pub(crate) platforms: Vec<String>,
     pub(crate) files: Vec<ModelFile>,
+}
+
+impl ModelEntry {
+    pub(crate) fn is_for(&self, platform: &str) -> bool {
+        self.platforms.is_empty() || self.platforms.iter().any(|p| p == platform)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -79,6 +110,9 @@ pub(crate) fn parse_catalogue(text: &str) -> Result<Catalogue, String> {
             return Err(format!("models.json: model “{}” is listed twice", m.id));
         }
         seen.push(&m.id);
+        if !m.platforms.iter().all(|p| safe_name(p)) {
+            return Err(format!("models.json: bad platforms in “{}”", m.id));
+        }
         for f in &m.files {
             let sha_ok = f.sha256.is_empty() || (f.sha256.len() == 64 && f.sha256.chars().all(|c| c.is_ascii_hexdigit()));
             if !safe_name(&f.name) || !safe_name(&f.asset) || !sha_ok {
@@ -93,9 +127,19 @@ pub(crate) fn catalogue() -> Result<Catalogue, String> {
     parse_catalogue(CATALOGUE)
 }
 
+/// The models of `platform`, in catalogue order.
+pub(crate) fn models_for<'a>(cat: &'a Catalogue, platform: &str) -> Vec<&'a ModelEntry> {
+    cat.models.iter().filter(|m| m.is_for(platform)).collect()
+}
+
+/// One model of this platform (a model of another platform is "unknown").
 fn entry(id: &str) -> Result<(Catalogue, ModelEntry), String> {
     let cat = catalogue()?;
-    let m = cat.models.iter().find(|m| m.id == id).cloned().ok_or_else(|| format!("Model mhux magħruf: {id}"))?;
+    let m = models_for(&cat, crate::platform::platform_id())
+        .into_iter()
+        .find(|m| m.id == id)
+        .cloned()
+        .ok_or_else(|| format!("Model mhux magħruf: {id}"))?;
     Ok((cat, m))
 }
 
@@ -104,7 +148,7 @@ pub(crate) fn asset_url(repo: &str, tag: &str, asset: &str) -> String {
     format!("https://github.com/{repo}/releases/download/{tag}/{asset}")
 }
 
-/// Every file has a size and a checksum (the upload script ran).
+/// Every file has a size and a checksum (the upload script ran). A 0 / "" file is "not published yet".
 pub(crate) fn is_published(m: &ModelEntry) -> bool {
     m.files.iter().all(|f| f.bytes > 0 && !f.sha256.is_empty())
 }
@@ -112,7 +156,7 @@ pub(crate) fn is_published(m: &ModelEntry) -> bool {
 // ── Where models live ────────────────────────────────────────────────────────
 
 fn models_root(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("models"))
+    Ok(crate::platform::heavy_data_dir(app)?.join("models"))
 }
 
 pub(crate) fn model_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -178,38 +222,10 @@ pub(crate) fn verify_file(path: &Path, bytes: u64, sha256: &str) -> Result<(), S
     Ok(())
 }
 
-/// Download `url` to `dest` with the system curl (always on macOS), following redirects over https only.
-/// `progress` gets 0.0-1.0 while the file grows (only when `expected` > 0). The caller owns `dest`.
+/// Download `url` to `dest` (https only, redirects followed). `progress` gets 0.0-1.0 while the file grows
+/// (only when `expected` > 0). The caller owns `dest`. Kept under its old name for `release_update.rs`.
 pub(crate) fn curl_download(url: &str, dest: &Path, expected: u64, progress: &mut dyn FnMut(f64)) -> Result<(), String> {
-    let _ = std::fs::remove_file(dest);
-    let mut child = Command::new("/usr/bin/curl")
-        .args(["-fsSL", "--retry", "2", "--connect-timeout", "20", "--proto", "=https", "--proto-redir", "=https", "-o"])
-        .arg(dest)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) => {
-                if expected > 0 {
-                    let got = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
-                    progress((got as f64 / expected as f64).min(1.0));
-                }
-                std::thread::sleep(Duration::from_millis(250));
-            }
-            Err(e) => return Err(e.to_string()),
-        }
-    };
-    if !status.success() {
-        let _ = std::fs::remove_file(dest);
-        return Err(OFFLINE.to_string());
-    }
-    progress(1.0);
-    Ok(())
+    crate::platform::download(url, dest, expected, progress)
 }
 
 /// Overall progress 0-100 across files: finished bytes plus the current file's fraction. A file of unknown
@@ -274,7 +290,7 @@ fn download_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
             let url = asset_url(&cat.repo, &m.tag, &f.asset);
             let dest = partial.join(&f.name);
             let mut last = -1.0;
-            curl_download(&url, &dest, f.bytes, &mut |frac| {
+            crate::platform::download(&url, &dest, f.bytes, &mut |frac| {
                 let v = overall_percent(&sizes, i, frac).round();
                 if v != last {
                     last = v;
@@ -304,7 +320,7 @@ pub(crate) struct ModelStatus {
     installed: bool,
     bytes: u64,
     dir: String,
-    /// The Maltese model is not downloaded but another copy is usable (local build, bundle, checkout).
+    /// The transcription model is not downloaded but another copy is usable (local build, bundle, checkout).
     elsewhere: bool,
     /// The catalogue has sizes and checksums, so it can be downloaded.
     published: bool,
@@ -315,7 +331,7 @@ pub(crate) struct ModelStatus {
 pub(crate) fn model_status(app: AppHandle) -> Result<Vec<ModelStatus>, String> {
     let cat = catalogue()?;
     let mut out = vec![];
-    for m in &cat.models {
+    for m in models_for(&cat, crate::platform::platform_id()) {
         let dir = model_dir(&app, &m.id)?;
         let installed = files_ready(&dir, m);
         out.push(ModelStatus {
@@ -324,7 +340,7 @@ pub(crate) fn model_status(app: AppHandle) -> Result<Vec<ModelStatus>, String> {
             installed,
             bytes: if installed { installed_bytes(&dir, m) } else { 0 },
             dir: dir.to_string_lossy().into_owned(),
-            elsewhere: m.id == MALTESE && !installed && crate::components::model_elsewhere(&app),
+            elsewhere: m.id == transcription_model_id() && !installed && crate::components::model_elsewhere(&app),
             published: is_published(m),
         });
     }
@@ -352,7 +368,7 @@ pub(crate) async fn model_download(app: AppHandle, id: String) -> Result<(), Str
 }
 
 /// Delete a downloaded model (it can be downloaded again). Awdjo's model is kept while Awdjo runs. The
-/// Maltese model can be removed while a transcription runs: the engine has already loaded it.
+/// transcription model can be removed while a transcription runs: the engine has already loaded it.
 #[tauri::command]
 pub(crate) fn model_remove(
     app: AppHandle,
@@ -360,7 +376,7 @@ pub(crate) fn model_remove(
     awdjo: tauri::State<'_, crate::awdjo::AwdjoState>,
 ) -> Result<(), String> {
     entry(&id)?;
-    if id == NEMOTRON && awdjo.child.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+    if id == awdjo_model_id() && awdjo.child.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
         return Err("L-Awdjo qed jaħdem — stenna jew ikkanċella.".into());
     }
     if ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|x| x == &id) {
@@ -392,16 +408,82 @@ mod tests {
     fn the_shipped_catalogue_parses() {
         let cat = catalogue().unwrap();
         let ids: Vec<&str> = cat.models.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, vec![MALTESE, NEMOTRON]);
+        assert_eq!(ids, vec![MALTESE, NEMOTRON, MALTESE_CT2, NEMOTRON_ONNX]);
         assert_eq!(cat.repo, "Jacques-X/Banditur");
         let maltese = &cat.models[0];
         assert_eq!(maltese.files.last().unwrap().name, "weights.safetensors", "the big file comes last");
         assert!(is_published(maltese));
         for m in &cat.models {
+            assert!(!m.platforms.is_empty(), "{}: every model names its platforms", m.id);
             assert!(m.files.len() >= 2);
-            let big = m.files.last().unwrap();
-            assert!(big.name.ends_with(".safetensors"), "{}: weights last", m.id);
         }
+        for m in &cat.models[..2] {
+            assert_eq!(m.platforms, vec!["macos-aarch64"]);
+            assert_eq!(m.tag, "models-v1");
+            assert!(m.files.last().unwrap().name.ends_with(".safetensors"), "{}: weights last", m.id);
+        }
+        for m in &cat.models[2..] {
+            assert_eq!(m.platforms, vec!["windows-x86_64"]);
+            assert_eq!(m.tag, "models-v2");
+        }
+        let ct2 = &cat.models[2];
+        assert_eq!(ct2.label, "Maltese model");
+        let names: Vec<&str> = ct2.files.iter().map(|f| f.name.as_str()).collect();
+        for n in ["model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json"] {
+            assert!(names.contains(&n), "{n}");
+        }
+        let onnx = &cat.models[3];
+        let names: Vec<&str> = onnx.files.iter().map(|f| f.name.as_str()).collect();
+        for n in ["LICENSE", "config.json", "model.onnx"] {
+            assert!(names.contains(&n), "{n}");
+        }
+    }
+
+    #[test]
+    fn each_platform_sees_only_its_models() {
+        let cat = catalogue().unwrap();
+        let ids = |p: &str| models_for(&cat, p).iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids("macos-aarch64"), vec![MALTESE, NEMOTRON]);
+        assert_eq!(ids("windows-x86_64"), vec![MALTESE_CT2, NEMOTRON_ONNX]);
+        assert!(ids("linux-x86_64").is_empty());
+        // The lookup of the running platform never returns another platform's model.
+        let here = crate::platform::platform_id();
+        for m in models_for(&cat, here) {
+            assert!(entry(&m.id).is_ok());
+        }
+        let other = if here.starts_with("windows") { MALTESE } else { MALTESE_CT2 };
+        assert!(entry(other).is_err());
+        // An entry without platforms is for everyone.
+        let m = ModelEntry { id: "m".into(), tag: "t".into(), label: "L".into(), platforms: vec![], files: vec![file("a", 1)] };
+        assert!(m.is_for("anything"));
+    }
+
+    #[test]
+    fn the_lookup_ids_follow_the_platform() {
+        assert_eq!(model_ids_for("macos-aarch64"), (MALTESE, NEMOTRON));
+        assert_eq!(model_ids_for("windows-x86_64"), (MALTESE_CT2, NEMOTRON_ONNX));
+        assert_eq!(model_ids_for("linux-x86_64"), (MALTESE, NEMOTRON));
+    }
+
+    #[test]
+    fn zero_placeholders_mean_not_published_and_never_crash() {
+        let cat = catalogue().unwrap();
+        for id in [MALTESE_CT2, NEMOTRON_ONNX] {
+            let m = cat.models.iter().find(|m| m.id == id).unwrap();
+            assert!(!is_published(m), "{id} is a placeholder until models-v2 is uploaded");
+            assert!(m.files.iter().all(|f| f.bytes == 0 && f.sha256.is_empty()));
+            // Nothing on disk: not ready, and asking for the size of nothing is 0.
+            let dir = scratch(&format!("placeholder-{id}"));
+            assert!(!files_ready(&dir, m));
+            assert_eq!(installed_bytes(&dir, m), 0);
+        }
+        // One placeholder file among real ones is enough to make the model unavailable.
+        let mut m = cat.models[0].clone();
+        m.files[0].bytes = 0;
+        assert!(!is_published(&m));
+        m.files[0].bytes = 1;
+        m.files[0].sha256 = String::new();
+        assert!(!is_published(&m));
     }
 
     #[test]
@@ -417,8 +499,10 @@ mod tests {
             {"id":"m","tag":"t","label":"L","files":[{"name":"x","asset":"a"}]},
             {"id":"m","tag":"t","label":"L","files":[{"name":"x","asset":"a"}]}]}"#;
         assert!(parse_catalogue(twice).is_err());
-        let ok = r#"{"repo":"a/b","models":[{"id":"m","tag":"t","label":"L","files":[{"name":"x","asset":"a"}]}]}"#;
+        let ok = r#"{"repo":"a/b","models":[{"id":"m","tag":"t","label":"L","platforms":["windows-x86_64"],"files":[{"name":"x","asset":"a"}]}]}"#;
         assert!(parse_catalogue(ok).is_ok());
+        let bad_platform = r#"{"repo":"a/b","models":[{"id":"m","tag":"t","label":"L","platforms":["a b"],"files":[{"name":"x","asset":"a"}]}]}"#;
+        assert!(parse_catalogue(bad_platform).is_err());
     }
 
     #[test]
@@ -441,7 +525,7 @@ mod tests {
     #[test]
     fn a_model_is_ready_only_with_every_file_at_its_exact_size() {
         let dir = scratch("ready");
-        let m = ModelEntry { id: "m".into(), tag: "t".into(), label: "L".into(), files: vec![file("a.json", 2), file("w.bin", 10)] };
+        let m = ModelEntry { id: "m".into(), tag: "t".into(), label: "L".into(), platforms: vec![], files: vec![file("a.json", 2), file("w.bin", 10)] };
         assert!(!files_ready(&dir, &m));
         std::fs::write(dir.join("a.json"), "{}").unwrap();
         assert!(!files_ready(&dir, &m), "weights missing");

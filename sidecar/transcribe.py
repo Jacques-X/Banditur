@@ -12,7 +12,8 @@ Modes:
   --render JOB   → subtitle export (burn into MP4 / transparent MOV) — see subtitle_render.py
   --matte JOB    → person cut-out for captions behind the speaker — see matte.py
   --peaks MEDIA  → waveform peaks for the editor timeline — see peaks.py
-  --awdjo JOB    → clean a video's speech with NVIDIA RE-USE (MLX), into a new file — see awdjo.py
+  --awdjo JOB    → clean a video's speech with NVIDIA RE-USE (MLX / ONNX), into a new file — see awdjo.py
+  --capabilities → print one JSON line {"asr","device","awdjo","matte"} and exit (no model is loaded)
 
 Stdout protocol (newline-delimited JSON):
   {"type": "status",   "message": "..."}
@@ -25,8 +26,9 @@ Word schema:
   {"word": str, "start": float, "end": float, "probability": float, "speaker": str}
 
 Environment variables:
-  MLX_MODEL_PATH  — path or HF repo for mlx-whisper
-                    (default: <project_root>/mlx-maltese-whisper-4bit)
+  BANDITUR_MODEL_PATH — model folder (mac: MLX weights; Windows: CTranslate2 folder). MLX_MODEL_PATH is the older name
+                    (default: mac <project_root>/mlx-maltese-whisper-4bit, else the non-Maltese Whisper large model)
+  BANDITUR_ASR    — mlx | ct2 (default: mlx on macOS, ct2 elsewhere; see asr_backend.py)
   WHISPER_LANG    — language code (default: mt)
   FORCE_ALIGN     — set to 0/false/no to retain Whisper timestamp estimates
   HF_TOKEN        — HuggingFace token for pyannote diarization (optional)
@@ -40,7 +42,6 @@ import pathlib
 import subprocess
 import sys
 import tempfile
-import types
 import wave
 
 
@@ -248,89 +249,41 @@ def extract_audio(media_path: str, out_wav: str, start=0.0, end=None) -> None:
         raise RuntimeError(result.stderr.decode(errors="replace"))
 
 
-# ── MLX Whisper ───────────────────────────────────────────────────────────────
+# ── Speech recognition (backend: sidecar/asr_backend.py) ──────────────────────
+
+# mlx-whisper on the Mac, faster-whisper on Windows. The backend is created by load_model() and reused by every
+# request of a serve-mode worker, so the weights stay loaded between videos.
+_backend = None
+
 
 def _default_model_path() -> str:
-    local = pathlib.Path(__file__).parent.parent / "mlx-maltese-whisper-4bit"
-    if local.exists():
-        return str(local)
-    return "mlx-community/whisper-large-v3-mlx"
-
-
-def _install_scipy_signal_shim() -> None:
-    """Provide the one scipy.signal operation used by mlx-whisper."""
-    if "scipy.signal" in sys.modules:
-        return
-
-    import numpy as np
-
-    def medfilt(volume, kernel_size=3):
-        values = np.asarray(volume)
-        if isinstance(kernel_size, int):
-            kernel = (kernel_size,) * values.ndim
-        else:
-            kernel = tuple(kernel_size)
-        if len(kernel) != values.ndim or any(k <= 0 or k % 2 == 0 for k in kernel):
-            raise ValueError("kernel_size must contain positive odd values")
-
-        pad = tuple((k // 2, k // 2) for k in kernel)
-        padded = np.pad(values, pad, mode="constant")
-        windows = np.lib.stride_tricks.sliding_window_view(padded, kernel)
-        axes = tuple(range(values.ndim, windows.ndim))
-        return np.median(windows, axis=axes)
-
-    signal_module = types.ModuleType("scipy.signal")
-    signal_module.medfilt = medfilt
-    scipy_module = types.ModuleType("scipy")
-    scipy_module.__version__ = "1.17.1"
-    scipy_module.signal = signal_module
-    sys.modules["scipy"] = scipy_module
-    sys.modules["scipy.signal"] = signal_module
+    import asr_backend
+    return asr_backend.default_model_path(asr_backend.backend_name())
 
 
 def load_model(model_path: str) -> str:
-    _install_scipy_signal_shim()
-    try:
-        import mlx_whisper  # noqa: F401
-    except ImportError:
-        raise RuntimeError(
-            "mlx-whisper mhux installat.\n"
-            "Agħmel: cd sidecar && pip install mlx-whisper"
-        )
-
-    # BUG-12: this used to only import the module and return the path
-    # unchanged — it never actually loaded the model weights. mlx_whisper's
-    # transcribe() lazily loads weights on first use via
-    # mlx_whisper.load_models.load_model(), which is lru_cache'd internally
-    # (keyed by path + dtype). Calling that here, eagerly, during preload
-    # populates the cache in this same process, so the later
-    # transcribe_audio() call — which hits the same cached function — reuses
-    # the already-loaded weights instead of paying full load latency on the
-    # first real file, which is what "preload" is supposed to buy us.
-    #
-    # Fail soft: if mlx_whisper's internal module layout ever changes, don't
-    # block the user with an error — just fall back to today's behavior
-    # (weights load lazily on the first transcribe call instead).
-    try:
-        from mlx_whisper.load_models import load_model as _eager_load
-        with contextlib.redirect_stdout(sys.stderr):
-            _eager_load(model_path)
-    except Exception as e:
-        status(
-            f"Tħejjija bikrija tal-model mhix disponibbli ({type(e).__name__}) "
-            "— se jintgħabba mal-ewwel video."
-        )
-
+    """Load the weights now (so `ready` means ready) and return the path the pipeline passes around."""
+    global _backend
+    import asr_backend
+    backend = asr_backend.make_backend()
+    backend.load(model_path, status=status)
+    _backend = backend
     return model_path
 
 
+def unload_model() -> None:
+    global _backend
+    if _backend is not None:
+        _backend.unload()
+        _backend = None
+
+
 def transcribe_audio(model_path: str, audio_path: str) -> list:
-    import mlx_whisper
     import numpy as np
     lang = os.environ.get("WHISPER_LANG", "mt")
 
     # extract_audio() already guarantees 16 kHz, mono, 16-bit PCM. Passing the
-    # samples directly avoids mlx-whisper launching a second hard-coded
+    # samples directly avoids the library launching a second hard-coded
     # `ffmpeg` command, which is unavailable in Finder-launched app PATHs.
     with wave.open(audio_path, "rb") as wav:
         if wav.getframerate() != 16000 or wav.getnchannels() != 1 or wav.getsampwidth() != 2:
@@ -338,23 +291,9 @@ def transcribe_audio(model_path: str, audio_path: str) -> list:
         audio = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
         audio = audio.astype(np.float32) / 32768.0
 
-    # BUG-13: mlx_whisper.transcribe() (and libraries it calls into, like
-    # huggingface_hub's download progress on first model fetch) can print
-    # straight to stdout. This process's stdout is the newline-delimited JSON
-    # protocol the Rust side parses line-by-line — any stray print corrupts
-    # it with no clear diagnostic on either end (the Rust side just sees a
-    # JSON parse failure). verbose=False stops mlx_whisper's own progress
-    # printing; redirecting stdout→stderr for the duration of the call is a
-    # belt-and-suspenders guard against anything else it (or a dependency)
-    # writes.
-    with contextlib.redirect_stdout(sys.stderr):
-        result = mlx_whisper.transcribe(
-            audio,
-            path_or_hf_repo=model_path,
-            word_timestamps=True,
-            language=None if lang=='auto' else lang,
-            verbose=False,
-        )
+    if _backend is None:  # direct callers that skipped load_model()
+        load_model(model_path)
+    result = _backend.transcribe(audio, lang)
 
     words = []
     for seg in result.get("segments", []):
@@ -525,6 +464,18 @@ def run_pipeline(media_path: str, model_path: str, start=0.0, end=None) -> None:
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def main() -> None:
+    if sys.platform == "win32":
+        # The CUDA DLLs come from pip wheels (cuBLAS, cuDNN), not from the system: register them before
+        # ctranslate2 or onnxruntime is imported, in every mode (transcription, matte).
+        import asr_backend
+        asr_backend.register_cuda_dlls()
+    if len(sys.argv) >= 2 and sys.argv[1] == "--capabilities":
+        # One JSON line, no model load: what this engine can do here (contract 3, windows.md).
+        import asr_backend
+        with contextlib.redirect_stdout(sys.stderr):  # imports must not print into the protocol
+            caps = asr_backend.capabilities()
+        print(json.dumps(caps, separators=(",", ":")), flush=True)
+        sys.exit(0)
     if len(sys.argv) >= 3 and sys.argv[1] == "--render":
         # Subtitle export reuses this sidecar for its bundled, libass-enabled ffmpeg.
         from subtitle_render import run_render
@@ -548,7 +499,8 @@ def main() -> None:
         from peaks import run_peaks
         sys.exit(run_peaks(sys.argv[2], _find_ffmpeg))
 
-    model_path = os.environ.get("MLX_MODEL_PATH", _default_model_path())
+    import asr_backend
+    model_path = asr_backend.resolve_model_path()
 
     if len(sys.argv) >= 2:
         # ── Direct mode ───────────────────────────────────────────────────────
@@ -620,6 +572,7 @@ def serve(model_path: str, stdin, pipeline=None, loader=None) -> None:
         finally:
             _request_id = None
             _free_memory()
+    unload_model()
 
 
 if __name__ == "__main__":
