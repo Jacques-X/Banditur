@@ -1,6 +1,9 @@
 name: Release
 
-# A tag vX.Y.Z builds the app and publishes it as a GitHub release; the Macs download it from Settings → Aġġornamenti.
+# A tag vX.Y.Z builds the app on macOS and on Windows and publishes it as one GitHub release; every install downloads its
+# platform's pieces from Settings → Aġġornamenti (manifest.json for Macs, manifest-windows-x86_64.json for Windows).
+# Both builds upload their pack as a workflow artifact; `publish` creates the release as a DRAFT, uploads everything and
+# only then makes it public, so releases/latest never shows a half release.
 # The tag must equal v + the version in package.json (scripts/release-pack.mjs checks it). RELEASE.md has the steps.
 on:
   push:
@@ -20,13 +23,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build-mac:
     runs-on: macos-latest  # Apple Silicon; macos-14 is no longer offered
     timeout-minutes: 90
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,10 +62,104 @@ jobs:
       - run: npm run build
       - run: npm run tauri -- build --bundles app --config src-tauri/tauri.local.json
       - name: Pack the pieces and the manifest
-        run: node scripts/release-pack.mjs
+        run: node scripts/release-pack.mjs --platform macos-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/
+          if-no-files-found: error
+          compression-level: 0  # the zips are already compressed
+          retention-days: 7
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # LF endings, as on the Mac: the interface fingerprint (shared ui.zip) hashes the files' bytes.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+      - run: git fetch --force --tags origin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: sidecar/requirements*.txt
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # cmake and NASM build mozjpeg. The Windows runner has cmake; NASM is installed and put on PATH.
+      - name: NASM
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          cmake --version
+      - run: npm ci
+      - run: cp src-tauri/banditur-config.example.json src-tauri/banditur-config.json
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Python environment for the engine
+        run: |
+          python -m venv venv
+          venv/Scripts/python.exe -m pip install --upgrade pip
+          venv/Scripts/python.exe -m pip install -r sidecar/requirements-windows.txt pyinstaller
+      # scripts/run-py-tests.mjs uses the venv's Python by itself.
+      - run: npm run test:py
+      - run: npm run build:transcribe
+      - run: npm run build
+      - run: npm run tauri -- build --bundles nsis --config src-tauri/tauri.local.json
+      - name: Pack the pieces and the manifest
+        run: node scripts/release-pack.mjs --platform windows-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: [build-mac, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      # Keeps the Mac pack as built (Macs on 2.4.x read manifest.json), points the Windows manifest at the Mac's ui.zip
+      # (the interface is one asset for both; their fingerprints must agree) and checks every size and checksum.
+      - name: Merge the two packs
+        run: node scripts/release-pack.mjs merge artifacts/release-macos artifacts/release-windows release
       - name: Publish the release
         run: |
           VERSION="${TAG#v}"
           node -e "const m=JSON.parse(require('fs').readFileSync('release/manifest.json','utf8'));require('fs').writeFileSync(process.env.RUNNER_TEMP+'/notes.md',(m.notes||'Banditur '+m.version)+'\n')"
-          gh release create "$TAG" release/ui.zip release/engine.zip release/Banditur.app.zip release/manifest.json \
-            --verify-tag --title "Banditur $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          # A draft is invisible to releases/latest: the assets go up first, the release is made public last.
+          gh release create "$TAG" --draft --verify-tag --title "Banditur $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "$TAG" release/ui.zip release/engine.zip release/Banditur.app.zip \
+            release/engine-windows-x86_64.zip release/Banditur-setup-windows-x86_64.exe --clobber
+          # The manifests last of the files: nothing points at an asset that is not there yet.
+          gh release upload "$TAG" release/manifest-windows-x86_64.json release/manifest.json --clobber
+          gh release edit "$TAG" --draft=false

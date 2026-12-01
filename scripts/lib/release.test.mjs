@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ASSETS, buildManifest, checkTag, cleanNotes } from './release.mjs';
+import {
+  ASSETS, ASSETS_BY_PLATFORM, MAX_ASSET_BYTES, adoptSharedUi, assetsFor, buildManifest, checkAssetSize, checkTag, cleanNotes,
+  manifestName, platformFromNode,
+} from './release.mjs';
 
 const sha = (c) => c.repeat(64);
 const good = () => ({
@@ -48,4 +51,57 @@ test('release notes are trimmed and capped', () => {
   const long = cleanNotes('x'.repeat(5000), 100);
   assert.equal(long.length, 100);
   assert.ok(long.endsWith('…'));
+});
+
+test('the Mac assets and manifest keep the names Macs on 2.4.x read', () => {
+  assert.deepEqual(ASSETS, { ui: 'ui.zip', core: 'Banditur.app.zip', engine: 'engine.zip' });
+  assert.equal(manifestName('macos-aarch64'), 'manifest.json');
+  assert.deepEqual(Object.keys(buildManifest({ platform: 'macos-aarch64', ...good() }).pieces), ['ui', 'core', 'engine']);
+});
+
+test('the Windows manifest names its own engine and installer, and shares the interface', () => {
+  assert.equal(manifestName('windows-x86_64'), 'manifest-windows-x86_64.json');
+  const m = buildManifest({ platform: 'windows-x86_64', ...good() });
+  assert.equal(m.pieces.ui.asset, 'ui.zip');
+  assert.equal(m.pieces.engine.asset, 'engine-windows-x86_64.zip');
+  assert.equal(m.pieces.core.asset, 'Banditur-setup-windows-x86_64.exe');
+  assert.deepEqual(Object.keys(m), ['schema', 'version', 'tag', 'coreApi', 'notes', 'pieces']);
+  assert.throws(() => buildManifest({ platform: 'linux', ...good() }), /Unknown platform/);
+});
+
+test('every asset name is one the app accepts (letters, digits, dot, dash, underscore; no leading dot)', () => {
+  for (const names of Object.values(ASSETS_BY_PLATFORM)) {
+    for (const n of Object.values(names)) assert.match(n, /^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+  }
+  assert.equal(new Set(Object.values(ASSETS_BY_PLATFORM).flatMap((a) => Object.values(a))).size, 5, 'ui.zip is shared, the rest differ');
+});
+
+test('fingerprints of another platform are refused', () => {
+  const f = { ...good().fingerprints, platform: 'macos-aarch64' };
+  assert.throws(() => buildManifest({ platform: 'windows-x86_64', ...good(), fingerprints: f }), /fingerprints are for macos-aarch64/);
+  assert.ok(buildManifest({ platform: 'macos-aarch64', ...good(), fingerprints: f }));
+});
+
+test('the platform follows the machine running the pack', () => {
+  assert.equal(platformFromNode('win32'), 'windows-x86_64');
+  assert.equal(platformFromNode('darwin'), 'macos-aarch64');
+  assert.equal(assetsFor('windows-x86_64').core, 'Banditur-setup-windows-x86_64.exe');
+});
+
+test('an asset of 2 GiB or more is refused with a clear message', () => {
+  checkAssetSize('engine-windows-x86_64.zip', MAX_ASSET_BYTES);
+  assert.throws(() => checkAssetSize('engine-windows-x86_64.zip', 2 * 1024 ** 3), /below 2 GiB/);
+});
+
+test('the Windows manifest adopts the Mac interface asset when both built the same interface', () => {
+  const mac = buildManifest({ platform: 'macos-aarch64', ...good() });
+  const g = good(); g.files.ui = { bytes: 99, sha256: sha('d') };
+  const win = buildManifest({ platform: 'windows-x86_64', ...g });
+  const merged = adoptSharedUi(win, mac);
+  assert.deepEqual(merged.pieces.ui, mac.pieces.ui);
+  assert.deepEqual(merged.pieces.engine, win.pieces.engine);
+  assert.equal(win.pieces.ui.bytes, 99, 'the input is not changed');
+  const other = good(); other.fingerprints.ui = 'different';
+  assert.throws(() => adoptSharedUi(buildManifest({ platform: 'windows-x86_64', ...other }), mac), /different interfaces/);
+  assert.throws(() => adoptSharedUi({ ...win, version: '2.4.2' }, mac), /disagree on version/);
 });
