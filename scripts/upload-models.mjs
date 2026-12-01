@@ -5,6 +5,11 @@
 //   node scripts/upload-models.mjs maltese-whisper-ct2                   (Windows ASR model, from ct2-maltese-whisper/)
 //   node scripts/upload-models.mjs nemotron-reuse-onnx --dir nemotron-reuse-onnx=D:\export\reuse
 //   node scripts/upload-models.mjs --list | --dry-run <ids>
+//   node scripts/upload-models.mjs maltese-whisper-ct2 --part-size 1.9e9      (the default; see below)
+//
+// A file bigger than the part size (default 1.9e9 bytes; a GitHub release asset must stay under 2 GiB) is cut into
+// `<asset>.001`, `.002`, … (streamed, into the temp folder), the parts are uploaded instead of the file, and models.json
+// gets `parts` (asset, bytes, sha256) next to the whole file's bytes and sha256. The app joins them (models.rs).
 //
 // Only the ids given are touched, each to its own tag (`tag` in models.json; the release is created when missing, as a
 // prerelease that is never "latest", so the app's updater ignores it). Needs `gh` logged in. After the upload the
@@ -54,13 +59,56 @@ export function parseDirs(args) {
   return out;
 }
 
-/** The `files` entries of a model with new sizes and checksums (other keys kept). `measured` = { <asset>: { bytes, sha256 } }. */
+/** Files bigger than this are split into parts (GitHub release assets must stay under 2 GiB = 2.147e9 bytes). */
+export const DEFAULT_PART_SIZE = 1.9e9;
+
+/** `--part-size <bytes>` (`1.9e9` and plain integers both work) → bytes; the default when absent. */
+export function parsePartSize(args) {
+  const i = args.indexOf('--part-size');
+  if (i < 0) return DEFAULT_PART_SIZE;
+  const n = Number(args[i + 1]);
+  if (!Number.isFinite(n) || n < 1) throw new Error('--part-size needs a number of bytes (e.g. 1.9e9)');
+  return Math.floor(n);
+}
+
+/** `<asset>.001`, `.002`, … (three digits at least). */
+export const partAsset = (asset, index) => `${asset}.${String(index + 1).padStart(3, '0')}`;
+
+/** How a file of `size` bytes is cut with parts of at most `limit` bytes: [] when it fits in one asset. Pure. */
+export function planParts(asset, size, limit) {
+  if (!(size > limit)) return [];
+  const out = [];
+  for (let start = 0, i = 0; start < size; start += limit, i++) {
+    out.push({ asset: partAsset(asset, i), start, bytes: Math.min(limit, size - start) });
+  }
+  return out;
+}
+
+/** The `files` entries of a model with new sizes and checksums (other keys kept). `measured` = { <asset>: { bytes, sha256, parts? } };
+ * `parts` ([{ asset, bytes, sha256 }]) is written for a split file and removed from one that no longer is. */
 export function withMeasured(model, measured) {
   return model.files.map((f) => {
     const x = measured[f.asset];
     if (!x) throw new Error(`${model.id}: no file measured for ${f.asset}`);
-    return { ...f, bytes: x.bytes, sha256: x.sha256 };
+    const { parts: _old, ...rest } = f;
+    const entry = { ...rest, bytes: x.bytes, sha256: x.sha256 };
+    if (x.parts?.length) entry.parts = x.parts.map(({ asset, bytes, sha256 }) => ({ asset, bytes, sha256 }));
+    return entry;
   });
+}
+
+/** Cut `src` into the planned parts inside `dir` (streamed), hashing each. Returns [{ asset, bytes, sha256 }]. */
+export async function splitFile(src, dir, plan) {
+  const out = [];
+  for (const p of plan) {
+    const dest = join(dir, p.asset);
+    const h = createHash('sha256');
+    const rs = createReadStream(src, { start: p.start, end: p.start + p.bytes - 1 });
+    rs.on('data', (c) => h.update(c));
+    await pipeline(rs, createWriteStream(dest));
+    out.push({ asset: p.asset, bytes: statSync(dest).size, sha256: h.digest('hex') });
+  }
+  return out;
 }
 
 export const releaseCreateArgs = (repo, tag, assetPaths, notes) => ['release', 'create', tag, ...assetPaths, '--repo', repo, '--latest=false', '--prerelease', '--title', `Banditur models ${tag.replace(/^models-/, '')}`, '--notes', notes];
@@ -82,8 +130,9 @@ function place(src, dest) { try { linkSync(src, dest); } catch { copyFileSync(sr
 
 export async function main(argv, { gh = (args) => execFileSync('gh', args, { stdio: 'inherit' }), ghQuiet = (args) => execFileSync('gh', args, { stdio: 'ignore' }) } = {}) {
   const dirs = parseDirs(argv);
+  const limit = parsePartSize(argv);
   const ids = [];
-  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--dir') i++; else if (!argv[i].startsWith('--')) ids.push(argv[i]); }
+  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--dir' || argv[i] === '--part-size') i++; else if (!argv[i].startsWith('--')) ids.push(argv[i]); }
   const catalogue = JSON.parse(readFileSync(CATALOGUE, 'utf8'));
   if (argv.includes('--list')) { for (const m of catalogue.models) console.log(`${m.id}  ${m.tag}  ${(m.platforms || []).join(',')}`); return; }
   const dry = argv.includes('--dry-run');
@@ -101,6 +150,7 @@ export async function main(argv, { gh = (args) => execFileSync('gh', args, { std
       const stage = join(work, model.id);
       mkdirSync(stage, { recursive: true });
       const measured = {};
+      const uploads = [];
       for (const f of model.files) {
         const staged = join(stage, f.asset);
         if (folder) {
@@ -111,12 +161,30 @@ export async function main(argv, { gh = (args) => execFileSync('gh', args, { std
           console.log(`Downloading ${f.name}…`);
           await fetchTo(`${src.url}/${f.name}`, staged);
         }
-        measured[f.asset] = { bytes: statSync(staged).size, sha256: await sha256(staged) };
-        console.log(`  ${f.asset}  ${measured[f.asset].bytes} bytes  ${measured[f.asset].sha256.slice(0, 12)}…`);
+        const size = statSync(staged).size;
+        const plan = planParts(f.asset, size, limit);
+        if (!plan.length) {
+          measured[f.asset] = { bytes: size, sha256: await sha256(staged) };
+          console.log(`  ${f.asset}  ${size} bytes  ${measured[f.asset].sha256.slice(0, 12)}…`);
+          uploads.push(staged);
+        } else if (dry) {
+          // Plan only: nothing is cut or hashed.
+          measured[f.asset] = { bytes: size, sha256: '', parts: plan.map((p) => ({ asset: p.asset, bytes: p.bytes, sha256: '' })) };
+          console.log(`  ${f.asset}  ${size} bytes  -> ${plan.length} parts of at most ${limit} bytes:`);
+          for (const p of plan) console.log(`    ${p.asset}  ${p.bytes} bytes`);
+        } else {
+          console.log(`  ${f.asset}  ${size} bytes  -> splitting into ${plan.length} parts…`);
+          const whole = await sha256(staged);
+          const parts = await splitFile(staged, stage, plan);
+          rmSync(staged, { force: true });
+          measured[f.asset] = { bytes: size, sha256: whole, parts };
+          for (const p of parts) { console.log(`    ${p.asset}  ${p.bytes} bytes  ${p.sha256.slice(0, 12)}…`); uploads.push(join(stage, p.asset)); }
+          console.log(`    whole file  ${whole.slice(0, 12)}…`);
+        }
       }
       model.files = withMeasured(model, measured);
       const list = byTag.get(model.tag) ?? [];
-      list.push(...model.files.map((f) => join(stage, f.asset)));
+      list.push(...uploads);
       byTag.set(model.tag, list);
       printed.push({ id: model.id, tag: model.tag, files: model.files });
     }

@@ -20,19 +20,18 @@ checks, bump, commit, tag, push the tag. GitHub Actions does the rest (a Mac and
 
 Models are separate GitHub releases (prereleases, never "latest", so updates ignore them) and are listed with sizes and
 SHA-256 in `src-tauri/models.json`, which is compiled into the app: **commit the filled file**. An entry with a file of 0 bytes or
-an empty checksum is "not published yet" and the app refuses to download it. A single asset must stay under **2 GiB**.
+an empty checksum is "not published yet" and the app refuses to download it. A single asset must stay under **2 GiB**: the upload script splits bigger files into `parts` (README → Native layer).
 `node scripts/upload-models.mjs --list` lists the ids and tags; `--dry-run <ids>` shows what would happen.
 
 - **`models-v1` (Mac)**, once, from a Mac with `gh` logged in and `mlx-maltese-whisper-4bit/` present: `bash scripts/upload-models.sh`
   (downloads NVIDIA's RE-USE files, takes the local Maltese model, writes `models.json`).
 - **`models-v2` (Windows)**, from the Mac that has the Maltese model, with `gh` logged in. Two models, each uploaded on its own:
-  1. **`maltese-whisper-ct2`** (the Maltese Whisper as CTranslate2). First find out where the Mac model came from:
-     `python scripts/verify-model-source.py --mlx mlx-maltese-whisper-4bit --hf <downloaded candidate>` (candidates:
-     `carlosdanielhernandezmena/whisper-large-maltese-8k-steps-64h`, which also has a ready `…-ct2` version under CC-BY-4.0, and
-     `anuragshas/whisper-large-v2-mt`; it de-quantises the 4-bit weights and prints "same model" or "different model"). Then
-     convert: `python scripts/convert-model-ct2.py --from-hf <dir> --out <out>` (preferred, when a candidate is the same model) or
-     `--from-mlx mlx-maltese-whisper-4bit --out <out>` (de-quantised; slightly different from the Mac's). Then
-     `node scripts/upload-models.mjs maltese-whisper-ct2 --dir maltese-whisper-ct2=<out>`. Compare a few transcriptions with the Mac's before shipping.
+  1. **`maltese-whisper-ct2`** (CC-BY-4.0, ready CTranslate2 conversion; no conversion step). Download the repo and the tokenizer into `ct2-maltese-whisper/`:
+     `venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('carlosdanielhernandezmena/whisper-large-maltese-8k-steps-64h-ct2', local_dir='ct2-maltese-whisper')"`
+     and `venv/bin/python -c "from huggingface_hub import hf_hub_download; hf_hub_download('openai/whisper-tiny','tokenizer.json', local_dir='ct2-maltese-whisper')"`.
+     Upload it together with the Awdjo model (step 2) with `node scripts/upload-models.mjs maltese-whisper-ct2 nemotron-reuse-onnx`: it splits every file over
+     1.9 GB (`--part-size` changes it; `model.bin` becomes `maltese-whisper-ct2.model.bin.001`, `.002`), uploads the parts and writes them to `models.json`; commit that file.
+     Compare a few transcriptions with the Mac's before shipping. (`scripts/verify-model-source.py` and `scripts/convert-model-ct2.py` are optional tools: checking where the Mac model came from, converting a checkpoint yourself.)
   2. **`nemotron-reuse-onnx`** (Awdjo on Windows). Already exported (`scripts/export-reuse-onnx.py --model-dir <dir> --out <dir>/model.onnx`;
      38,852,367 bytes, SHA-256 in `models.json`). Upload with
      `node scripts/upload-models.mjs nemotron-reuse-onnx --dir nemotron-reuse-onnx=<folder with model.onnx, config.json, LICENSE>`.
