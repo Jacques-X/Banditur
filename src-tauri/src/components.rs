@@ -5,6 +5,8 @@
 //! `components/installed.json` (written last, see scripts/lib/components.mjs). The Maltese model is
 //! downloaded on demand into `<app data>/models/maltese-whisper/` (`models.rs`); `build:local` still
 //! installs a copy into `components/model/<version>/`, which is used when nothing was downloaded.
+//! On Windows everything sits under `%LOCALAPPDATA%\app.banditur.desktop\` (engine and CUDA libraries are
+//! GBs, never Roaming) and the engine is started as `transcribe-bundle.exe` directly (no `externalBin`).
 //! This module finds them for every sidecar launch (transcription, subtitle
 //! rendering, waveform peaks) and falls back to the copy bundled in the app
 //! (older builds) and to the project checkout (`tauri dev`).
@@ -13,7 +15,7 @@ use tauri::{AppHandle, Manager};
 
 /// Bumped by hand whenever a Rust command is added or changes shape, so a
 /// separately installed interface can tell whether this core understands it.
-pub(crate) const CORE_API: u32 = 11; // 2: process_video takes a request id; cancel_transcribe. 3: inspect_photos removed; process_images lost the review lists. 4: update_* commands. 5: fireworks commands. 6: awdjo commands. 7: make_matte; render_subtitles takes assBehind and matte. 8: yt_search. 9: scan_photos, photo_preview, cull_load, cull_save; process_images takes gamma and rejected. 10: album_overlay_get/set/clear; process_images takes warm and contrast. 11: update_* via GitHub releases (update_status, update_install, update_restart, update_clear_result), model_* commands, awdjo_model_* removed
+pub(crate) const CORE_API: u32 = 12; // 2: process_video takes a request id; cancel_transcribe. 3: inspect_photos removed; process_images lost the review lists. 4: update_* commands. 5: fireworks commands. 6: awdjo commands. 7: make_matte; render_subtitles takes assBehind and matte. 8: yt_search. 9: scan_photos, photo_preview, cull_load, cull_save; process_images takes gamma and rejected. 10: album_overlay_get/set/clear; process_images takes warm and contrast. 11: update_* via GitHub releases (update_status, update_install, update_restart, update_clear_result), model_* commands, awdjo_model_* removed. 12: app_platform, allow_folder / allow_file, engine_capabilities; model_* only list this platform's models; archive_* and get_config removed
 
 const MISSING_ENGINE: &str =
     "It-transcription engine mhix installata. Ħaddem “npm run build:local” fil-folder tal-proġett.";
@@ -43,34 +45,66 @@ pub(crate) fn parse_installed(text: &str) -> Installed {
     }
 }
 
-/// `<base>/engine/<n>` when it holds the engine executable.
-pub(crate) fn engine_dir(base: &Path, i: &Installed) -> Option<PathBuf> {
+/// The engine executable at the root of the engine folder (windows.md, contract 2).
+pub(crate) const ENGINE_EXE: &str = if cfg!(windows) { "transcribe-bundle.exe" } else { "transcribe-bundle" };
+
+/// The file that holds the model weights: MLX safetensors on the Mac, CTranslate2's `model.bin` on Windows.
+const MODEL_WEIGHTS: &str = if cfg!(windows) { "model.bin" } else { "weights.safetensors" };
+
+/// `<base>/engine/<n>` when it holds the engine executable `exe`.
+pub(crate) fn engine_dir_with(base: &Path, i: &Installed, exe: &str) -> Option<PathBuf> {
     let dir = base.join("engine").join(i.engine?.to_string());
-    dir.join("transcribe-bundle").is_file().then_some(dir)
+    dir.join(exe).is_file().then_some(dir)
+}
+
+/// `<base>/engine/<n>` when it holds this platform's engine executable.
+pub(crate) fn engine_dir(base: &Path, i: &Installed) -> Option<PathBuf> {
+    engine_dir_with(base, i, ENGINE_EXE)
 }
 
 /// `<base>/model/<n>` when it holds the model files.
 pub(crate) fn model_dir(base: &Path, i: &Installed) -> Option<PathBuf> {
     let dir = base.join("model").join(i.model?.to_string());
-    (dir.join("config.json").is_file() && dir.join("weights.safetensors").is_file()).then_some(dir)
+    (dir.join("config.json").is_file() && dir.join(MODEL_WEIGHTS).is_file()).then_some(dir)
+}
+
+/// `<app data>/components` for `os` ("macos", "windows", anything else is XDG), from the environment values.
+/// On Windows it is `%LOCALAPPDATA%\<identifier>\components`: the engine and its CUDA libraries are GBs, so never
+/// Roaming (windows.md, contract 7). `home` is `$HOME` (`USERPROFILE` on Windows).
+pub(crate) fn base_for_os(
+    os: &str,
+    identifier: &str,
+    home: Option<PathBuf>,
+    local_app_data: Option<PathBuf>,
+    xdg_data_home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let data = match os {
+        "windows" => local_app_data.or_else(|| home.map(|h| h.join("AppData").join("Local")))?,
+        "macos" => home?.join("Library").join("Application Support"),
+        _ => xdg_data_home.or_else(|| home.map(|h| h.join(".local").join("share")))?,
+    };
+    Some(data.join(identifier).join("components"))
 }
 
 /// `<app data>/components`, worked out from the app identifier alone so it is
 /// available before the app exists (the interface is chosen while building it).
-/// Matches Tauri's `app_data_dir()`.
+/// Matches Tauri's `app_data_dir()` (`app_local_data_dir()` on Windows).
 pub(crate) fn components_base_for(identifier: &str) -> Option<PathBuf> {
     if let Ok(v) = std::env::var("BANDITUR_COMPONENTS_DIR") {
         if !v.is_empty() {
             return Some(PathBuf::from(v));
         }
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    let data = if cfg!(target_os = "macos") {
-        home.join("Library").join("Application Support")
+    let os = if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(windows) {
+        "windows"
     } else {
-        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local").join("share"))
+        "linux"
     };
-    Some(data.join(identifier).join("components"))
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let home = if cfg!(windows) { var("USERPROFILE").or_else(|| var("HOME")) } else { var("HOME") };
+    base_for_os(os, identifier, home, var("LOCALAPPDATA"), var("XDG_DATA_HOME"))
 }
 
 fn components_base(app: &AppHandle) -> Option<PathBuf> {
@@ -114,7 +148,7 @@ fn engine_source(app: &AppHandle) -> (Source, Option<PathBuf>) {
         }
     }
     if let Ok(res) = app.path().resource_dir() {
-        if res.join("transcribe-bundle").join("transcribe-bundle").is_file() {
+        if res.join("transcribe-bundle").join(ENGINE_EXE).is_file() {
             return (Source::Bundled, None);
         }
     }
@@ -139,7 +173,11 @@ pub(crate) fn engine_ffmpeg(app: &AppHandle) -> Option<PathBuf> {
     if let Some(p) = find_in_checkout("sidecar-dist/transcribe-bundle") {
         dirs.push(p.join(BINARIES));
     }
-    if let Some(lib) = find_in_checkout("venv/lib") {
+    if cfg!(windows) {
+        if let Some(lib) = find_in_checkout("venv/Lib") {
+            dirs.push(lib.join("site-packages/imageio_ffmpeg/binaries"));
+        }
+    } else if let Some(lib) = find_in_checkout("venv/lib") {
         for e in std::fs::read_dir(lib).into_iter().flatten().flatten() {
             dirs.push(e.path().join("site-packages/imageio_ffmpeg/binaries"));
         }
@@ -155,6 +193,9 @@ fn model_fallback(app: &AppHandle) -> (Source, Option<PathBuf>) {
             return (Source::Installed, Some(dir));
         }
     }
+    if cfg!(windows) {
+        return (Source::Missing, None); // the MLX copies below are Mac-only
+    }
     if let Ok(res) = app.path().resource_dir() {
         let p = res.join("mlx-maltese-whisper-4bit");
         if p.exists() {
@@ -167,42 +208,152 @@ fn model_fallback(app: &AppHandle) -> (Source, Option<PathBuf>) {
     }
 }
 
-/// The MLX model folder: MLX_MODEL_PATH, the downloaded model (`<app data>/models/maltese-whisper`, when
-/// complete), then the fallbacks of `model_fallback`.
+/// A model folder named by the environment: `BANDITUR_MODEL_PATH`, or `MLX_MODEL_PATH` (the older name).
+fn model_env() -> Option<PathBuf> {
+    ["BANDITUR_MODEL_PATH", "MLX_MODEL_PATH"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
+/// The transcription model folder: the environment, the downloaded model (`<models>/<id>`, when complete;
+/// the MLX one on the Mac, the CTranslate2 one on Windows), then the fallbacks of `model_fallback`.
 fn model_source(app: &AppHandle) -> (Source, Option<PathBuf>) {
-    if let Ok(v) = std::env::var("MLX_MODEL_PATH") {
-        if !v.is_empty() {
-            return (Source::Dev, Some(PathBuf::from(v)));
-        }
+    if let Some(v) = model_env() {
+        return (Source::Dev, Some(v));
     }
-    if let Some(dir) = crate::models::downloaded_dir(app, crate::models::MALTESE) {
+    if let Some(dir) = crate::models::downloaded_dir(app, crate::models::transcription_model_id()) {
         return (Source::Installed, Some(dir));
     }
     model_fallback(app)
 }
 
-/// Another copy of the Maltese model can be used although none was downloaded (Settings: "installat (kopja lokali)").
+/// Another copy of the transcription model can be used although none was downloaded (Settings: "installat (kopja lokali)").
 pub(crate) fn model_elsewhere(app: &AppHandle) -> bool {
-    std::env::var("MLX_MODEL_PATH").map(|v| !v.is_empty()).unwrap_or(false) || model_fallback(app).1.is_some()
+    model_env().is_some() || model_fallback(app).1.is_some()
+}
+
+/// The sidecar to start: the installed engine's executable on Windows, the Tauri sidecar launcher on the Mac.
+fn base_command(app: &AppHandle, source: Source, engine: Option<&Path>) -> Result<tauri_plugin_shell::process::Command, String> {
+    use tauri_plugin_shell::ShellExt;
+    if !cfg!(windows) {
+        return app.shell().sidecar("transcribe").map_err(|e| e.to_string());
+    }
+    // Windows has no externalBin: the engine is an exe in its own folder.
+    let shell = app.shell();
+    if let Some(dir) = engine {
+        return Ok(shell.command(dir.join(ENGINE_EXE)));
+    }
+    if source == Source::Bundled {
+        let res = app.path().resource_dir().map_err(|e| e.to_string())?;
+        return Ok(shell.command(res.join("transcribe-bundle").join(ENGINE_EXE)));
+    }
+    // `tauri dev`: the project's venv runs the script.
+    match (find_in_checkout("venv/Scripts/python.exe"), find_in_checkout("sidecar/transcribe.py")) {
+        (Some(py), Some(script)) => Ok(shell.command(py).args([script.to_string_lossy().into_owned()])),
+        _ => Err(MISSING_ENGINE.into()),
+    }
 }
 
 /// The transcription sidecar, pointed at the installed engine and model. Used by
 /// every launch of it, so they all find the same copy.
 pub(crate) fn sidecar_command(app: &AppHandle) -> Result<tauri_plugin_shell::process::Command, String> {
-    use tauri_plugin_shell::ShellExt;
     let (source, engine) = engine_source(app);
     if source == Source::Missing {
         return Err(MISSING_ENGINE.into());
     }
-    let mut cmd = app.shell().sidecar("transcribe").map_err(|e| e.to_string())?;
+    let mut cmd = base_command(app, source, engine.as_deref())?;
     if let Some(dir) = engine {
         // The launcher script (src-tauri/binaries/transcribe-*) runs this one when set.
         cmd = cmd.env("BANDITUR_ENGINE_DIR", dir.to_string_lossy().into_owned());
     }
     if let (_, Some(model)) = model_source(app) {
-        cmd = cmd.env("MLX_MODEL_PATH", model.to_string_lossy().into_owned());
+        let model = model.to_string_lossy().into_owned();
+        if cfg!(target_os = "macos") {
+            cmd = cmd.env("MLX_MODEL_PATH", model.clone()); // engines before the rename read this one
+        }
+        cmd = cmd.env("BANDITUR_MODEL_PATH", model);
     }
     Ok(cmd)
+}
+
+// ── Engine capabilities (windows.md, contract 3) ─────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Asr {
+    Mlx,
+    Ct2,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Device {
+    Metal,
+    Cuda,
+    Cpu,
+}
+
+/// What the installed engine can do: `{"asr":"mlx"|"ct2","device":"metal"|"cuda"|"cpu","awdjo":bool,"matte":bool}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Capabilities {
+    pub(crate) asr: Asr,
+    pub(crate) device: Device,
+    pub(crate) awdjo: bool,
+    pub(crate) matte: bool,
+}
+
+/// An engine that does not know `--capabilities` (every engine before the Windows port): the Mac engine did
+/// everything, so the Mac gets everything; Windows had no engine, so it gets nothing.
+pub(crate) fn default_capabilities(os_is_mac: bool) -> Capabilities {
+    if os_is_mac {
+        Capabilities { asr: Asr::Mlx, device: Device::Metal, awdjo: true, matte: true }
+    } else {
+        Capabilities { asr: Asr::Ct2, device: Device::Cpu, awdjo: false, matte: false }
+    }
+}
+
+/// The capabilities line in the engine's output: the first line that is a complete, valid object. Anything
+/// else (an old engine's error line, log noise, a half answer) is None.
+pub(crate) fn parse_capabilities(output: &str) -> Option<Capabilities> {
+    output.lines().find_map(|l| serde_json::from_str::<Capabilities>(l.trim()).ok())
+}
+
+/// The last answer, per engine version (the engine is only asked once per install).
+static CAPS_CACHE: std::sync::Mutex<Option<(String, Capabilities)>> = std::sync::Mutex::new(None);
+
+/// Which engine this is, for the cache: its version when installed, else where it comes from.
+fn caps_key(app: &AppHandle) -> String {
+    let (source, _) = engine_source(app);
+    let version = components_base(app).map(|b| read_installed(&b).engine).unwrap_or(None);
+    format!("{source:?}:{}", version.map(|v| v.to_string()).unwrap_or_default())
+}
+
+async fn ask_engine(app: &AppHandle) -> Option<Capabilities> {
+    let cmd = sidecar_command(app).ok()?.args(["--capabilities"]);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output()).await.ok()?.ok()?;
+    parse_capabilities(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// What the engine can do, for the interface to hide or disable a tool: `{ asr, device, awdjo, matte }`
+/// (`asr` "mlx" | "ct2", `device` "metal" | "cuda" | "cpu"). Asks `<engine> --capabilities` once per engine
+/// version; an engine that does not know the flag gets this platform's default.
+#[tauri::command]
+pub(crate) async fn engine_capabilities(app: AppHandle) -> Result<Capabilities, String> {
+    let key = caps_key(&app);
+    if let Some((k, c)) = CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if *k == key {
+            return Ok(*c);
+        }
+    }
+    let default = default_capabilities(cfg!(target_os = "macos"));
+    let source = engine_source(&app).0;
+    if source == Source::Missing {
+        return Ok(default); // not cached: installing the engine changes the key
+    }
+    let caps = ask_engine(&app).await.unwrap_or(default);
+    *CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, caps));
+    Ok(caps)
 }
 
 #[derive(serde::Serialize)]
@@ -265,7 +416,7 @@ mod tests {
         assert_eq!(engine_dir(&base, &i), None);
         std::fs::create_dir_all(base.join("engine/3")).unwrap();
         assert_eq!(engine_dir(&base, &i), None, "folder without the executable");
-        std::fs::write(base.join("engine/3/transcribe-bundle"), "x").unwrap();
+        std::fs::write(base.join("engine/3").join(ENGINE_EXE), "x").unwrap();
         assert_eq!(engine_dir(&base, &i), Some(base.join("engine/3")));
         assert_eq!(engine_dir(&base, &Installed::default()), None, "no version recorded");
         assert_eq!(engine_dir(&base, &Installed { engine: Some(4), ..Default::default() }), None, "recorded version missing on disk");
@@ -279,8 +430,76 @@ mod tests {
         std::fs::create_dir_all(base.join("model/1")).unwrap();
         std::fs::write(base.join("model/1/config.json"), "{}").unwrap();
         assert_eq!(model_dir(&base, &i), None);
-        std::fs::write(base.join("model/1/weights.safetensors"), "w").unwrap();
+        std::fs::write(base.join("model/1").join(MODEL_WEIGHTS), "w").unwrap();
         assert_eq!(model_dir(&base, &i), Some(base.join("model/1")));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_engine_exe_is_named_per_platform() {
+        let base = scratch("exe-name");
+        let i = Installed { engine: Some(1), ..Default::default() };
+        std::fs::create_dir_all(base.join("engine/1")).unwrap();
+        std::fs::write(base.join("engine/1/transcribe-bundle"), "x").unwrap();
+        assert_eq!(engine_dir_with(&base, &i, "transcribe-bundle.exe"), None, "mac file is not the Windows engine");
+        assert!(engine_dir_with(&base, &i, "transcribe-bundle").is_some());
+        std::fs::write(base.join("engine/1/transcribe-bundle.exe"), "x").unwrap();
+        assert!(engine_dir_with(&base, &i, "transcribe-bundle.exe").is_some());
+        assert_eq!(ENGINE_EXE, if cfg!(windows) { "transcribe-bundle.exe" } else { "transcribe-bundle" });
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_components_folder_per_os() {
+        let id = "app.banditur.desktop";
+        let p = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(
+            base_for_os("macos", id, p("/Users/j"), None, None),
+            p("/Users/j/Library/Application Support/app.banditur.desktop/components")
+        );
+        assert_eq!(
+            base_for_os("windows", id, p("C:\\Users\\j"), p("C:\\Users\\j\\AppData\\Local"), None),
+            Some(PathBuf::from("C:\\Users\\j\\AppData\\Local").join(id).join("components"))
+        );
+        assert_eq!(
+            base_for_os("windows", id, p("/h"), None, None),
+            Some(PathBuf::from("/h").join("AppData").join("Local").join(id).join("components")),
+            "LOCALAPPDATA missing: the default place"
+        );
+        assert_eq!(base_for_os("windows", id, None, None, None), None);
+        assert_eq!(base_for_os("linux", id, p("/home/j"), None, p("/x")), p("/x/app.banditur.desktop/components"));
+        assert_eq!(base_for_os("linux", id, p("/home/j"), None, None), p("/home/j/.local/share/app.banditur.desktop/components"));
+        assert_eq!(base_for_os("macos", id, None, None, None), None);
+    }
+
+    #[test]
+    fn capabilities_are_parsed_from_the_engine_line() {
+        let mac = Capabilities { asr: Asr::Mlx, device: Device::Metal, awdjo: true, matte: true };
+        let win = Capabilities { asr: Asr::Ct2, device: Device::Cuda, awdjo: false, matte: true };
+        assert_eq!(parse_capabilities(r#"{"asr":"mlx","device":"metal","awdjo":true,"matte":true}"#), Some(mac));
+        assert_eq!(parse_capabilities("  {\"asr\":\"ct2\",\"device\":\"cuda\",\"awdjo\":false,\"matte\":true}\r\n"), Some(win));
+        // log noise before the line, extra keys after
+        assert_eq!(
+            parse_capabilities("loading…\n{\"asr\":\"ct2\",\"device\":\"cuda\",\"awdjo\":false,\"matte\":true,\"future\":1}\n"),
+            Some(win)
+        );
+        // an engine that does not know the flag, or garbage
+        assert_eq!(parse_capabilities(r#"{"type":"error","message":"file not found: --capabilities"}"#), None);
+        assert_eq!(parse_capabilities(""), None);
+        assert_eq!(parse_capabilities("not json"), None);
+        assert_eq!(parse_capabilities(r#"{"asr":"onnx","device":"cuda","awdjo":true,"matte":true}"#), None, "unknown backend");
+        assert_eq!(parse_capabilities(r#"{"asr":"ct2","device":"cuda","awdjo":"yes","matte":true}"#), None);
+        assert_eq!(parse_capabilities(r#"{"asr":"ct2","device":"cuda","awdjo":true}"#), None, "missing flag");
+        assert_eq!(serde_json::to_string(&win).unwrap(), r#"{"asr":"ct2","device":"cuda","awdjo":false,"matte":true}"#);
+    }
+
+    #[test]
+    fn an_old_engine_gets_the_platform_default() {
+        assert_eq!(
+            default_capabilities(true),
+            Capabilities { asr: Asr::Mlx, device: Device::Metal, awdjo: true, matte: true }
+        );
+        let w = default_capabilities(false);
+        assert!(!w.awdjo && !w.matte);
     }
 }

@@ -4,7 +4,7 @@
 // sound with the bundled ffmpeg, enhances it on the GPU (MLX) and writes a NEW file next to the original.
 // This module checks the job, writes the job file, spawns the sidecar, forwards its JSON lines to the
 // webview as `awdjo-update` events (each carries the request id) and lets the UI cancel. The model files
-// are `<app data>/models/nemotron-reuse/` (NVIDIA's `config.json`, `model.safetensors`, `LICENSE`),
+// are `<models>/nemotron-reuse/` (`nemotron-reuse-onnx/` on Windows; NVIDIA's `config.json`, `model.safetensors` / `model.onnx`, `LICENSE`),
 // downloaded from the `models-v1` GitHub release by `models.rs` (Settings → Components, or the Awdjo screen).
 //
 // One Awdjo file at a time (`AwdjoState`). It never starts the Whisper worker.
@@ -187,7 +187,7 @@ pub(crate) async fn awdjo_run(
     let output = job["output"].as_str().unwrap_or("").to_string();
     check_job_paths(&path, &output)?;
     let strength = job["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0);
-    let dir = crate::models::downloaded_dir(&app, crate::models::NEMOTRON).ok_or_else(|| NO_MODEL.to_string())?;
+    let dir = crate::models::downloaded_dir(&app, crate::models::awdjo_model_id()).ok_or_else(|| NO_MODEL.to_string())?;
     if state.child.lock().unwrap().is_some() {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
@@ -209,18 +209,10 @@ pub(crate) fn cancel_awdjo(state: tauri::State<'_, AwdjoState>) -> Result<(), St
     Ok(())
 }
 
-/// Show a file in Finder.
+/// Show a file in Finder (macOS) or Explorer (Windows).
 #[tauri::command]
 pub(crate) fn reveal_in_finder(path: String) -> Result<(), String> {
-    if !Path::new(&path).exists() {
-        return Err("Il-fajl ma nstabx.".into());
-    }
-    std::process::Command::new("/usr/bin/open")
-        .arg("-R")
-        .arg(&path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    crate::platform::reveal(Path::new(&path))
 }
 
 #[cfg(test)]
