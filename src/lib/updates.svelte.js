@@ -6,6 +6,7 @@ import { app, confirm, toast, openSettings } from './app.svelte.js';
 import { invoke, listen, isTauri, isMock } from './tauri.js';
 import { everyVisible } from './visible.js';
 import { friendlyError, UPD } from '../strings.js';
+import { refreshCapabilities } from './capabilities.svelte.js';
 import { CHECK_EVERY_MS, busyReason, nextStep, progressText, resultNotice } from './updates.js';
 
 export const upd = $state({
@@ -78,6 +79,7 @@ export async function startUpdate() {
       return;
     }
     upd.running = false; upd.progress = '';
+    refreshCapabilities(); // a new engine may bring (or lose) a tool
     if (step === 'reload') {
       toast(UPD.done_ok_ui(latest), 'ok');
       await checkUpdates();

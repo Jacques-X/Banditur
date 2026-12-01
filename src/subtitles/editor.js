@@ -22,6 +22,8 @@ import { createPreview, createTiles } from './preview.js';
 import { createTimeline } from './timeline.js';
 import { TAB_KEY, SECTIONS_KEY, normalizeTab, checkBadge, badgeLabel, restoreSections, sectionOpen, withSection } from './panel.js';
 import { escapeHtml, baseName } from '../ui.js';
+import { join, dirname } from '../lib/paths.js';
+import { modKey, keys } from '../lib/platform.js';
 
 const SESSION_PREFIX = 'banditur_subs:';
 const PEAKS_PREFIX = 'banditur_peaks:';
@@ -100,9 +102,18 @@ const clock = s => {
 };
 const clockTenths = s => `${clock(s)}.${Math.floor(((s || 0) % 1) * 10)}`;
 
-export function createSubtitleEditor({ root, video, invoke, saveDialog, openDialog, openPath, fileSrc, listen, toast, S, notify = () => {}, onRetranscribe = () => {}, metaExtra = () => '', getLang = () => '' }) {
+export function createSubtitleEditor({ root, video, invoke, saveDialog, openDialog, openPath, fileSrc, listen, toast, S, notify = () => {}, onRetranscribe = () => {}, metaExtra = () => '', getLang = () => '', canMatte = () => true }) {
   const $ = sel => root.querySelector(sel);
   const $$ = sel => [...root.querySelectorAll(sel)];
+  // The markup is written with Mac symbols (⌘Z, ⇧⌘Z, ⌘S): on Windows they read Ctrl+Z, Ctrl+Shift+Z, Ctrl+S.
+  (function localizeKeys() {
+    if (keys('⌘') === '⌘') return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeValue.includes('⌘')) n.nodeValue = keys(n.nodeValue);
+    for (const el of root.querySelectorAll('[title*="⌘"], [aria-label*="⌘"]')) {
+      for (const a of ['title', 'aria-label']) if (el.getAttribute(a)?.includes('⌘')) el.setAttribute(a, keys(el.getAttribute(a)));
+    }
+  })();
   const list = $('#tx-segments');
   const preview = createPreview({ stage: $('#sub-stage'), video, overlay: $('#sub-overlay'), speaker: $('#sub-speaker') });
   // the speaker cut-out reads its frames from a hidden crossorigin twin of the video (subtitles/mirror.js), so this video stays a plain one
@@ -664,6 +675,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       runAt('delete', sel.i);
     },
     behind() {
+      if (!canMatte()) return toast(S.matte_off, 'info');
       const i = placeIndex();
       if (i < 0) return toast(S.no_cue, 'warn');
       const on = !effectiveLook(doc.cues[i], look).behind;
@@ -805,7 +817,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     if (!open || !root.offsetParent || editing >= 0) return;
     const t = e.target;
     const inField = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = modKey(e);
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.key === 'Escape') {
       if (timeline.cancelDrag() || closeMenus()) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -1450,7 +1462,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
 
   // ── Captions behind the speaker: cut the person out of the frames those captions cover ──
   const MATTE_FPS = 12;
-  const matteSrc = i => (fileSrc ? fileSrc(`${matte.dir}/${i}.png`) : `${matte.dir}/${i}.png`);
+  const matteSrc = i => (fileSrc ? fileSrc(join(matte.dir, `${i}.png`)) : join(matte.dir, `${i}.png`));
   let matteJob = null;   // { id, unlisten }
   function applyMatte() {
     preview.setMatte(matte?.frames?.length ? { fps: matte.fps || MATTE_FPS, frames: matte.frames, urlOf: matteSrc } : null);
@@ -1548,12 +1560,12 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     const base = videoPath ? stripExt(videoPath) : 'captions';
     // start in the folder of the last export, so repeated exports go to one place
     const lastDir = store.get(EXPORT_DIR_KEY);
-    const startAt = lastDir && videoPath ? `${lastDir}/${baseName(base)}${suffix}.${ext}` : `${base}${suffix}.${ext}`;
+    const startAt = lastDir && videoPath ? join(lastDir, `${baseName(base)}${suffix}.${ext}`) : `${base}${suffix}.${ext}`;
     let p = await saveDialog({ defaultPath: startAt, filters: [{ name: filterName, extensions: [ext] }] });
     if (!p) return null;
     if (!p.toLowerCase().endsWith(`.${ext}`)) p += `.${ext}`;
-    const cut = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-    if (cut > 0) store.set(EXPORT_DIR_KEY, p.slice(0, cut));
+    const dir = dirname(p);
+    if (dir) store.set(EXPORT_DIR_KEY, dir);
     return p;
   }
 

@@ -10,7 +10,7 @@
   } from '../../postmaker/model.js';
   import { drawPost, loadFonts } from '../../postmaker/render.js';
   import { ensureFonts } from '../../subtitles/preview.js';
-  import { invoke, saveDialog, openDialog, fileSrc, baseName } from '../../lib/tauri.js';
+  import { invoke, saveDialog, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm, ls } from '../../lib/app.svelte.js';
   import { PM as S } from '../../strings.js';
   import TemplateEditor from './TemplateEditor.svelte';
@@ -141,6 +141,7 @@
     try {
       const path = await openDialog({ filters: [{ name: 'Ritratti', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
       if (!path) return;
+      await allowFolder(path);
       const blob = await (await fetch(fileSrc(path))).blob();
       const file = new File([blob], baseName(path));
       file.sourcePath = path;
@@ -237,6 +238,7 @@
       await select(tpl);
       texts = p.data.texts || {};
       if (p.mediaPath) {
+        await allowFolder(p.mediaPath);
         const file = await (await fetch(fileSrc(p.mediaPath))).blob();
         file.sourcePath = p.mediaPath;
         await loadPhoto(file);

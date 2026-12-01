@@ -6,7 +6,8 @@
   // It drives the make screen only through the `maker` callbacks.
   import { projects, saveProject, exportProject, importProject, eventWork } from '../../lib/projects.svelte.js';
   import { app, toast, confirm, ls } from '../../lib/app.svelte.js';
-  import { invoke, saveDialog, openDialog, fileSrc, baseName } from '../../lib/tauri.js';
+  import { invoke, saveDialog, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
+  import { join } from '../../lib/paths.js';
   import { fileSlug, resolutionLevel } from '../../postmaker/model.js';
   import { namesFromCsv, nameLines, packJson, templatesFromPack, starterManifest, drawStarterOverlay } from '../../postmaker/production.js';
 
@@ -163,6 +164,7 @@
   // ── Brand and templates ───────────────────────────────────────────────────
   const pickLogo = () => safe(async () => {
     const path = await openDialog({ filters: [{ name: 'Logo', extensions: ['png'] }] });
+    if (path) await allowFolder(path);
     if (path) brandLogo = await dataUrl(await (await fetch(fileSrc(path))).blob());
   });
   function saveBrand() {
@@ -204,6 +206,7 @@
     const paths = await openDialog({ multiple: true, filters: [{ name: 'Ritratti', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
     if (!paths) return;
     invalidateBatch();
+    await Promise.all((Array.isArray(paths) ? paths : [paths]).map(allowFolder));
     batchFiles = await Promise.all((Array.isArray(paths) ? paths : [paths]).map(async p =>
       new File([await (await fetch(fileSrc(p))).blob()], baseName(p), { type: 'image/jpeg' })));
     batchNote = `${batchFiles.length} ritratti magħżula`;
@@ -266,7 +269,7 @@
         if (cancelled) break;
         await maker.setBatch(row.file, row.name, row.placement);
         const blob = await maker.renderBlob();
-        const path = `${folder}/${String(count + 1).padStart(3, '0')}-${fileSlug(row.name)}-${Date.now()}.jpg`;
+        const path = join(folder, `${String(count + 1).padStart(3, '0')}-${fileSlug(row.name)}-${Date.now()}.jpg`);
         await invoke('save_post_image', new Uint8Array(await blob.arrayBuffer()), { headers: { path: encodeURIComponent(path) } });
         count++;
         status = `${count} minn ${batchRows.length} lesti`;

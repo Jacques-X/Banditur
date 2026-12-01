@@ -2,6 +2,7 @@
   // Create or edit a campaign: a name, a colour, the days it runs, a goal, and how many posts a
   // week it should have (0 = no target). Rules: cleanCampaign in backend/api/_lib/event-rules.js.
   import { untrack } from 'svelte';
+  import { keys } from '../../lib/platform.js';
   import Icon from '../../components/Icon.svelte';
   import { daysBetween } from './model.js';
   import { autofocus, required } from '../../lib/formkeys.js';
@@ -36,7 +37,7 @@
   <div class="field"><label class="label" for="cp-goal">L-għan</label><input id="cp-goal" class="input" bind:value={f.goal} placeholder="eż. Biljetti mibjugħa għall-kunċert" /></div>
   <div class="field"><label class="label" for="cp-notes">Noti</label><textarea id="cp-notes" class="textarea" rows="3" bind:value={f.notes}></textarea></div>
   <div class="insp-actions">
-    <button class="btn primary" type="submit">Issejvja <kbd>⌘↵</kbd></button>
+    <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>

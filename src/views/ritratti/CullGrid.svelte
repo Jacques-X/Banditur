@@ -4,6 +4,7 @@
   // same curves the export applies: one SVG feComponentTransfer per look with a 65-point table for each of R, G and B, in sRGB.
   // The album cover editor (C) opens in this same pane.
   import { tick, onMount } from 'svelte';
+  import { modKey, keys } from '../../lib/platform.js';
   import { invoke, fileSrc } from '../../lib/tauri.js';
   import { toast, openSettings } from '../../lib/app.svelte.js';
   import { scan, ensureScan, stopScan, checkpoint, edit, undo, saveCover } from './scan.svelte.js';
@@ -112,7 +113,7 @@
   function pick(i, e) {
     root?.focus();
     if (e.shiftKey && anchor >= 0) goTo(i, true);
-    else if (e.metaKey || e.ctrlKey) {
+    else if (modKey(e)) {
       const s = new Set(selected);
       if (s.has(i) && s.size > 1) s.delete(i); else s.add(i);
       selected = s; cursor = i; anchor = i;
@@ -124,7 +125,7 @@
     if (cover) { if (e.key === 'Escape') { e.preventDefault(); closeCover(); } return; } // the cover editor has its own keys
     const t = e.target;
     if (t.matches?.('textarea, select, input:not([type=range])')) return;
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = modKey(e);
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { if (undo()) e.preventDefault(); return; }
     if (mod || e.altKey || !items.length) return;
     const k = e.key;
@@ -277,7 +278,7 @@
         </button>
       {/each}
     </div>
-    <p class="muted small keys">P żomm · X warrab · U awtomatiku · [ ] dawl · C album cover · Space/Enter loupe · ⇧ għażla · ⌘Z undo · {photoCount(counts.kept)} miżmuma</p>
+    <p class="muted small keys">P żomm · X warrab · U awtomatiku · [ ] dawl · C album cover · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
   {/if}
 </div>
 

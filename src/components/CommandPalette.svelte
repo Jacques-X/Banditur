@@ -1,9 +1,11 @@
 <script>
-  // ⌘K: one box to go anywhere — screens, common actions, calendar events and projects. Matching is in lib/palette.js.
+  // ⌘K (Ctrl+K on Windows): one box to go anywhere — screens, common actions, calendar events and projects. Matching is in lib/palette.js.
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { app, go, openTool, openSettings, TOOLS } from '../lib/app.svelte.js';
   import { search } from '../lib/palette.js';
+  import { keys } from '../lib/platform.js';
+  import { awdjoOk } from '../lib/capabilities.svelte.js';
   import { projects } from '../lib/projects.svelte.js';
   import { openProject } from '../lib/handoff.svelte.js';
   import { cal, eventsFor, today } from '../views/kalendarju/calendar.svelte.js';
@@ -22,14 +24,14 @@
       { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
       { title: 'Xogħol', hint: 'Screen', icon: 'grid', key: '2', keywords: 'boards tasks kanban gantt', rank: 0, run: run(() => go('xoghol')) },
-      ...TOOLS.map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: `⌘${t.key}`, keywords: t.id === 'ritratti' ? 'marka watermark raw jpg ssortja' : '', rank: 0, run: run(() => openTool(t.id)) })),
+      ...TOOLS.map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: keys(`⌘${t.key}`), keywords: t.id === 'ritratti' ? 'marka watermark raw jpg ssortja' : '', rank: 0, run: run(() => openTool(t.id)) })),
       { title: 'Traskrittura', hint: 'Video', icon: 'captions', keywords: 'subtitles srt video', rank: 0, run: run(() => openTool('traskrittura')) },
       { title: 'Murtali', hint: 'Video → Reel', icon: 'video', keywords: 'murtali fireworks reel', rank: 0, run: run(() => openTool('murtali')) },
-      { title: 'Awdjo', hint: 'Video → vuċi nadifa', icon: 'video', keywords: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve', rank: 0, run: run(() => openTool('awdjo')) },
+      ...(awdjoOk() ? [{ title: 'Awdjo', hint: 'Video → vuċi nadifa', icon: 'video', keywords: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve', rank: 0, run: run(() => openTool('awdjo')) }] : []),
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
       { title: 'Import watermark pack', hint: 'Settings → Watermarks', icon: 'drop', keywords: 'bwpack', rank: 1, run: run(() => openSettings('marki')) },
       ...[['sistema', 'Sistema'], ['dehra', 'Dehra'], ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts']]
-        .map(([id, label]) => ({ title: `Settings: ${label}`, hint: 'Settings', icon: 'sliders', key: id === 'sistema' ? '⌘,' : '', rank: 2, run: run(() => openSettings(id)) })),
+        .map(([id, label]) => ({ title: `Settings: ${label}`, hint: 'Settings', icon: 'sliders', key: id === 'sistema' ? keys('⌘,') : '', rank: 2, run: run(() => openSettings(id)) })),
     ];
     let events = [];
     try { events = eventsFor(app.profileId); } catch { /* unreadable calendar */ }

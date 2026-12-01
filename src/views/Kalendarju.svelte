@@ -4,6 +4,7 @@
   // weekly post target, CampaignPage / PlanView), planned posts ("slots", SlotForm) with a status
   // you set by hand (the last one, Ippubblikat, means it went out), and empty days flagged.
   import { untrack } from 'svelte';
+  import { keys } from '../lib/platform.js';
   import Icon from '../components/Icon.svelte';
   import MonthGrid from './kalendarju/MonthGrid.svelte';
   import TimeGrid from './kalendarju/TimeGrid.svelte';
@@ -379,7 +380,7 @@
         <div class="field"><label class="label" for="ev-loc">Fejn</label><input id="ev-loc" class="input" bind:value={inspector.location} /></div>
         <div class="field"><label class="label" for="ev-desc">Noti</label><textarea id="ev-desc" class="textarea" rows="3" bind:value={inspector.description}></textarea></div>
         <div class="insp-actions">
-          <button class="btn primary" type="submit">Issejvja <kbd>⌘↵</kbd></button>
+          <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
           <button class="btn" type="button" onclick={() => (inspector = null)}>Ikkanċella</button>
           {#if inspector.mode === 'edit'}
             <span class="spacer"></span>

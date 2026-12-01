@@ -1,10 +1,11 @@
-// Keyboard rules shared by side panels and dialogs: Esc closes, ⌘↵ / Ctrl+↵ saves.
+// Keyboard rules shared by side panels and dialogs: Esc closes, ⌘↵ (Ctrl+↵ on Windows) saves.
+import { modKey } from './platform.js';
 
 /** What a key press asks of a form: 'close', 'save' or null. */
 export function keyIntent(e) {
   if (!e) return null;
   if (e.key === 'Escape') return 'close';
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) return 'save';
+  if (e.key === 'Enter' && modKey(e) && !e.altKey && !e.shiftKey) return 'save';
   return null;
 }
 

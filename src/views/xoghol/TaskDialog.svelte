@@ -3,6 +3,7 @@
   // Saves with the revision it was opened with; if someone else changed the
   // card meanwhile, it says so and lets you see theirs or save yours anyway.
   import { tick } from 'svelte';
+  import { modKey, keys } from '../../lib/platform.js';
   import Modal from '../../components/Modal.svelte';
   import Icon from '../../components/Icon.svelte';
   import { confirm } from '../../lib/app.svelte.js';
@@ -58,7 +59,7 @@
     listEl?.querySelector(`[data-item="${item.id}"]`)?.focus();
   }
   function itemKey(e, i) {
-    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); insertAfter(i); }
+    if (e.key === 'Enter' && !modKey(e)) { e.preventDefault(); insertAfter(i); }
     if (e.key === 'Backspace' && !draft.checklist[i].text) {
       e.preventDefault();
       draft.checklist.splice(i, 1);
@@ -120,7 +121,7 @@
   const focusLater = node => { setTimeout(() => node.focus(), 0); };
 
   function keydown(e) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); save(); }
+    if (modKey(e) && e.key === 'Enter') { e.preventDefault(); save(); }
   }
 </script>
 
@@ -222,7 +223,7 @@
         <li class="add">
           <Icon name="plus" size={14} />
           <input class="input item" placeholder="Żid punt (Enter)" bind:value={newItem} maxlength={TASK_LIMITS.itemText}
-                 onkeydown={e => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); addItem(); } }} />
+                 onkeydown={e => { if (e.key === 'Enter' && !modKey(e)) { e.preventDefault(); addItem(); } }} />
         </li>
       </ul>
     </div>
@@ -238,7 +239,7 @@
     <span class="spacer"></span>
     <button class="btn" type="button" onclick={close}>Ikkanċella</button>
     <button class="btn primary" type="button" disabled={saving || !draft.title.trim()} onclick={() => save()}>
-      {saving ? 'Qed jissejvja…' : 'Issejvja'} <span class="hint">⌘↵</span>
+      {saving ? 'Qed jissejvja…' : 'Issejvja'} <span class="hint">{keys('⌘↵')}</span>
     </button>
   {/snippet}
 </Modal>

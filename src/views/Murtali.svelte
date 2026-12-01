@@ -4,13 +4,14 @@
   // full 16:9 video, or a 9:16 Reel from 6-7 picked items. The clip's own sound is always kept.
   import { onMount, untrack, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import { modKey, keys } from '../lib/platform.js';
   import MenuButton from '../components/MenuButton.svelte';
   import VideoTabs from '../components/VideoTabs.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { projects, saveProject, removeProject } from '../lib/projects.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
-  import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify } from '../lib/tauri.js';
+  import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify, allowFolder } from '../lib/tauri.js';
   import { ago } from '../lib/format.js';
   import { FW, friendlyError } from '../strings.js';
   import { activity, withLight, hasLight, findSegments, redetect, DISTANCE } from './murtali/segments.js';
@@ -248,6 +249,7 @@
       await analyse(source.path, p);
       return;
     }
+    await allowFolder(source.path);
     show(p);
     missing = !fp && !isMock();
   }
@@ -261,6 +263,7 @@
   }
 
   async function analyse(path, existing) {
+    await allowFolder(path);
     pending = { path, existing };
     reqId = uuid();
     job = { kind: 'analyse', pct: -1, status: FW.analysing };
@@ -439,6 +442,7 @@
     const p = await openDialog({ multiple: false, filters: [{ name: 'Video', extensions: EXT }] });
     const path = Array.isArray(p) ? p[0] : p;
     if (!path || !project) return;
+    await allowFolder(path);
     let fp = null;
     try { fp = await invoke('fireworks_fingerprint', { path }); } catch { /* checked below */ }
     const moved = { ...src, path };
@@ -456,7 +460,7 @@
     if (!active || phase !== 'edit' || anyModalOpen()) return;
     const el = e.target;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return;
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = modKey(e);
     if (mod) {
       if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       return;
@@ -528,8 +532,8 @@
       <button class="btn ghost icon" type="button" onclick={back} disabled={busy} aria-label={FW.back} title={FW.back}><Icon name="chevronLeft" /></button>
       <div class="fname"><strong class="truncate" title={src?.path}>{project.name}</strong><span class="muted small">{FW.headMeta(clock(src.duration), kept.length, clock(totalDuration(kept)))}</span></div>
       <span class="spacer"></span>
-      <button class="btn ghost sm" type="button" onclick={undo} disabled={!canUndo} title="{FW.undo} (⌘Z)" aria-label={FW.undo}>↶</button>
-      <button class="btn ghost sm" type="button" onclick={redo} disabled={!canRedo} title="{FW.redo} (⇧⌘Z)" aria-label={FW.redo}>↷</button>
+      <button class="btn ghost sm" type="button" onclick={undo} disabled={!canUndo} title="{FW.undo} ({keys('⌘Z')})" aria-label={FW.undo}>↶</button>
+      <button class="btn ghost sm" type="button" onclick={redo} disabled={!canRedo} title="{FW.redo} ({keys('⇧⌘Z')})" aria-label={FW.redo}>↷</button>
       <MenuButton cls="btn primary sm" label={FW.export} items={exportItems} align="right" />
     </div>
 

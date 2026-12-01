@@ -30,6 +30,16 @@ export async function listen(event, handler) {
   return () => {};
 }
 
+/**
+ * Let the webview read a folder (or one file) the user chose, before the interface shows its contents through the
+ * asset protocol (`fileSrc`). Command `allow_folder(path)` → null. Never throws: an old core has no such command,
+ * and on a Mac the scope is already wide.
+ */
+export async function allowFolder(path) {
+  if (!path || typeof path !== 'string') return;
+  try { await invoke('allow_folder', { path }); } catch { /* old core or already allowed */ }
+}
+
 export const fileSrc = path => (isTauri ? convertFileSrc(path) : (mock?.fileSrc?.(path) ?? path));
 
 export async function openDialog(opts) {

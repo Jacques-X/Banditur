@@ -13,8 +13,9 @@
   import CullGrid from './ritratti/CullGrid.svelte';
   import { scan, ensureScan, resetScan, stopScan } from './ritratti/scan.svelte.js';
   import { decide, groupDuplicates, buildStates, runSelection } from './ritratti/cull.js';
-  import { invoke, onDragDrop, baseName, fileSrc } from '../lib/tauri.js';
+  import { invoke, onDragDrop, baseName, fileSrc, allowFolder } from '../lib/tauri.js';
   import { ls } from '../lib/app.svelte.js';
+  import { dirname } from '../lib/paths.js';
   import { handoff } from '../lib/handoff.svelte.js';
   import { countFiles, sourceOf, planRun, runLabel, previewFiles, photoCount } from './ritratti/plan.js';
   const BLUR_NAMES = { light: 'Ħafifa', normal: 'Normali', strict: 'Stretta' };
@@ -59,12 +60,13 @@
   onMount(() => onDragDrop(p => {
     if (!active || p.type !== 'drop' || !p.paths?.[0]) return;
     const first = p.paths[0];
-    setInput(/\.[a-z0-9]{2,5}$/i.test(first) ? first.replace(/[\\/][^\\/]*$/, '') : first);
+    setInput(/\.[a-z0-9]{2,5}$/i.test(first) ? dirname(first) : first);
   }));
   $effect(() => { if (handoff.ritrattiInput) { setInput(handoff.ritrattiInput); handoff.ritrattiInput = ''; } });
 
   async function setInput(p) {
     resetScan(); pane = 'grid';
+    allowFolder(p);
     input = p; output = resultFolder(p); errors = {}; counts = null; files = [];
     try { files = await invoke('list_media_files', { path: p }); counts = countFiles(files); } catch { counts = null; files = []; }
   }

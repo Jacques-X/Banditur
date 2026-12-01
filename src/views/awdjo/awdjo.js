@@ -2,6 +2,8 @@
 // Which file a clean copy is written to, which sound format it gets, and how the queue of files moves.
 // The sidecar re-checks the container → codec choice (AUDIO_OUT in awdjo.py); keep the two in step.
 
+import { sepOf } from '../../lib/paths.js';
+
 export const SUFFIX = ' (nadif)';
 /** Containers the picture is copied into untouched. Everything else is written as MOV. */
 export const NATIVE_EXT = ['mov', 'mp4', 'm4v', 'mxf'];
@@ -10,9 +12,8 @@ export const AUDIO_EXT = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff', 'og
 export const PICK_EXT = [...VIDEO_EXT, ...AUDIO_EXT];
 export const DEFAULT_STRENGTH = 100;
 
-const sepAt = (p) => Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-export const baseOf = (p) => String(p ?? '').slice(sepAt(String(p ?? '')) + 1);
-export const dirOf = (p) => { const s = String(p ?? ''); const i = sepAt(s); return i < 0 ? '' : s.slice(0, i); };
+export const baseOf = (p) => { const s = String(p ?? ''); return s.slice(Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')) + 1); };
+export const dirOf = (p) => { const s = String(p ?? ''); const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\')); return i < 0 ? '' : s.slice(0, i); };
 export const extOf = (p) => { const n = baseOf(p); const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
 export const stemOf = (p) => { const n = baseOf(p); const i = n.lastIndexOf('.'); return i > 0 ? n.slice(0, i) : n; };
 
@@ -36,7 +37,8 @@ export function outputCandidates(path, count = 20) {
   const dir = dirOf(path);
   const stem = stemOf(path) + SUFFIX;
   const ext = outputExt(path);
-  const join = (n) => `${dir ? dir + '/' : ''}${stem}${n > 1 ? ' ' + n : ''}.${ext}`;
+  const sep = sepOf(path);   // the separator the original path uses, so Windows paths stay Windows paths
+  const join = (n) => `${dir ? dir + sep : ''}${stem}${n > 1 ? ' ' + n : ''}.${ext}`;
   return Array.from({ length: count }, (_, i) => join(i + 1));
 }
 

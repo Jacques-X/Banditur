@@ -4,6 +4,7 @@
   // (or pinch) zooms around the pointer, plain wheel pans. Maths lives in timeline.js.
   import { timeToX, xToTime, fitView, clampView, zoomAt, panBy, reveal, hitTest, snap, columns, ticks } from './timeline.js';
   import { FW } from '../../strings.js';
+  import { modKey } from '../../lib/platform.js';
 
   let {
     peaks = [], peaksRate = 50, score = [], rate = 10, duration = 0, items = [], reelOf = {}, selectedId = null,
@@ -141,7 +142,7 @@
   }
   function wheel(e) {
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) view = zoomAt(view, Math.exp(-e.deltaY * 0.01), xOf(e), duration, width);
+    if (modKey(e)) view = zoomAt(view, Math.exp(-e.deltaY * 0.01), xOf(e), duration, width);
     else view = panBy(view, Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, duration, width);
   }
 </script>

@@ -3,6 +3,8 @@
 // Edit this file to change any label, message, or template shown in the app.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { keys, revealLabel, inFileManager, computer, isWindows } from './lib/platform.js';
+
 // ── Plain-language errors ─────────────────────────────────────────────────────
 // Turns raw technical errors (HTTP codes, "Failed to fetch"...) into a plain
 // Maltese sentence, keeping the original text in brackets for support.
@@ -73,7 +75,7 @@ export const UPD = {
   update:       'Aġġorna',
   updating:     'Qed jaġġorna…',
   restart_now:  'Erġa’ ibda biex tispiċċa',
-  not_set_up:   'L-aġġornament awtomatiku jaħdem biss mill-app installata (Banditur.app), mhux minn “tauri dev”.',
+  get not_set_up() { return `L-aġġornament awtomatiku jaħdem biss mill-app installata (${isWindows() ? 'Banditur.exe' : 'Banditur.app'}), mhux minn “tauri dev”.`; },
   up_to_date:   'Imġedded: għandek l-aħħar verżjoni.',
   available:    v => `Verżjoni ${v} hija lesta biex tinżel.`,
   pending:      'L-aġġornament tniżżel. Erġa’ ibda l-app biex jispiċċa.',
@@ -87,7 +89,12 @@ export const UPD = {
   busy_work:    'Stenna li jintemm ix-xogħol li għaddej (proċessar, traskrizzjoni, export jew download).',
   busy_update:  'Aġġornament ieħor diġà għaddej.',
   up_to_date_toast: 'Diġà imġedded.',
-  confirm_core: 'Banditur se jingħalaq għal ftit sekondi u jerġa’ jinfetaħ waħdu bil-verżjoni l-ġdida. Tagħfasx xejn sakemm jerġa’ jinfetaħ.',
+  get confirm_core() {
+    return isWindows()
+      ? 'Banditur se jingħalaq, jinstalla l-verżjoni l-ġdida u jerġa’ jinfetaħ waħdu. Tagħfasx xejn sakemm jerġa’ jinfetaħ.'
+      : 'Banditur se jingħalaq għal ftit sekondi u jerġa’ jinfetaħ waħdu bil-verżjoni l-ġdida. Tagħfasx xejn sakemm jerġa’ jinfetaħ.';
+  },
+  get core_note() { return isWindows() ? 'L-app se tingħalaq, tinstalla u terġa’ tinfetaħ waħedha.' : ''; },
   confirm_yes:  'Aġġorna u erġa’ ibda',
   confirm_no:   'Mhux issa',
   done_ok:      v => `Banditur ġie aġġornat${v ? ` għal ${v}` : ''}.`,
@@ -95,7 +102,7 @@ export const UPD = {
   done_bad:     msg => `L-aġġornament falla: ${msg}`,
   failed_title: 'L-aħħar aġġornament falla',
   log_hint:     'Il-log: update.log fil-folder tal-komponenti (Settings → Komponenti).',
-  restarting:   'Qed jagħlaq biex jerġa’ jinfetaħ…',
+  get restarting() { return isWindows() ? 'Qed jagħlaq biex jinstalla…' : 'Qed jagħlaq biex jerġa’ jinfetaħ…'; },
 };
 
 // ── Models downloaded from GitHub (Settings → Komponenti, Traskrittura, Awdjo) ─────────────────────
@@ -108,12 +115,13 @@ export const MD = {
   unpublished:  'għadu mhux disponibbli',
   download:     'Niżżel',
   remove:       'Neħħi',
-  removeAsk:    name => `Tneħħi “${name}” minn dan il-Mac? Tista’ terġa’ tniżżlu.`,
+  removeAsk:    name => `Tneħħi “${name}” minn ${computer()}? Tista’ terġa’ tniżżlu.`,
   keep:         'Żomm',
   done:         name => `${name}: tniżżel.`,
   failed:       'Ma stajtx inniżżel il-model.',
-  help:         'Il-models ma jiġux mal-app: jinżlu minn GitHub meta jkollok bżonn (jibqgħu fuq dan il-Mac) u jistgħu jitneħħew minn hawn.',
-  tx_need:      'It-traskrizzjoni bil-Malti teħtieġ il-model Malti (~837 MB). Jinżel darba waħda minn GitHub u jibqa’ fuq dan il-Mac.',
+  get help() { return `Il-models ma jiġux mal-app: jinżlu minn GitHub meta jkollok bżonn (jibqgħu fuq ${computer()}) u jistgħu jitneħħew minn hawn.`; },
+  get tx_need() { return `It-traskrizzjoni bil-Malti teħtieġ il-model Malti (~837 MB). Jinżel darba waħda minn GitHub u jibqa’ fuq ${computer()}.`; },
+  deviceTip:    'Fuq x’hiex jaħdem l-engine: GPU (CUDA, Metal) jew CPU.',
   tx_blocked:   'Niżżel il-model Malti qabel (it-traskrizzjoni bil-Malti ma taħdimx mingħajru).',
 };
 
@@ -300,6 +308,7 @@ export const SUB = {
   matte_ready:     'L-ispeaker maqtugħ — is-subtitles jidhru wara l-persuna.',
   matte_busy:      (p) => `Qed naqta' l-ispeaker… ${p}%`,
   matte_err:       (m) => `Ma setax jinqata' l-ispeaker: ${m}`,
+  matte_off:       'Din l-għażla ma tkunx disponibbli fuq dan il-kompjuter: l-engine ma jaqtax l-ispeaker.',
   matte_mov:       'Fil-MOV (alpha) is-subtitles wara l-ispeaker joħorġu quddiem.',
   matte_missing:   'Is-subtitles wara l-ispeaker joħorġu quddiem: l-ispeaker għadu ma nqatax.',
   place_auto:      'Dan is-subtitle diġà qiegħed fil-pożizzjoni awtomatika.',
@@ -322,20 +331,20 @@ export const SUB = {
   look_imported:   name => `Importat: ${name}`,
   bad_style:       'Dan mhuwiex file tal-istil tal-Banditur.',
   fonts_bundled:   'Inkluż',
-  fonts_system:    'Fuq dan il-Mac',
+  get fonts_system() { return `Fuq ${computer()}`; },
   no_logo:         'L-ebda logo',
-  keywords_marked: n => `Ġew immarkati ${n} ${n === 1 ? 'keyword' : 'keywords'}. ⌘Z biex tirtira.`,
+  keywords_marked: n => `Ġew immarkati ${n} ${n === 1 ? 'keyword' : 'keywords'}. ${keys('⌘Z')} biex tirtira.`,
   keywords_none:   'Ma nstab l-ebda keyword ġdid.',
   guides_on:       'Is-safe area murija.',
   guides_off:      'Is-safe area moħbija.',
 
   // split / names / articles
-  resplit_done:    (a, b) => `Is-subtitles nqasmu mill-ġdid (${a} → ${b}). ⌘Z biex tirtira.`,
+  resplit_done:    (a, b) => `Is-subtitles nqasmu mill-ġdid (${a} → ${b}). ${keys('⌘Z')} biex tirtira.`,
   resplit_same:    'Diġà maqsumin hekk — xejn ma nbidel. Ibdel il-kliem għal kull subtitle jew il-karattri għal kull linja.',
   resplit_fit:     (n, lines) => `${n} ${n === 1 ? 'subtitle ma jidħolx' : 'subtitles ma jidħlux'} f'${lines === 1 ? 'linja waħda' : 'żewġ linji'} b'dan id-daqs.`,
   chars_capped:    n => `${n} (l-aktar li jidħol b'dan id-daqs)`,
   resplit_offer:   (name, n, long) => `${name} jaħdem l-aħjar b'${n} ${n === 1 ? 'kelma' : 'kelmiet'} għal kull subtitle${long ? `. ${long} ma jidħlux f'żewġ linji` : ''}.`,
-  articles_merged: 'L-artikli ngħaqdu. ⌘Z biex tirtira.',
+  get articles_merged() { return `L-artikli ngħaqdu. ${keys('⌘Z')} biex tirtira.`; },
   names_none:      'L-ebda isem miktub b\'aktar minn mod.',
   name_correct:    'Ortografija korretta',
   replace_all:     'Ibdel kollox',
@@ -347,7 +356,7 @@ export const SUB = {
   articles_none:   'L-artikli jidhru tajbin.',
   caps_none:       'Ma nstab l-ebda isem b\'ittri żgħar.',
   caps_apply:      n => `Agħmel ${n} ${n === 1 ? 'isem' : 'ismijiet'} b'ittra kapitali`,
-  caps_done:       n => `Inbidlu ${n} ${n === 1 ? 'kelma' : 'kelmiet'}. ⌘Z biex tirtira.`,
+  caps_done:       n => `Inbidlu ${n} ${n === 1 ? 'kelma' : 'kelmiet'}. ${keys('⌘Z')} biex tirtira.`,
   caps_badge:      n => `${n} ${n === 1 ? 'isem' : 'ismijiet'} b'ittri żgħar`,
   myname_remove:   name => `Neħħi "${name}" mil-lista`,
   l_caps:          'Ittri kapitali',
@@ -452,7 +461,7 @@ export const FW = {
   analysis:       'Analiżi',
   headMeta:       (dur, n, kept) => `${dur} · ${fwCount(n)} · ${kept} nar`,
   keysHint:       'I/O ħdejn il-marka · J ngħaqqad · H aħbi · ? kollha',
-  keysAll:        'I = bidu · O = tmiem (fuq it-timeline) · J = ngħaqqad max-murtal li jmiss · H = aħbi/erġa’ daħħal fil-video sħiħ · B = aqsam · R = Reel · ⌫ = neħħi · Shift + vleġeġ = murtal li jmiss · +/− = zoom · ⌘Z = ħassar',
+  get keysAll() { return keys('I = bidu · O = tmiem (fuq it-timeline) · J = ngħaqqad max-murtal li jmiss · H = aħbi/erġa’ daħħal fil-video sħiħ · B = aqsam · R = Reel · ⌫ = neħħi · Shift + vleġeġ = murtal li jmiss · +/− = zoom · ⌘Z = ħassar'); },
   recent:         'Riċenti',
   recentClear:    'Ħassar kollox',
   recentConfirm:  'Żgur?',
@@ -529,7 +538,7 @@ export const FW = {
   lutBad:         'Dan il-file mhux LUT 3D .cube validu.',
   lut1d:          'Dan huwa LUT 1D; għandu jkun LUT 3D (.cube).',
   lutMissing:     'Il-LUT ma nstabx. Agħżlu mill-ġdid jew neħħih.',
-  lutPreviewOff:  'Il-preview ma jistax juri l-LUT fuq dan il-Mac; l-esportazzjoni xorta tużah.',
+  get lutPreviewOff() { return `Il-preview ma jistax juri l-LUT fuq ${computer()}; l-esportazzjoni xorta tużah.`; },
 };
 
 // ── Awdjo (Video → Awdjo): speech cleaned by NVIDIA RE-USE, a new file next to the original ─────
@@ -538,14 +547,14 @@ export const AW = {
   title:          'Awdjo',
   dropTitle:      "Waqqa' videos hawn biex tnaddaf il-vuċi",
   dropHint:       'jew ikklikkja biex tagħżel (MOV, MP4, MXF… jew awdjo biss)',
-  explain:        'Jneħħi l-istorbju mill-vuċi fuq dan il-Mac. Kull fajl jagħtik fajl ġdid maġenbu “… (nadif)”; l-oriġinali ma jmissux. Ħoss ġdid: MOV/MXF → PCM 24-bit · MP4/M4V → AAC 320 kbps · oħrajn → MOV.',
+  get explain() { return `Jneħħi l-istorbju mill-vuċi fuq ${computer()}. Kull fajl jagħtik fajl ġdid maġenbu “… (nadif)”; l-oriġinali ma jmissux. Ħoss ġdid: MOV/MXF → PCM 24-bit · MP4/M4V → AAC 320 kbps · oħrajn → MOV.`; },
   step1:          '1 · L-ewwel darba: niżżel il-model (NVIDIA RE-USE, ~39 MB)',
   step2:          "2 · Waqqa' videos hawn",
   formats:        'Ħoss ġdid: MOV/MXF → PCM 24-bit · MP4/M4V → AAC 320 kbps · formati oħra → MOV b’PCM.',
   strength:       'Qawwa',
   strengthTip:    '100% = vuċi mnaddfa kollha. Inqas = taħlita mal-ħoss oriġinali.',
   modelTitle:     'Il-model tal-Awdjo (NVIDIA RE-USE, ~39 MB)',
-  modelNeed:      'Irid jitniżżel darba waħda (jibqa’ fuq dan il-Mac).',
+  get modelNeed() { return `Irid jitniżżel darba waħda (jibqa’ fuq ${computer()}).`; },
   modelDownload:  'Niżżel il-model',
   modelDownloading: 'Qed jinżel il-model…',
   modelReady:     'Il-model huwa lest.',
@@ -568,12 +577,12 @@ export const AW = {
   running:        'Qed jaħdem',
   done:           'Lest',
   failed:         'Falla',
-  reveal:         'Uri fil-Finder',
+  get reveal() { return revealLabel(); },
   compare:        'Qabbel',
   compareStop:    'Waqqaf',
   compareBefore:  'Qabel…',
   compareAfter:   'Wara…',
-  compareFailed:  'Ma stajtx indoqq il-preview f’dan il-fajl; iftaħu fil-Finder.',
+  get compareFailed() { return `Ma stajtx indoqq il-preview f’dan il-fajl; iftaħu ${inFileManager()}.`; },
   outputTip:      (name, fmt) => `Fajl ġdid: ${name} · ${fmt}`,
   seconds:        (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.round(s)} s`),
   summaryDone:    (n) => (n === 1 ? 'Fajl wieħed lest.' : `${n} fajls lesti.`),
@@ -584,5 +593,7 @@ export const AW = {
   noSound:        'Dan il-fajl m’għandux ħoss.',
   tooMany:        'Wisq fajls bl-istess isem “(nadif)”: neħħi xi wħud.',
   jobName:        (n) => `Awdjo · ${n}`,
+  get unavailable() { return `Awdjo għadu mhux disponibbli ${isWindows() ? 'fuq Windows' : 'f’dan l-engine'}.`; },
+  unavailableHint: 'It-traskrizzjoni u l-Murtali jibqgħu jaħdmu normali.',
   engineOld:      'Aġġorna l-engine (Settings → Components) biex tuża l-Awdjo.',
 };

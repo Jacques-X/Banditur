@@ -3,6 +3,8 @@
   import Icon from './Icon.svelte';
   import { app, go, openTool, openSettings, TOOLS } from '../lib/app.svelte.js';
   import { toolbarActive } from '../lib/video-parts.js';
+  import { keys, isMac } from '../lib/platform.js';
+  const drag = isMac() ? '' : undefined;   // data-tauri-drag-region only with the overlay title bar
 
   import { upd } from '../lib/updates.svelte.js';
   import { needsAttention } from '../lib/updates.js';
@@ -38,12 +40,13 @@
 </script>
 
 
-<header class="bar" data-tauri-drag-region bind:this={barEl}>
-  <!-- room for the macOS traffic lights (titleBarStyle: Overlay) -->
-  <div class="side-l" data-tauri-drag-region bind:this={leftEl}>
-    <div class="lights" data-tauri-drag-region aria-hidden="true"></div>
+<!-- macOS: an overlay title bar, so this bar is the drag region and leaves room for the traffic lights.
+     Windows: a native title bar sits above (no drag region, no spacer; CSS [data-os=windows]). -->
+<header class="bar" data-tauri-drag-region={drag} bind:this={barEl}>
+  <div class="side-l" data-tauri-drag-region={drag} bind:this={leftEl}>
+    <div class="lights" data-tauri-drag-region={drag} aria-hidden="true"></div>
 
-    <span class="brand" data-tauri-drag-region><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
+    <span class="brand" data-tauri-drag-region={drag}><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
   </div>
 
   <nav class="tabs {mode}" aria-label="Navigazzjoni" bind:this={navEl}>
@@ -61,17 +64,17 @@
     <span class="sep" aria-hidden="true"></span>
     {#each TOOLS as t (t.id)}
       <button type="button" class="tab studio" aria-current={app.view === 'studio' && toolbarActive(t.id, app.tool) ? 'page' : undefined}
-              title="{t.label} — {t.desc} (⌘{t.key})" aria-label={t.label} onclick={() => openTool(t.id)}>
+              title="{t.label} — {t.desc} ({keys('⌘' + t.key)})" aria-label={t.label} onclick={() => openTool(t.id)}>
         <Icon name={t.icon} size={16} cls="ti" /><span class="lbl">{t.label}</span>
       </button>
     {/each}
   </nav>
 
   <div class="side-r" bind:this={rightEl}>
-    <button class="find" type="button" title="Mur fejn trid (⌘K)" aria-label="Mur fejn trid (⌘K)" onclick={() => (app.palette = true)}>
-      <Icon name="search" size={14} /><kbd>⌘K</kbd>
+    <button class="find" type="button" title="Mur fejn trid ({keys('⌘K')})" aria-label="Mur fejn trid ({keys('⌘K')})" onclick={() => (app.palette = true)}>
+      <Icon name="search" size={14} /><kbd>{keys('⌘K')}</kbd>
     </button>
-    <button class="gear" type="button" aria-label={update ? 'Settings (⌘,): hemm aġġornament' : 'Settings (⌘,)'} title={update ? 'Settings (⌘,): hemm aġġornament li jistenna' : 'Settings (⌘,)'}
+    <button class="gear" type="button" aria-label={update ? `Settings (${keys('⌘,')}): hemm aġġornament` : `Settings (${keys('⌘,')})`} title={update ? `Settings (${keys('⌘,')}): hemm aġġornament li jistenna` : `Settings (${keys('⌘,')})`}
             aria-current={app.view === 'settings' ? 'page' : undefined} onclick={() => openSettings()}>
       <Icon name="sliders" size={17} />
       {#if update}<span class="updot" aria-hidden="true"></span>{/if}
@@ -86,6 +89,8 @@
     background: var(--bar); border-bottom: 1px solid var(--line);
   }
   .lights { width: 64px; align-self: stretch; }
+  :global(:root[data-os="windows"]) .lights { display: none; }
+  :global(:root[data-os="windows"]) .bar { padding-left: 14px; }
   .brand { min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; color: var(--fg); font-weight: 600; }
   .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
   .side-l { display: flex; align-items: center; gap: 14px; min-width: 0; }

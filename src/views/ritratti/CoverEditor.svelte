@@ -5,6 +5,8 @@
   import { untrack } from 'svelte';
   import { invoke, saveDialog, fileSrc, baseName } from '../../lib/tauri.js';
   import { app, toast } from '../../lib/app.svelte.js';
+  import { join, dirname } from '../../lib/paths.js';
+  import { revealLabel } from '../../lib/platform.js';
   import { eventsFor } from '../kalendarju/calendar.svelte.js';
   import { initialPhoto, clampPhoto, panPhoto, zoomPhotoAt, resolutionLevel } from '../../postmaker/model.js';
   import { COVER_SIZE, defaultCover, dayFromTaken, nextCoverName } from './cover.js';
@@ -126,8 +128,6 @@
   }
   const typed = () => { choiceKey = choices.find((c) => c.title === title && c.date === date)?.key ?? ''; persist(); };
 
-  const sep = (p) => (p.includes('\\') ? '\\' : '/');
-  const parentOf = (p) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || p;
 
   async function save() {
     if (!photo || busy) return;
@@ -142,16 +142,16 @@
       let existing = null;
       if (output) { try { existing = await invoke('list_media_files', { path: output }); } catch { existing = null; } }
       let path;
-      if (existing) path = `${output.replace(/[\\/]+$/, '')}${sep(output)}${nextCoverName(existing)}`;
+      if (existing) path = join(output, nextCoverName(existing));
       else {
-        const base = parentOf(folder);
-        path = await saveDialog({ defaultPath: `${base}${sep(base)}${nextCoverName([])}`, filters: [{ name: 'JPG', extensions: ['jpg'] }] });
+        const base = dirname(folder) || folder;
+        path = await saveDialog({ defaultPath: join(base, nextCoverName([])), filters: [{ name: 'JPG', extensions: ['jpg'] }] });
         if (!path) { busy = false; return; }
         if (!/\.jpe?g$/i.test(path)) path += '.jpg';
       }
       await invoke('save_post_image', new Uint8Array(await blob.arrayBuffer()), { headers: { path: encodeURIComponent(path) } });
       persist();
-      toast(`L-album cover tnaqqas: ${baseName(path)}`, 'ok', { label: 'Uri fil-Finder', onClick: () => invoke('reveal_in_finder', { path }).catch(() => {}) });
+      toast(`L-album cover tnaqqas: ${baseName(path)}`, 'ok', { label: revealLabel(), onClick: () => invoke('reveal_in_finder', { path }).catch(() => {}) });
     } catch (e) {
       toast(`Ma setax insejvja l-cover (${e?.message || e})`, 'error');
     }

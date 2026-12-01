@@ -5,7 +5,7 @@
   import { MAX_ZONES, ALIGNS, VALIGNS, CASES, newZone, normalizeZone, normalizeTemplate, makeId } from '../../postmaker/model.js';
   import { drawPost, loadFonts } from '../../postmaker/render.js';
   import { FONTS } from '../../subtitles/styles.js';
-  import { invoke, openDialog, fileSrc, baseName } from '../../lib/tauri.js';
+  import { invoke, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
   import { toast } from '../../lib/app.svelte.js';
   import { PM as S } from '../../strings.js';
 
@@ -55,6 +55,7 @@
   async function pickOverlay() {
     const path = await openDialog({ multiple: false, filters: [{ name: 'PNG', extensions: ['png'] }] });
     if (!path || Array.isArray(path)) return;
+    await allowFolder(path);
     try {
       const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = fileSrc(path); });
       if (img.naturalWidth !== W || img.naturalHeight !== H) { toast(S.overlayBadSize(img.naturalWidth, img.naturalHeight), 'warn'); return; }

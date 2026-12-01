@@ -1,9 +1,9 @@
-// The downloadable models on this Mac (Maltese Whisper, Awdjo's RE-USE): is each downloaded, download, remove.
+// The downloadable models on this computer (Maltese Whisper, Awdjo's RE-USE): is each downloaded, download, remove.
 // One shared state for Traskrittura, the Awdjo screen and Settings → Komponenti. The files and the downloads are
 // native (src-tauri/src/models.rs: GitHub release `models-v1`, checked by size and SHA-256); pure helpers: models.js.
 import { invoke, listen } from './tauri.js';
 import { friendlyError } from '../strings.js';
-import { MALTESE, NEMOTRON, applyStatus, blankModel, mb } from './models.js';
+import { MALTESE, NEMOTRON, applyStatus, blankModel, mb, roleOf } from './models.js';
 
 export { MALTESE, NEMOTRON, mb };
 
@@ -27,18 +27,19 @@ function listenOnce() {
   listening = true;
   listen('model-download', (e) => {
     const d = typeof e.payload === 'string' ? JSON.parse(e.payload) : e.payload;
-    if (d?.type === 'progress' && models[d.id]) models[d.id].pct = Math.round(d.value);
+    const role = roleOf(d?.id);
+    if (d?.type === 'progress' && role) models[role].pct = Math.round(d.value);
   });
 }
 
-/** Download a model. Resolves true when it is installed, false (with `models[id].error`) when not. */
-export async function downloadModel(id) {
-  const m = models[id];
+/** Download a model by role (MALTESE | NEMOTRON; the real id of this platform is used). Resolves true when it is installed, false (with `models[id].error`) when not. */
+export async function downloadModel(role) {
+  const m = models[role];
   if (!m || m.downloading) return false;
   listenOnce();
   Object.assign(m, { downloading: true, pct: 0, error: '' });
   try {
-    await invoke('model_download', { id });
+    await invoke('model_download', { id: m.id || role });
     m.downloading = false;
     await refreshModels();
     return m.installed;
@@ -50,11 +51,11 @@ export async function downloadModel(id) {
   }
 }
 
-export async function removeModel(id) {
-  const m = models[id];
+export async function removeModel(role) {
+  const m = models[role];
   if (!m) return false;
   try {
-    await invoke('model_remove', { id });
+    await invoke('model_remove', { id: m.id || role });
     await refreshModels();
     return true;
   } catch (e) {

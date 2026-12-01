@@ -142,3 +142,12 @@ test('warmth and contrast go to process_images by file name, and follow the rena
   assert.equal('warm' in none, false);
   assert.equal('contrast' in none, false);
 });
+
+test('Windows folders: the kept JPGs and their names follow the backslash', () => {
+  const cull = { include: ['D:\\Foto\\Festa\\a.ARW'], rejected: [], gamma: { 'a.ARW': 0.8 } };
+  const r = planRun({ ...base, input: 'D:\\Foto\\Festa', output: '', counts: { raw: 2, images: 0 }, watermark: true, keepJpg: true, cull });
+  assert.equal(r.keptJpg, 'D:\\Foto\\Festa-jpg');
+  assert.deepEqual(r.steps[1].args.includeFiles, ['D:\\Foto\\Festa-jpg\\a.jpg']);
+  assert.deepEqual(r.steps[1].args.gamma, { 'a.jpg': 0.8 });
+  assert.equal(r.steps[1].args.outputDir, 'D:\\Foto\\Festa-riżultat');
+});

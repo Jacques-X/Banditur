@@ -2,6 +2,8 @@
 // sidecar/lut.py). Pure: parse, sample (trilinear, as a check of the GPU preview), and pack for a
 // WebGL2 3D texture. A LUT is one per project: settings.lut = { path, name, strength } | null.
 
+import { basename } from '../../lib/paths.js';
+
 /** Parse a 3D .cube file → { title, size, min, max, data: Float32Array(size³·3), red fastest }. */
 export function parseCube(text) {
   let title = '', size = 0;
@@ -58,7 +60,7 @@ export function textureBytes(lut) {
 }
 
 /** "S-Log3 to Rec709.cube" → "S-Log3 to Rec709" */
-export const lutName = (path) => String(path ?? '').split(/[\\/]/).pop().replace(/\.cube$/i, '');
+export const lutName = (path) => basename(path).replace(/\.cube$/i, '');
 
 /** The lut setting sent to the sidecar, or null when off. */
 export function lutJob(lut) {

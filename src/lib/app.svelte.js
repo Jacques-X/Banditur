@@ -3,6 +3,8 @@
 
 import { seedProfiles } from './profiles.js';
 import { VIDEO_PARTS, resolveTool, restoreTool, isVideoPart } from './video-parts.js';
+import { caps, awdjoOk } from './capabilities.svelte.js';
+import { screenFor } from './capabilities.js';
 
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
@@ -36,7 +38,7 @@ export const app = $state({
   tool: restoreTool(savedTool, TOOLS.map(t => t.id), savedVideoPart),   // the screen open in Studio (a VIDEO_PARTS id, never 'video'); null = no tool open
   videoPart: savedVideoPart,     // the Video tab's last part
   settingsSection: 'sistema',
-  palette: false, // the ⌘K box
+  palette: false, // the ⌘K box (Ctrl+K on Windows)
   profileId: initialProfiles.current,
   theme: ls.get('banditur_theme', 'system'),          // system | light | dark
   studioDark: ls.get('banditur_studio_dark', '1') === '1',
@@ -57,11 +59,18 @@ export function go(view) {
 }
 /** Open a Studio screen. 'video' (the toolbar button, ⌘5) opens the Video part used last; 'traskrittura', 'murtali' and 'awdjo' open that part. */
 export function openTool(id) {
-  const screen = resolveTool(id, app.videoPart);
+  // "Last used" never lands on Awdjo when the engine cannot run it (the Awdjo tab itself still opens, with its message).
+  const screen = id === 'video' ? screenFor(resolveTool(id, app.videoPart), caps.value) : resolveTool(id, app.videoPart);
   app.tool = screen;
   app.view = screen ? 'studio' : 'home';
-  if (isVideoPart(screen)) { app.videoPart = screen; ls.set('banditur_video_part', screen); }
+  if (isVideoPart(screen) && !(screen === 'awdjo' && !awdjoOk())) { app.videoPart = screen; ls.set('banditur_video_part', screen); }
   if (screen) ls.set('banditur_tool', screen);
+}
+/** After the capabilities are known: a saved or open Awdjo moves to Traskrittura when this engine has no Awdjo. */
+export function settleCapabilities() {
+  if (awdjoOk()) return;
+  if (app.videoPart === 'awdjo') { app.videoPart = 'traskrittura'; ls.set('banditur_video_part', 'traskrittura'); }
+  if (app.tool === 'awdjo') { app.tool = 'traskrittura'; ls.set('banditur_tool', 'traskrittura'); }
 }
 export function openSettings(section) {
   if (section) app.settingsSection = section;
