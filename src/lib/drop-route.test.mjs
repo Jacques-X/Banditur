@@ -30,3 +30,9 @@ test('nothing usable', () => {
   assert.equal(routeDrop([]), null);
   assert.equal(routeDrop(['/a/notes.txt']), null);
 });
+
+test('Windows paths route like the others', () => {
+  assert.deepEqual(routeDrop(['C:\\v\\clip.MP4']), { to: 'traskrittura', paths: ['C:\\v\\clip.MP4'], label: 'Traskrittura' });
+  assert.deepEqual(routeDrop(['D:\\Raw\\A.CR3']), { to: 'ritratti', paths: ['D:\\Raw'], label: 'Ritratti' });
+  assert.equal(parentOf('C:\\a\\b\\'), 'C:\\a');
+});

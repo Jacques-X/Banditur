@@ -4,6 +4,7 @@
 // then a title and a date at one of three fixed spots.
 
 import { MONTHS } from '../../lib/format.js';
+import { basename } from '../../lib/paths.js';
 import { occurrences, addDays, dayOf } from '../kalendarju/model.js';
 import { fitText } from '../../postmaker/model.js';
 
@@ -53,7 +54,7 @@ export function eventChoices(events, day) {
 
 /** The folder's own name, for a cover without an event. */
 export function folderName(dir) {
-  return String(dir || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+  return basename(dir);
 }
 
 /**
@@ -98,7 +99,7 @@ export function layoutCover({ title = '', date = '', style = DEFAULT_TEXT_STYLE,
 
 /** "Album cover.jpg", or "Album cover (2).jpg" … when a file of that name (any case) is already in `existing` (names or paths). */
 export function nextCoverName(existing = []) {
-  const taken = new Set(existing.map((p) => String(p).split(/[\\/]/).pop().toLowerCase()));
+  const taken = new Set(existing.map((p) => basename(p).toLowerCase()));
   for (let n = 1; ; n++) {
     const name = `${COVER_NAME}${n > 1 ? ` (${n})` : ''}.jpg`;
     if (!taken.has(name.toLowerCase())) return name;

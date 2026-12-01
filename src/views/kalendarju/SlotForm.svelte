@@ -2,6 +2,7 @@
   // A planned post (slot): what it is, which day (and optionally when), where it goes, how far it
   // is (idea, abbozz, lest, ippubblikat: set by hand), and which campaign / event it belongs to.
   import { untrack } from 'svelte';
+  import { keys } from '../../lib/platform.js';
   import Icon from '../../components/Icon.svelte';
   import { PLATFORMS } from '../../platforms.js';
   import { STATUS_NAMES, CONTENT_TYPES } from './campaigns.js';
@@ -74,7 +75,7 @@
     </select></div>
   <div class="field"><label class="label" for="sl-notes">Noti</label><textarea id="sl-notes" class="textarea" rows="3" bind:value={f.notes} placeholder="Ideat, ritratti, min jagħmlu…"></textarea></div>
   <div class="insp-actions">
-    <button class="btn primary" type="submit">Issejvja <kbd>⌘↵</kbd></button>
+    <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
     {#if f.status !== 'done'}<button class="btn ghost" type="button" onclick={() => oncard($state.snapshot(f))} title="Kard f’Xogħol bit-titlu, min jagħmlu u d-data “lest sa”"><Icon name="grid" size={14} />Kard f’Xogħol</button>{/if}
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}

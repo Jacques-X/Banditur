@@ -98,3 +98,10 @@ test('overall progress counts finished files whole and the running one by its ow
   assert.equal(overallPct(q), Math.round((100 + 50) / 4));
   assert.equal(overallPct([]), 0);
 });
+
+test('Windows paths keep their backslashes', () => {
+  assert.equal(outputCandidates('C:\\Users\\Jo\\festa\\A001.MOV', 2)[0], 'C:\\Users\\Jo\\festa\\A001 (nadif).mov');
+  assert.equal(outputCandidates('C:\\Users\\Jo\\festa\\A001.MOV', 2)[1], 'C:\\Users\\Jo\\festa\\A001 (nadif) 2.mov');
+  assert.equal(dirOf('C:\\a\\b.mp4'), 'C:\\a');
+  assert.equal(baseOf('C:\\a\\b.mp4'), 'b.mp4');
+});

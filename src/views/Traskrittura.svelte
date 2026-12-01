@@ -11,9 +11,10 @@
   import { wordsFromSidecar } from '../subtitles/model.js';
   import Icon from '../components/Icon.svelte';
   import { app, toast } from '../lib/app.svelte.js';
-  import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify } from '../lib/tauri.js';
+  import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify, allowFolder } from '../lib/tauri.js';
   import { createSubtitleEditor, loadSavedSession, listRecentSessions, deleteSavedSession, clearSavedSessions } from '../subtitles/editor.js';
   import { SUB, TX, ERR, MD } from '../strings.js';
+  import { matteOk } from '../lib/capabilities.svelte.js';
   import { malteseModel, refreshModels, downloadModel, MALTESE } from '../lib/models.svelte.js';
   import { malteseMissing } from '../lib/models.js';
   import { ago } from '../lib/format.js';
@@ -54,6 +55,20 @@
   }
   $effect(() => { open; relocate(actionsEl, '#sub-bar-slot'); relocate(tabsEl, '#sub-tabs-slot'); });
 
+  // Behind-speaker captions need the engine's matte tool; without it the option is off, with its reason in the tooltip.
+  $effect(() => {
+    const ok = matteOk();
+    const box = root?.querySelector('input[data-look="behind"]');
+    if (!box) return;
+    const label = box.closest('label');
+    box.disabled = !ok;
+    if (label) {
+      label.dataset.title ??= label.title;
+      label.title = ok ? label.dataset.title : SUB.matte_off;
+      label.classList.toggle('is-disabled', !ok);
+    }
+  });
+
   onMount(() => {
     video = root.querySelector('#tx-video');
     editor = createSubtitleEditor({
@@ -62,6 +77,7 @@
       onRetranscribe: (c) => { if (processing) { toast('Traskrizzjoni oħra għaddejja.', 'warn'); return; } if (c) passage = { start: c.start, end: c.end }; },
       metaExtra: () => LANGS[docLang] || '',
       getLang: () => docLang,
+      canMatte: () => matteOk(),
     });
     root.querySelector('#tx-btn-back').addEventListener('click', close);
     video.addEventListener('error', () => {
@@ -99,11 +115,15 @@
   }));
 
   function show(path) {
-    // A fresh address per open: WKWebView can otherwise reuse a cached copy of the file (e.g. the speaker
-    // cut-out's crossorigin twin, subtitles/mirror.js) and play the sound with no picture.
-    const u = fileSrc(path);
-    video.src = u ? `${u}${u.includes('?') ? '&' : '?'}open=${Date.now()}` : u;
     open = true;
+    // The folder must be readable by the webview first (Windows asset scope; a no-op on a Mac).
+    allowFolder(path).then(() => {
+      if (!open || !video) return;
+      // A fresh address per open: WKWebView can otherwise reuse a cached copy of the file (e.g. the speaker
+      // cut-out's crossorigin twin, subtitles/mirror.js) and play the sound with no picture.
+      const u = fileSrc(path);
+      video.src = u ? `${u}${u.includes('?') ? '&' : '?'}open=${Date.now()}` : u;
+    });
   }
   function close() {
     video.pause();

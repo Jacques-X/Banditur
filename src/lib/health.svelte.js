@@ -2,6 +2,7 @@
 
 import { app } from './app.svelte.js';
 import { getVersion, isTauri } from './tauri.js';
+import { isWindows } from './platform.js';
 
 const runtimeErrors = new Map();
 export function reportHealth(id,message) {
@@ -32,7 +33,7 @@ async function check() {
   const add = c => checks.push(c);
   app.version = await getVersion().catch(() => '');
 
-  add({ id: 'app', name: 'App tad-desktop', tone: 'ok', detail: isTauri ? 'Banditur għall-Mac' : 'Qed taħdem fil-browser (preview)', ver: app.version ? `v${app.version}` : '' });
+  add({ id: 'app', name: 'App tad-desktop', tone: 'ok', detail: isTauri ? (isWindows() ? 'Banditur għal Windows' : 'Banditur għall-Mac') : 'Qed taħdem fil-browser (preview)', ver: app.version ? `v${app.version}` : '' });
 
   health.checks = checks;
   health.at = Date.now();

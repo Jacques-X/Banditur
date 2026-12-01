@@ -7,10 +7,11 @@
   import VideoTabs from '../components/VideoTabs.svelte';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
-  import { invoke, listen, openDialog, onDragDrop, fileSrc, notify } from '../lib/tauri.js';
+  import { invoke, listen, openDialog, onDragDrop, fileSrc, notify, allowFolder } from '../lib/tauri.js';
   import { AW, friendlyError } from '../strings.js';
   import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, mb } from '../lib/models.svelte.js';
   import * as Q from './awdjo/awdjo.js';
+  import { awdjoOk } from '../lib/capabilities.svelte.js';
 
   let { active } = $props();
   const uuid = () => crypto.randomUUID();
@@ -136,6 +137,7 @@
   let cmpToken = 0;
   function stopCompare() { cmpToken++; if (audioEl) { audioEl.pause(); audioEl = null; } cmp = null; }
   async function playSide(token, id, side, path, start) {
+    await allowFolder(path);
     const a = new Audio(fileSrc(path));
     audioEl = a;
     cmp = { id, side };
@@ -163,6 +165,13 @@
 
 <div class="aw">
   <div class="vhead"><VideoTabs /></div>
+  {#if !awdjoOk()}
+    <div class="empty gone" role="status">
+      <Icon name="video" size={36} />
+      <strong>{AW.unavailable}</strong>
+      <span class="muted small">{AW.unavailableHint}</span>
+    </div>
+  {:else}
   <div class="wrap vdrop-wrap scroll">
     {#if needsModel}
       <div class="card model" role="status">
@@ -243,9 +252,12 @@
       <p class="muted small explain">{AW.explain}</p>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
+  .gone { flex: 1; }
+  .gone :global(svg) { color: var(--muted); }
   .aw { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px 32px; overflow-y: auto; }
   .wrap > .vdrop { width: min(720px, 100%); }

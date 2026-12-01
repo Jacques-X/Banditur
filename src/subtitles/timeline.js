@@ -13,6 +13,7 @@
 
 import { setWordStart, setCueTimes, rollIn, rollOut, moveCueFree, snapTimes, cueText, cueIssues } from './model.js';
 import { escapeHtml } from '../ui.js';
+import { modKey } from '../lib/platform.js';
 
 const EDGE_PX = 7;
 const SNAP_PX = 8;
@@ -218,7 +219,7 @@ export function createTimeline({ root, video, getDoc, getSel, getTarget, onSelec
   }
 
   scroller.addEventListener('wheel', e => {
-    if (e.ctrlKey || e.metaKey) {
+    if (modKey(e)) { // ⌘ + wheel or ctrl + wheel (a pinch arrives as ctrl + wheel)
       e.preventDefault();
       const rect = scroller.getBoundingClientRect();
       setZoom(pps * Math.exp(-e.deltaY * 0.01), e.clientX - rect.left);

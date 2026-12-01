@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MALTESE, NEMOTRON, applyStatus, blankModel, malteseMissing, modelAction, modelState, modelText, mb } from './models.js';
+import { MALTESE, NEMOTRON, roleOf, applyStatus, blankModel, malteseMissing, modelAction, modelState, modelText, mb } from './models.js';
 import { MD } from '../strings.js';
 
 const m = (patch) => ({ ...blankModel(), known: true, ...patch });
@@ -50,4 +50,18 @@ test('applyStatus keeps known ids and lenient values', () => {
   assert.equal(got[NEMOTRON].known, true);
   assert.deepEqual(applyStatus(null), {});
   assert.deepEqual(applyStatus('x'), {});
+});
+
+test('roleOf accepts the Mac and the Windows ids; applyStatus keeps the real id', () => {
+  assert.equal(roleOf('maltese-whisper'), MALTESE);
+  assert.equal(roleOf('maltese-whisper-ct2'), MALTESE);
+  assert.equal(roleOf('nemotron-reuse'), NEMOTRON);
+  assert.equal(roleOf('nemotron-reuse-onnx'), NEMOTRON);
+  assert.equal(roleOf('whisper-x'), null);
+  assert.equal(roleOf(undefined), null);
+  const got = applyStatus([{ id: 'maltese-whisper-ct2', installed: true, bytes: 5 }, { id: 'nemotron-reuse-onnx', installed: false }]);
+  assert.deepEqual(Object.keys(got), [MALTESE, NEMOTRON]);
+  assert.equal(got[MALTESE].id, 'maltese-whisper-ct2');
+  assert.equal(got[NEMOTRON].id, 'nemotron-reuse-onnx');
+  assert.equal(got[MALTESE].installed, true);
 });

@@ -3,7 +3,7 @@
   // single watermarks, or add many photographers in one go from their PNGs.
   import Modal from '../../components/Modal.svelte';
   import Icon from '../../components/Icon.svelte';
-  import { invoke, openDialog, saveDialog, fileSrc } from '../../lib/tauri.js';
+  import { invoke, openDialog, saveDialog, fileSrc, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm } from '../../lib/app.svelte.js';
   import { groupWatermarks, baseName as wmBaseName } from '../../wm-bulk.js';
   import { WM } from '../../strings.js';
@@ -57,7 +57,7 @@
   function openAdd() { add = { pack: marks.packs[0]?.id ?? NEW, newPack: '', name: '', portrait: null, landscape: null }; mode = 'add'; }
   async function pickPng(which) {
     const p = await openDialog({ multiple: false, directory: false, filters: [{ name: 'PNG', extensions: ['png'] }] });
-    if (p) add[which] = p;
+    if (p) { await allowFolder(p); add[which] = p; }
   }
   async function saveAdd() {
     const isNew = add.pack === NEW;
@@ -84,6 +84,7 @@
     const picked = await openDialog({ multiple: true, directory: false, filters: [{ name: 'PNG', extensions: ['png'] }] });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
     if (!paths.length) return;
+    await Promise.all(paths.map(allowFolder));
     const sizes = await Promise.all(paths.map(pngSize));
     // A picture outside the home folder can't be read here; fall back to the word in its name.
     const guess = f => (/portrait|portrett|vertical|vert\b|port\b/i.test(wmBaseName(f.path)) ? { ...f, w: 2, h: 3 }

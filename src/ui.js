@@ -1,5 +1,7 @@
 // Small dependency-free helpers shared by the views and the vanilla modules
 // (subtitle editor, post maker); safe to import from node tests.
+import { basename } from './lib/paths.js';
+
 export function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -9,8 +11,8 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/** Last part of a path ("/a/b/clip.mp4" → "clip.mp4"), for / and \ separators. */
-export const baseName = p => String(p ?? '').split(/[\\/]/).pop();
+/** Last part of a path ("/a/b/clip.mp4", "C:\\a\\clip.mp4" → "clip.mp4"), for / and \ separators (lib/paths.js). */
+export const baseName = basename;
 
 /** The default output folder next to a source folder: "/a/Ritratti" → "/a/Ritratti-riżultat". */
 export function resultFolder(p) {

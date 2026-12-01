@@ -31,7 +31,7 @@ function overlayDataUrl() {
 async function invoke(cmd, args) {
   await delay(60);
   switch (cmd) {
-    case 'list_media_files': return Array.from({ length: 24 }, (_, i) => `${args?.path}/DSC0${100 + i}.${i % 2 ? 'JPG' : 'ARW'}`);
+    case 'list_media_files': return Array.from({ length: 24 }, (_, i) => `${args?.path}${String(args?.path).includes('\\') ? '\\' : '/'}DSC0${100 + i}.${i % 2 ? 'JPG' : 'ARW'}`);
     case 'cancel_photo_job': mockScan.cancel = true; return null;
     case 'scan_photos': return fakeScan(args);
     case 'photo_preview': return `${args.path.startsWith('/mock-photo/') ? args.path : mockPhotoPath(args.path)}?big`;
@@ -43,12 +43,17 @@ async function invoke(cmd, args) {
     case 'save_post_image': console.info('[mock] save_post_image', args?.byteLength ?? args?.length, 'bytes'); return null;
     case 'list_watermark_packs': return packs;
     case 'preload_transcribe': return null;
-    case 'components_status': return { dir: '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 1, ui: '5', uiBad: [] };
+    case 'app_platform': return mockPlatform;
+    case 'engine_capabilities':
+      if (mockQuery.has('nocaps')) throw new Error('Ma hemmx engine installat');
+      return { asr: mockWin ? 'ct2' : 'mlx', device: mockWin ? (mockQuery.get('device') || 'cuda') : 'metal', awdjo: !mockQuery.has('noawdjo'), matte: !mockQuery.has('nomatte') };
+    case 'allow_folder': console.info('[mock] allow_folder', args?.path); return null;
+    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 12, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();
     case 'update_install': return fakeInstall();
-    case 'update_restart': console.info('[mock] the app would quit, swap in the new app and reopen'); return null;
+    case 'update_restart': console.info(mockWin ? '[mock] the app would quit, run the installer and reopen' : '[mock] the app would quit, swap in the new app and reopen'); return null;
     case 'update_clear_result': mockUpdate.lastResult = null; return null;
     case 'model_status': return mockModelStatus();
     case 'model_download': return fakeModelDownload(args?.id);
@@ -68,7 +73,7 @@ async function invoke(cmd, args) {
     case 'cancel_fireworks': return null;
     case 'make_matte': fakeMatte(args); return null;
     case 'read_lut': return mockCube();
-    case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(p));
+    case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(unwp(p)));
     case 'awdjo_run': fakeAwdjo(args); return null;
     case 'cancel_awdjo': mockAwdjo.cancel = true; return null;
     case 'reveal_in_finder': console.info('[mock] reveal', args?.path); return null;
@@ -81,6 +86,9 @@ async function invoke(cmd, args) {
 // `?offline` shows the failed check) until the fake install has run.
 const mockUpdate = { done: false, staged: false, lastResult: null };
 const mockQuery = new URLSearchParams(location.search);
+// Mac-style sample paths become Windows paths under `?platform=windows` (C:\Users\…), and back for lookups.
+const wp = (p) => (mockQuery.get('platform') === 'windows' && typeof p === 'string' && p.startsWith('/Users/') ? `C:${p.replace(/\//g, '\\')}` : p);
+const unwp = (p) => String(p).replace(/^[A-Za-z]:/, '').replace(/\\/g, '/');
 function mockUpdateStatus() {
   const core = mockQuery.has('core');
   const waiting = !mockUpdate.done && !mockUpdate.staged;
@@ -102,14 +110,19 @@ async function fakeInstall() {
 }
 
 // The models: the Maltese one starts downloaded (`?maltese=missing` starts without it); Awdjo's follows `?awdjo=ready`.
+// `?platform=windows` pretends to be the Windows build (ids, paths, words); `?noawdjo`, `?nomatte`, `?nocaps` and
+// `?device=cpu` change what engine_capabilities answers.
+const mockWin = mockQuery.get('platform') === 'windows';
+const mockPlatform = mockWin ? { id: 'windows-x86_64', os: 'windows' } : { id: 'macos-aarch64', os: 'macos' };
+const MID = mockWin ? { tx: 'maltese-whisper-ct2', aw: 'nemotron-reuse-onnx' } : { tx: 'maltese-whisper', aw: 'nemotron-reuse' };
 const mockModels = {
-  'maltese-whisper': { installed: mockQuery.get('maltese') !== 'missing', bytes: 877_326_958, label: 'Maltese model', elsewhere: mockQuery.get('maltese') === 'local' },
-  'nemotron-reuse': { installed: mockQuery.get('awdjo') === 'ready', bytes: 38_600_000, label: 'Awdjo model', elsewhere: false },
+  [MID.tx]: { installed: mockQuery.get('maltese') !== 'missing', bytes: 877_326_958, label: 'Maltese model', elsewhere: mockQuery.get('maltese') === 'local' },
+  [MID.aw]: { installed: mockQuery.get('awdjo') === 'ready', bytes: 38_600_000, label: 'Awdjo model', elsewhere: false },
 };
 function mockModelStatus() {
   return Object.entries(mockModels).map(([id, m]) => ({
     id, label: m.label, installed: m.installed, bytes: m.installed ? m.bytes : 0, published: true,
-    elsewhere: m.elsewhere && !m.installed, dir: `~/Library/Application Support/app.banditur.desktop/models/${id}`,
+    elsewhere: m.elsewhere && !m.installed, dir: mockWin ? `C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\models\\${id}` : `~/Library/Application Support/app.banditur.desktop/models/${id}`,
   }));
 }
 async function fakeModelDownload(id) {
@@ -162,7 +175,7 @@ async function fakeScan({ inputDir, source, jobId }) {
     const hashV = ((BigInt(base + 1) * 0xc2b2ae3d27d4eb4fn) & mask) ^ (dupOf[i] ? 1n << BigInt(i + 8) : 0n);
     const portrait = i % 5 === 2;
     emit('photo-scan', { id: jobId, i, total, item: {
-      name: `DSC0${100 + i}.${ext}`, path: `${inputDir}/DSC0${100 + i}.${ext}`, hash: mockHex(hash), hash_v: mockHex(hashV),
+      name: `DSC0${100 + i}.${ext}`, path: `${inputDir}${inputDir.includes('\\') ? '\\' : '/'}DSC0${100 + i}.${ext}`, hash: mockHex(hash), hash_v: mockHex(hashV),
       sharp: blurry.has(i) ? 8 + i : dupOf[i] ? 120 + i * 9 : 160 + (i * 37) % 140, median: dark.has(i) ? 35 + i : 105 + (i * 13) % 40,
       w: portrait ? 4000 : 6000, h: portrait ? 6000 : 4000, taken: 1_700_000_000 + (dupOf[i] ? (base * 600) + (i - base) : i * 600),
       size: 8_000_000 + i * 1000, mtime: 1_700_000_000 + i, thumb: `/mock-photo/${i}`,
@@ -307,13 +320,13 @@ export function installMock() {
       return () => listeners.set(ev, listeners.get(ev).filter(x => x !== h));
     },
     openDialog: async opts => {
-      if (opts?.directory) return '/Users/jacques/Pictures/Purċissjoni 2026';
-      if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'];
+      if (opts?.directory) return wp('/Users/jacques/Pictures/Purċissjoni 2026');
+      if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'].map(wp);
       // Photo pickers get the app icon (served from public/), so image flows can run in the preview.
       if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? ['/icon.png', '/icon.png'] : '/icon.png';
-      return '/Users/jacques/Movies/festa-2026-intervista.mp4';
+      return wp('/Users/jacques/Movies/festa-2026-intervista.mp4');
     },
-    saveDialog: async () => '/Users/jacques/Desktop/out.jpg',
+    saveDialog: async () => wp('/Users/jacques/Desktop/out.jpg'),
     // Traskrittura at ?mock: a sample video next to the page (/mock-festa.mp4, when one is served) and a drawn person-shaped matte
     fileSrc: path => {
       const p = String(path);

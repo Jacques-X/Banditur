@@ -14,6 +14,9 @@
   import { handoff } from './lib/handoff.svelte.js';
   import { handoffTx } from './views/traskrittura/handoff.svelte.js';
   import { CONFIRM } from './strings.js';
+  import { modKey } from './lib/platform.js';
+  import { refreshCapabilities } from './lib/capabilities.svelte.js';
+  import { settleCapabilities } from './lib/app.svelte.js';
 
   // Home is the first screen, so it is part of the main bundle. Every other screen is
   // its own chunk (FullCalendar and the subtitle editor are the big ones), loaded the
@@ -93,6 +96,7 @@
   onMount(async () => {
     await loadProjects();
     ready = true;
+    refreshCapabilities().then(settleCapabilities);
     // Tell the app this interface drew (otherwise it falls back to the previous one next launch).
     if (isTauri) invoke('interface_ready').catch(() => {});
     runHealth();
@@ -122,7 +126,7 @@
   function keydown(e) {
     const t = e.target;
     const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = modKey(e);
     if (anyModalOpen()) return;
     if (mod && e.key === ',') { e.preventDefault(); openSettings(); return; }
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); app.palette = true; return; }

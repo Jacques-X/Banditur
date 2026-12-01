@@ -7,17 +7,19 @@
 //
 // Anything else returns null and the caller says it cannot be used.
 
+import { basename, dirname } from './paths.js';
+
 export const MEDIA_EXT = ['mp4', 'mov', 'mp3', 'wav'];
 export const RAW_EXT = ['arw', 'cr2', 'cr3', 'nef', 'orf', 'rw2', 'dng', 'raf'];
 export const PHOTO_EXT = ['jpg', 'jpeg', 'png', 'webp'];
 
-const name = (p) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+const name = basename;
 export const extOf = (p) => {
   const n = name(p);
   const i = n.lastIndexOf('.');
   return i > 0 ? n.slice(i + 1).toLowerCase() : '';
 };
-export const parentOf = (p) => p.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || '/';
+export const parentOf = (p) => dirname(p) || '/';
 
 /** paths → { to: 'traskrittura'|'ritratti', paths, label } | null */
 export function routeDrop(paths = []) {

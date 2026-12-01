@@ -9,8 +9,11 @@
   import { health, runHealth } from '../lib/health.svelte.js';
   import { invoke } from '../lib/tauri.js';
   import { ago } from '../lib/format.js';
+  import { keys, isWindows } from '../lib/platform.js';
+  import { caps, awdjoOk, refreshCapabilities } from '../lib/capabilities.svelte.js';
+  import { deviceLabel } from '../lib/capabilities.js';
   import { UPD, MD, AW } from '../strings.js';
-  import { models, refreshModels, downloadModel, removeModel } from '../lib/models.svelte.js';
+  import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
@@ -30,7 +33,7 @@
   let comps = $state(null);
   $effect(() => {
     if (!active || app.settingsSection !== 'aggornamenti') return;
-    untrack(async () => { try { comps = await invoke('components_status'); } catch { comps = null; } refreshModels(); });
+    untrack(async () => { try { comps = await invoke('components_status'); } catch { comps = null; } refreshModels(); refreshCapabilities(); });
   });
   // GitHub updates: look again when the section opens.
   $effect(() => { if (active && app.settingsSection === 'aggornamenti') untrack(checkUpdates); });
@@ -93,7 +96,7 @@
     {:else if app.settingsSection === 'dehra'}
       <div class="h"><h2>Dehra</h2></div>
       <div class="themes" role="radiogroup" aria-label="Tema">
-        {#each [['light', 'Light'], ['dark', 'Dark'], ['system', 'System (bħall-Mac)']] as [id, label]}
+        {#each [['light', 'Light'], ['dark', 'Dark'], ['system', `System (${isWindows() ? 'bħal Windows' : 'bħall-Mac'})`]] as [id, label]}
           <button type="button" role="radio" aria-checked={app.theme === id} class="theme" onclick={() => setTheme(id)}>
             <span class="sw {id}" aria-hidden="true"></span>{label}{app.theme === id ? ' ✓' : ''}
           </button>
@@ -152,6 +155,9 @@
         {#if upd.status?.configured}
           <p><strong>{UPD.versions(upd.status.current, upd.status.latest)}</strong></p>
         {/if}
+        {#if UPD.core_note && upd.status?.pieces?.core && (upState === 'available' || upState === 'pending')}
+          <p class="muted small">{UPD.core_note}</p>
+        {/if}
         <div class="notice {upTone}" role="status">
           <span>{#if upd.running}{upd.progress || UPD.updating}{:else}{#each upLines as line}{line}{' '}{/each}{/if}</span>
         </div>
@@ -185,8 +191,8 @@
             <thead><tr><th>Isem</th><th>Stat</th><th>Azzjoni</th></tr></thead>
             <tbody>
               {#if comps.uiBad?.length}<tr><td>Interface (screens)</td><td class="bad">ma ħdimtx: {comps.uiBad.join(', ')}</td><td></td></tr>{/if}
-              <tr><td>Transcription engine</td><td class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}</td><td></td></tr>
-              {#each Object.entries(models) as [id, m] (id)}
+              <tr><td>Transcription engine</td><td class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}{#if deviceLabel(caps.value)}{' · '}<span class="dev" title={MD.deviceTip}>{deviceLabel(caps.value)}</span>{/if}</td><td></td></tr>
+              {#each Object.entries(models).filter(([id]) => id !== NEMOTRON || awdjoOk()) as [id, m] (id)}
                 <tr><td>{MD.names[id]}</td>
                   <td class:bad={m.error}>{modelText(m)}{#if m.error} · {m.error}{/if}</td>
                   <td>{#if modelAction(m) === 'remove'}<button class="btn sm" type="button" onclick={() => dropModel(id)}>{MD.remove}</button>
@@ -204,7 +210,7 @@
       <div class="h"><h2>Shortcuts</h2></div>
       <div class="card keys">
         {#each [['⌘0', 'Home'], ['⌘1', 'Kalendarju'], ['⌘2', 'Xogħol'], ...TOOLS.map(t => [`⌘${t.key}`, t.label]), ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
-          <div class="krow"><kbd>{k}</kbd><span>{d}</span></div>
+          <div class="krow"><kbd>{keys(k)}</kbd><span>{d}</span></div>
         {/each}
       </div>
     {/if}
@@ -235,6 +241,7 @@
   .pieces td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
   .pieces td:first-child { color: var(--muted); font-weight: 500; }
   .pieces td.bad { color: var(--danger-fg); }
+  .dev { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
   .actions { display: flex; gap: 10px; align-items: center; }
   .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
   .list { overflow: hidden; }
@@ -250,7 +257,7 @@
   .sw.dark { background: #16171B; }
   .sw.system { background: linear-gradient(90deg, #F1F2F4 50%, #16171B 50%); }
   .keys { padding: 8px 16px; }
-  .krow { display: grid; grid-template-columns: 90px 1fr; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+  .krow { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
   .krow:last-child { border-bottom: 0; }
   .krow kbd { justify-self: start; }
 </style>

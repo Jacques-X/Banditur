@@ -36,6 +36,7 @@ export function sourceOf({ raw, images }, use) {
 }
 
 import { BLUR_LEVELS } from './cull.js';
+import { basename, join } from '../../lib/paths.js';
 /** "Neħħi l-mċajpra": the sharpness limit for each level (see sharpness() in image_processor.rs); the numbers live in cull.js. */
 export { BLUR_LEVELS };
 
@@ -79,8 +80,9 @@ export function planRun(o) {
   if (!o.keepJpg) return { steps: [process(o.input, { source: 'raw', ...culled() })] };
   const jpg = jpgFolderOf(o.input);
   // convert_raw_batch writes <stem>.jpg into the kept folder, so the chosen files are renamed to match
-  const toJpg = (x) => `${jpg}/${(x.split(/[\\/]/).pop() || x).replace(/\.[^.]+$/, '')}.jpg`;
-  const toJpgName = (x, isName) => (isName ? toJpg(x).split('/').pop() : toJpg(x));
+  const jpgName = (x) => `${(basename(x) || x).replace(/\.[^.]+$/, '')}.jpg`;
+  const toJpg = (x) => join(jpg, jpgName(x));
+  const toJpgName = (x, isName) => (isName ? jpgName(x) : toJpg(x));
   return {
     keptJpg: jpg,
     steps: [
