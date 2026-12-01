@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PY_TESTS, interpreterCandidates, pickInterpreter, runAll } from './run-py-tests.mjs';
+import { PY_TESTS, testFiles, interpreterCandidates, pickInterpreter, runAll } from './run-py-tests.mjs';
 
 test('the same test files as before', () => {
-  assert.deepEqual(PY_TESTS, ['test_maltese.py', 'test_passage.py', 'test_serve.py', 'test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_reuse.py']);
+  assert.deepEqual(PY_TESTS, ['test_maltese.py', 'test_passage.py', 'test_serve.py', 'test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_reuse.py', 'test_asr_backend.py']);
+  assert.ok(!testFiles(() => false).includes('test_reuse_onnx.py'));
+  assert.ok(testFiles(() => true).includes('test_reuse_onnx.py'));
 });
 
 test('interpreters: the venv first when it exists; py -3 only on Windows', () => {

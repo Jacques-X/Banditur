@@ -9,7 +9,10 @@ import { venvPython } from './lib/python-env.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-export const PY_TESTS = ['test_maltese.py', 'test_passage.py', 'test_serve.py', 'test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_reuse.py'];
+export const PY_TESTS = ['test_maltese.py', 'test_passage.py', 'test_serve.py', 'test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_reuse.py', 'test_asr_backend.py'];
+/** Added by the Windows Awdjo work; run only when the file exists. */
+export const OPTIONAL_PY_TESTS = ['test_reuse_onnx.py'];
+export const testFiles = (exists = (f) => existsSync(join(ROOT, 'sidecar', f))) => [...PY_TESTS, ...OPTIONAL_PY_TESTS.filter(exists)];
 
 /** Interpreters to try, in order: { cmd, args } (args come before the script). */
 export function interpreterCandidates(root, platform = process.platform, exists = existsSync) {
@@ -41,7 +44,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!interp) { console.error('No Python found (venv, python3, python or py -3). Run npm run build:local, or install Python 3.13.'); process.exit(1); }
   console.log(`Python: ${[interp.cmd, ...interp.args].join(' ')}`);
   const env = { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
-  const failed = runAll(interp, PY_TESTS, (c, f) => spawnSync(c.cmd, [...c.args, join('sidecar', f)], { cwd: ROOT, stdio: 'inherit', env, windowsHide: true }).status ?? 1);
+  const failed = runAll(interp, testFiles(), (c, f) => spawnSync(c.cmd, [...c.args, join('sidecar', f)], { cwd: ROOT, stdio: 'inherit', env, windowsHide: true }).status ?? 1);
   if (failed.length) { console.error(`\nFailed: ${failed.join(', ')}`); process.exit(1); }
-  console.log(`\nAll ${PY_TESTS.length} Python test files passed.`);
+  console.log(`\nAll ${testFiles().length} Python test files passed.`);
 }

@@ -7,7 +7,7 @@ import {
   parsePythonVersion, isSupported, minorOf, candidatePaths, pickPython, requiredImports, planEnv, describeEnv,
   explainPipFailure, noPythonMessage, planPythonEnv, ensurePythonEnv, BUILD_TOOLS,
   platformKey, venvPython, requirementsFile, windowsPythonSpecs, pickWindowsPython, depsStamp, depsChanged, readDeps, writeDeps, realPythonEnv,
-  WINDOWS_FALLBACK_REQUIREMENTS,
+  WINDOWS_FALLBACK_REQUIREMENTS, pinnedVersion, onnxruntimeFixSteps, importName,
 } from './python-env.mjs';
 
 test('parsePythonVersion and isSupported: 3.10 to 3.13 only', () => {
@@ -301,4 +301,31 @@ test('deps stamp: per OS record, only a recorded difference triggers a reinstall
   assert.equal(depsChanged(a, depsStamp('numpy\nx\n', '3.13.5')), true);
   assert.equal(depsChanged(a, depsStamp('numpy\n', '3.12.1')), true);
   rmSync(root, { recursive: true });
+});
+
+test('onnxruntime fix: version read from the pin, never hardcoded', () => {
+  const text = '# c\nfaster-whisper==1.2.1\nonnxruntime-gpu==1.26.0  # gpu\nnvidia-cuda-runtime-cu12==12.9.79\n';
+  assert.equal(pinnedVersion(text, 'onnxruntime-gpu'), '1.26.0');
+  assert.equal(pinnedVersion(text.replace('1.26.0', '1.30.2'), 'onnxruntime_gpu'), '1.30.2');
+  assert.equal(pinnedVersion('onnxruntime-gpu>=1.2\n', 'onnxruntime-gpu'), null);
+  assert.deepEqual(onnxruntimeFixSteps(text), [['uninstall', '-y', 'onnxruntime'], ['install', '--force-reinstall', '--no-deps', 'onnxruntime-gpu==1.26.0']]);
+  assert.deepEqual(onnxruntimeFixSteps('numpy\n'), []);
+});
+
+test('importName: nvidia wheels map to their namespace packages; the pinned Windows file is checkable', () => {
+  assert.equal(importName('nvidia_cuda_runtime_cu12'), 'nvidia.cuda_runtime');
+  assert.equal(importName('nvidia_cudnn_cu12'), 'nvidia.cudnn');
+  assert.equal(importName('onnxruntime_gpu'), 'onnxruntime');
+  assert.equal(importName('ctranslate2'), 'ctranslate2');
+});
+
+test('ensure runs afterInstall after pip, before verify (create and install paths)', async () => {
+  for (const venv of [null, { version: '3.13.2', missing: ['x'] }]) {
+    const w = world({ venv });
+    w.steps.afterInstall = () => { w.calls.push('after'); };
+    w.steps.verify = () => { w.calls.push('verify'); return { version: '3.13.2', missing: [] }; };
+    await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'win32' });
+    assert.ok(w.calls.indexOf('after') > w.calls.findIndex((c) => c.startsWith('pip install -r')) && w.calls.indexOf('after') < w.calls.indexOf('verify'));
+    done(w);
+  }
 });
