@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -30,7 +31,9 @@ def run_job(job, segmenter):
     with open(path, "w") as f:
         json.dump(job, f)
     events = []
-    matte.run_matte(path, lambda: FFMPEG, segmenter=segmenter, emit=events.append)
+    # The real job stops when stdin closes (the app's cancel). Tests may run with stdin closed (CI): don't watch it.
+    with mock.patch.object(matte, "_watch_stdin", lambda *a: None):
+        matte.run_matte(path, lambda: FFMPEG, segmenter=segmenter, emit=events.append)
     return events
 
 
@@ -194,7 +197,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         p = os.path.join(self.dir, "rj.json")
         json.dump(job, open(p, "w"))
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), mock.patch.object(sr, "_watch_stdin", lambda *a: None):
             sr.run_render(p, lambda: FFMPEG)
         ev = [json.loads(l) for l in buf.getvalue().splitlines() if l.startswith("{")]
         self.assertEqual(ev[-1]["type"], "done", ev[-1])
