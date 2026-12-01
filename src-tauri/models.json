@@ -62,32 +62,44 @@
         {
           "name": "config.json",
           "asset": "maltese-whisper-ct2.config.json",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 11291,
+          "sha256": "cdf10b12e605059bb2e2f70f1ada20bc033c8e13a1984fc9994e17f14ff1e6a3"
         },
         {
           "name": "vocabulary.json",
           "asset": "maltese-whisper-ct2.vocabulary.json",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 1068103,
+          "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47"
         },
         {
           "name": "tokenizer.json",
           "asset": "maltese-whisper-ct2.tokenizer.json",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 2480466,
+          "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
         },
         {
           "name": "README.md",
           "asset": "maltese-whisper-ct2.README.md",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 2654,
+          "sha256": "fb27c8d2a609671f53145e30edae54cc78796ed7ff6ab61ecd9805ae3833b0bb"
         },
         {
           "name": "model.bin",
           "asset": "maltese-whisper-ct2.model.bin",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 3086913008,
+          "sha256": "4d07a418424f88b22a3aafdc75f3655821c5de3d224259ca209738251d9fcf5b",
+          "parts": [
+            {
+              "asset": "maltese-whisper-ct2.model.bin.001",
+              "bytes": 1900000000,
+              "sha256": "1479158a9a2ba8b9d7a11fa2acdf87bc08a7392a8043bf7a6e1a48d2b989c1ea"
+            },
+            {
+              "asset": "maltese-whisper-ct2.model.bin.002",
+              "bytes": 1186913008,
+              "sha256": "7745ee1504f4bc0f63068e14815260468aee9d76ebb39c76c07b3cc4935c7a9b"
+            }
+          ]
         }
       ]
     },
