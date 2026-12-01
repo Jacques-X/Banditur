@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,19 @@ import numpy as np
 import matte
 import subtitle_render as sr
 
-FFMPEG = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+def _find_ffmpeg():
+    """A system ffmpeg, else the one imageio-ffmpeg brings (what the app uses; CI Macs have no system ffmpeg)."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "/usr/bin/ffmpeg"
+
+
+FFMPEG = _find_ffmpeg()
 S = matte.SIZE
 
 
@@ -133,7 +146,7 @@ class JobTests(unittest.TestCase):
         self.assertEqual(int(m[:, : S // 2 - 8].min()), 255)
         self.assertEqual(int(m[:, S // 2 + 8:].max()), 0)
         # the matte video: whole clip, grey, left half white inside a range and black outside
-        out = subprocess.run([FFMPEG, "-v", "error", "-i", done["video"], "-vf", "select=eq(n\\,15)+eq(n\\,40)", "-vsync", "0",
+        out = subprocess.run([FFMPEG, "-v", "error", "-i", done["video"], "-vf", "select=eq(n\\,15)+eq(n\\,40),setpts=N/FRAME_RATE/TB",
                               "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
         self.assertEqual(len(out), 2 * S * S)
         f_in = np.frombuffer(out[: S * S], dtype=np.uint8).reshape(S, S)
@@ -224,8 +237,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=white:s=40x40", "-frames:v", "1", logo], check=True)
         out = self.render(assBehind=self.behind, matte=self.matte, endCardSeconds=1.0,
                           logo={"path": logo, "corner": "tr", "widthPct": 10, "opacity": 1})
-        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
-                                   capture_output=True, text=True).stdout)
+        # No ffprobe beside the bundled ffmpeg: read "Duration: 00:00:05.00" from ffmpeg's own report.
+        info = subprocess.run([FFMPEG, "-hide_banner", "-i", out], capture_output=True, text=True).stderr
+        h, m, sec = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info).groups()
+        dur = int(h) * 3600 + int(m) * 60 + float(sec)
         self.assertAlmostEqual(dur, 5.0, delta=0.3)
 
 

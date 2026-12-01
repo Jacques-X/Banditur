@@ -16,7 +16,19 @@ import fireworks
 import fireworks_render as fr
 import lut as lutmod
 
-FFMPEG = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+def _find_ffmpeg():
+    """A system ffmpeg, else the one imageio-ffmpeg brings (what the app uses; CI Macs have no system ffmpeg)."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "/usr/bin/ffmpeg"
+
+
+FFMPEG = _find_ffmpeg()
 HAVE_FFMPEG = os.path.isfile(FFMPEG)
 RATE = 16000
 
@@ -401,6 +413,7 @@ class LutTests(unittest.TestCase):
         self.assertLess(g.index("lut3d"), g.index("crop="))
 
 
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg missing")
 class LutRenderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
