@@ -117,6 +117,12 @@ jobs:
           venv/Scripts/python.exe -m pip install --upgrade pip
           venv/Scripts/python.exe -m pip install -r sidecar/requirements-windows.txt pyinstaller
       # scripts/run-py-tests.mjs uses the venv's Python by itself.
+      - name: onnxruntime-gpu (faster-whisper pulls the CPU wheel, which shares its folder)
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; import { onnxruntimeFixSteps } from './scripts/lib/python-env.mjs'; for (const a of onnxruntimeFixSteps(fs.readFileSync('sidecar/requirements-windows.txt', 'utf8'))) console.log(a.join(' '))" > "$RUNNER_TEMP/onnx-fix.txt"
+          test -s "$RUNNER_TEMP/onnx-fix.txt"
+          while read -r line; do venv/Scripts/python.exe -m pip $line; done < "$RUNNER_TEMP/onnx-fix.txt"
+          venv/Scripts/python.exe -c "import onnxruntime, sys; p = onnxruntime.get_available_providers(); print(p); sys.exit(0 if 'CUDAExecutionProvider' in p else 1)"
       - run: npm run test:py
       - run: npm run build:transcribe
       - run: npm run build

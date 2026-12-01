@@ -36,6 +36,8 @@ jobs:
       run:
         shell: bash
     steps:
+      # Same bytes as the Mac, so the shared interface fingerprint matches (scripts/lib/pieces.mjs hashes raw files).
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
