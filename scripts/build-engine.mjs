@@ -18,7 +18,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** Packages the release engine must not contain (same list as scripts/build-transcribe-sidecar.sh); Windows also never ships MLX. */
 export const FORBIDDEN_PACKAGES = ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'tokenizers', 'nltk', 'ctc_forced_aligner', 'pyannote'];
-export const forbiddenFor = (platform = process.platform) => (platform === 'win32' ? [...FORBIDDEN_PACKAGES, 'mlx', 'mlx_whisper'] : FORBIDDEN_PACKAGES);
+/** On Windows faster-whisper needs `tokenizers`, `av` and `huggingface_hub`, so `tokenizers` is allowed there; MLX is never shipped. */
+export const forbiddenFor = (platform = process.platform) => (platform === 'win32'
+  ? [...FORBIDDEN_PACKAGES.filter((n) => n !== 'tokenizers'), 'mlx', 'mlx_whisper'] : FORBIDDEN_PACKAGES);
+
+/** Folders the Windows engine must contain (CUDA runtime from the NVIDIA wheels, and CTranslate2), relative to the bundle. */
+export const REQUIRED_WINDOWS = ['_internal/nvidia/cublas/bin', '_internal/nvidia/cudnn/bin', '_internal/ctranslate2'];
 
 /** The PyInstaller command line (after the interpreter). */
 export const pyInstallerArgs = (root) => [
@@ -49,6 +54,10 @@ export function bundleProblems(outputDir, platform = process.platform) {
   const internal = join(outputDir, '_internal');
   const found = forbiddenFor(platform).filter((n) => existsSync(join(internal, n)));
   if (found.length) problems.push(`Transcription sidecar contains an excluded heavyweight package (${found.join(', ')}).`);
+  if (platform === 'win32') {
+    const missing = REQUIRED_WINDOWS.filter((r) => !existsSync(join(outputDir, ...r.split('/'))));
+    if (missing.length) problems.push(`Transcription sidecar is missing ${missing.join(', ')} (CUDA libraries from the nvidia-* wheels and CTranslate2 must be bundled).`);
+  }
   if (!hasBundledFfmpeg(outputDir, platform)) problems.push('Transcription sidecar is missing its bundled ffmpeg executable.');
   return problems;
 }

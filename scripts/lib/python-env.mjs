@@ -43,11 +43,38 @@ export const WINDOWS_FALLBACK_REQUIREMENTS = ['faster-whisper', 'nvidia-cublas-c
 
 /** Python distribution names whose import name is not the distribution name with "_". */
 export const IMPORT_NAMES = {
-  nvidia_cublas_cu12: 'nvidia.cublas',
-  nvidia_cudnn_cu12: 'nvidia.cudnn',
   onnxruntime_gpu: 'onnxruntime',
   onnxruntime_directml: 'onnxruntime',
 };
+
+/** nvidia-cublas-cu12 → nvidia.cublas, nvidia-cuda-runtime-cu12 → nvidia.cuda_runtime; the others via IMPORT_NAMES. */
+export function importName(dist) {
+  const n = String(dist).toLowerCase();
+  const nv = /^nvidia_(.+)_cu\d+$/.exec(n);
+  if (nv) return `nvidia.${nv[1]}`;
+  return IMPORT_NAMES[n] || dist;
+}
+
+/** "onnxruntime-gpu==1.26.0" in a requirements file → "1.26.0" (null when not pinned with ==). */
+export function pinnedVersion(requirementsText, name) {
+  const want = name.toLowerCase().replace(/[-_.]+/g, '-');
+  for (const raw of String(requirementsText || '').split('\n')) {
+    const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([A-Za-z0-9.+!*_-]+)/.exec(raw.split('#')[0].trim());
+    if (m && m[1].toLowerCase().replace(/[-_.]+/g, '-') === want) return m[2];
+  }
+  return null;
+}
+
+/**
+ * Windows: faster-whisper pulls the CPU `onnxruntime`, which shares its folder with `onnxruntime-gpu` and removes the CUDA
+ * provider. After the requirements: uninstall the CPU wheel, force-reinstall the GPU one (version read from the file).
+ * → list of pip argument arrays; empty when the file does not pin onnxruntime-gpu.
+ */
+export function onnxruntimeFixSteps(requirementsText) {
+  const v = pinnedVersion(requirementsText, 'onnxruntime-gpu');
+  if (!v) return [];
+  return [['uninstall', '-y', 'onnxruntime'], ['install', '--force-reinstall', '--no-deps', `onnxruntime-gpu==${v}`]];
+}
 
 /** How to find a Python on Windows, newest first: the `py` launcher with a version, then `python` and `python3` on PATH. */
 export const windowsPythonSpecs = () => [
@@ -148,7 +175,7 @@ export function requiredImports(requirementsText) {
     const line = raw.split('#')[0].trim();
     if (!line || line.startsWith('-') || /^git\+|:\/\//.test(line)) continue;
     const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)/.exec(line);
-    if (m) { const n = m[1].replace(/[-.]/g, '_'); names.push(IMPORT_NAMES[n.toLowerCase()] || n); }
+    if (m) { const n = m[1].replace(/[-.]/g, '_'); names.push(importName(n)); }
   }
   return [...new Set([...names, ...EXTRA_IMPORTS])];
 }
@@ -241,6 +268,7 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
 
   if (plan.action === 'install') {
     await steps.pip(installArgs());
+    if (steps.afterInstall) await steps.afterInstall(log);
     const v = await steps.verify();
     if (v.missing.length) throw new Error(`Still missing after pip install: ${v.missing.join(', ')}. See the log.`);
     return { action: 'install', version: v.version, reason: plan.reason };
@@ -265,6 +293,7 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
     await steps.createVenv(python.path);
     try { await steps.pip(['install', '--upgrade', 'pip']); } catch (e) { log(`pip upgrade skipped: ${e.message.split('\n')[0]}`); }
     await steps.pip(installArgs());
+    if (steps.afterInstall) await steps.afterInstall(log);
     const v = await steps.verify();
     if (v.missing.length) throw new Error(`The new environment cannot import ${v.missing.join(', ')}. See the log.`);
     if (!isSupported(v.version)) throw new Error(`The new environment runs Python ${v.version}, outside ${RANGE_TEXT}.`);
@@ -281,6 +310,7 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
 // ── Real steps ──────────────────────────────────────────────────────────────
 
 const PROBE = 'import sys,platform;print("%d.%d.%d %s"%(sys.version_info[0],sys.version_info[1],sys.version_info[2],platform.machine()))';
+const ONNX_PROVIDERS = 'import onnxruntime;print(" ".join(onnxruntime.get_available_providers()))';
 const CHECK = 'import importlib,sys\nbad=[]\nfor n in sys.argv[1:]:\n    try: importlib.import_module(n)\n    except BaseException: bad.append(n)\nprint(" ".join(bad))';
 
 /** Run a program with an argument array; output goes to `emit` and is returned. Never uses a shell. */
@@ -332,6 +362,17 @@ export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH
     remove: (p) => rmSync(p, { recursive: true, force: true }),
     brewPath,
     installArgs,
+    // Windows only: put the GPU onnxruntime back, then warn (never fail) when its CUDA provider is not there.
+    afterInstall: win ? async (say = log) => {
+      for (const args of onnxruntimeFixSteps(steps.requirementsText())) {
+        try { await runCaptured(py, ['-m', 'pip', ...args], { cwd: root, env: process.env, emit }); }
+        catch (e) { throw new Error(`pip ${args.join(' ')} failed: ${e.message}`); }
+      }
+      try {
+        const out = exec(py, ['-c', ONNX_PROVIDERS], 60_000);
+        if (!/CUDAExecutionProvider/.test(out)) say('Warning: onnxruntime has no CUDAExecutionProvider (captions behind the speaker will run on the CPU). Check that only onnxruntime-gpu is installed.');
+      } catch { say('Warning: could not check onnxruntime\'s providers.'); }
+    } : undefined,
     requirementsText: () => { try { return readFileSync(reqAbs, 'utf8'); } catch { return win ? WINDOWS_FALLBACK_REQUIREMENTS.join('\n') : ''; } },
     inspect: async () => {
       if (!existsSync(py)) return { exists: false, version: null, missing: [] };

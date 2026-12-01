@@ -72,6 +72,15 @@ jobs:
           python -m venv venv
           "${{ matrix.venv_python }}" -m pip install --upgrade pip
           "${{ matrix.venv_python }}" -m pip install -r "${{ matrix.requirements }}" pyinstaller
+      # faster-whisper pulls the CPU onnxruntime, which shares onnxruntime-gpu's folder: put the GPU wheel back
+      # (the version is read from the requirements file by scripts/lib/python-env.mjs, the same code build:local uses).
+      - name: onnxruntime-gpu (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; import { onnxruntimeFixSteps } from './scripts/lib/python-env.mjs'; for (const a of onnxruntimeFixSteps(fs.readFileSync('sidecar/requirements-windows.txt', 'utf8'))) console.log(a.join(' '))" > "$RUNNER_TEMP/onnx-fix.txt"
+          test -s "$RUNNER_TEMP/onnx-fix.txt"
+          while read -r line; do venv/Scripts/python.exe -m pip $line; done < "$RUNNER_TEMP/onnx-fix.txt"
+          venv/Scripts/python.exe -c "import onnxruntime; p = onnxruntime.get_available_providers(); print(p); print('' if 'CUDAExecutionProvider' in p else '::warning::onnxruntime has no CUDAExecutionProvider')"
       # scripts/run-py-tests.mjs uses the venv's Python by itself.
       - run: npm run test:py
       - run: npm run build
