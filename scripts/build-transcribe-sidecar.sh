@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON="$ROOT/venv/bin/python"
-MODEL_DIR="$ROOT/mlx-maltese-whisper-4bit"
 OUTPUT_DIR="$ROOT/sidecar-dist/transcribe-bundle"
 
 SETUP='python3.13 -m venv venv && venv/bin/python -m pip install -r sidecar/requirements.txt pyinstaller'
@@ -11,11 +10,6 @@ SETUP='python3.13 -m venv venv && venv/bin/python -m pip install -r sidecar/requ
 if [[ ! -x "$PYTHON" ]]; then
   echo "Missing Python environment: $PYTHON" >&2
   echo "Run: npm run build:local (it finds or installs Python 3.10-3.13 and creates the venv), or: $SETUP" >&2
-  exit 1
-fi
-
-if [[ ! -f "$MODEL_DIR/config.json" || ! -f "$MODEL_DIR/weights.safetensors" ]]; then
-  echo "Missing bundled transcription model in: $MODEL_DIR" >&2
   exit 1
 fi
 

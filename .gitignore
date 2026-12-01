@@ -55,3 +55,6 @@ __pycache__/
 # Leftovers from file transfers; safe to delete
 _to_delete*/
 .xfer*/
+
+# GitHub release pieces built by scripts/release-pack.mjs
+release/

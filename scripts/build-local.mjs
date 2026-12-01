@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { ROOT, UI_LOADER, fingerprintAll, makePlan, describePlan } from './lib/pieces.mjs';
 import { describeEnv, ensurePythonEnv, planPythonEnv, realPythonEnv } from './lib/python-env.mjs';
-import { componentsDir, copyTree, inlineScriptProblems, installPiece, readCoreApi, readInstalled, writeSource } from './lib/components.mjs';
+import { componentsDir, copyTree, inlineScriptProblems, installPiece, readCoreApi, readInstalled, writePieces } from './lib/components.mjs';
 
 const BUILT_APP = (root) => join(root, 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Banditur.app');
 export const DEFAULT_APP = '/Applications/Banditur.app';
@@ -97,8 +97,6 @@ export async function runBuild({
   };
   const plan = makePlan({ current, cache, installed, have, force, uiLoader });
   if (!installApp) plan.core.install = false;
-  // Remember which clone this is, so the app can check it for updates (Settings → Aġġornamenti).
-  if (!dryRun) writeSource(dir, root);
 
   log('Banditur — what will happen:');
   log(describePlan(plan, { uiLoader }));
@@ -109,7 +107,18 @@ export async function runBuild({
     log(`  ${describeEnv(envPlan)}`);
   }
   const { work } = summarizePlan(plan);
-  if (!work) { log('\nNothing to do: everything is up to date.'); return { plan, done: [] }; }
+  // pieces.json tells the in-app update what this Mac has (a local build counts as installed).
+  const recordPieces = () => {
+    if (dryRun) return;
+    const patch = { engine: current.engine };
+    if (uiLoader) patch.ui = current.ui;
+    if (installApp) {
+      patch.core = current.core;
+      try { patch.version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version; } catch { /* no package.json: keep the old one */ }
+    }
+    writePieces(dir, patch);
+  };
+  if (!work) { log('\nNothing to do: everything is up to date.'); recordPieces(); return { plan, done: [] }; }
   if (dryRun) { log('\n(dry run: nothing was changed)'); return { plan, done: [] }; }
   if (plan.model.install && !have.modelPresent) throw new Error('The model is missing: mlx-maltese-whisper-4bit/ needs config.json and weights.safetensors.');
   if (plan.core.install && installApp && steps.isAppRunning()) throw new Error('Banditur is running. Quit it first, then run this again.');
@@ -189,6 +198,7 @@ export async function runBuild({
   }
   if (!uiLoader && !plan.core.build) { next.ui = { fingerprint: current.ui }; saveCache(root, next); }
 
+  recordPieces();
   const now = readInstalled(dir);
   log(`\nDone: ${done.join(', ') || 'nothing'}.`);
   log(`Installed pieces: interface ${now.ui ?? '—'}, engine ${now.engine ?? '—'}, model ${now.model ?? '—'}.`);

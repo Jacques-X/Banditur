@@ -13,7 +13,9 @@
   import { app, toast } from '../lib/app.svelte.js';
   import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify } from '../lib/tauri.js';
   import { createSubtitleEditor, loadSavedSession, listRecentSessions, deleteSavedSession, clearSavedSessions } from '../subtitles/editor.js';
-  import { SUB, TX, ERR } from '../strings.js';
+  import { SUB, TX, ERR, MD } from '../strings.js';
+  import { malteseModel, refreshModels, downloadModel, MALTESE } from '../lib/models.svelte.js';
+  import { malteseMissing } from '../lib/models.js';
   import { ago } from '../lib/format.js';
   import { handoffTx } from './traskrittura/handoff.svelte.js';
   import editorHtml from './traskrittura/editor.html?raw';
@@ -77,8 +79,16 @@
     return () => mo.disconnect();
   });
 
+  // The Maltese model is downloaded on demand (Settings → Komponenti has the same row).
+  const needsModel = $derived(malteseMissing(malteseModel));
+  $effect(() => { if (active) refreshModels(); });
+  async function getModel() {
+    if (await downloadModel(MALTESE)) { toast(MD.done(MD.names[MALTESE]), 'ok'); invoke('preload_transcribe').catch(() => {}); }
+    else if (malteseModel.error) toast(`${MD.failed} ${malteseModel.error}`, 'error');
+  }
+
   // Warm the model while the user picks a file.
-  $effect(() => { if (active && !open) invoke('preload_transcribe').catch(() => {}); });
+  $effect(() => { if (active && !open && !needsModel) invoke('preload_transcribe').catch(() => {}); });
   $effect(() => { if (handoffTx.open && editor) { const p = handoffTx.open; handoffTx.open = ''; const s = loadSavedSession(p); if (s) openSaved(p, s); else start(p); } });
 
   onMount(() => onDragDrop(p => {
@@ -136,6 +146,7 @@
     if (processing) return;
     if (!EXT.includes(path.split('.').pop()?.toLowerCase())) { status = ERR.video_format; statusTone = 'error'; return; }
     const saved = loadSavedSession(path);
+    if (!saved && language === 'mt' && needsModel) { status = MD.tx_blocked; statusTone = 'error'; return; }
     if (saved) {
       const go = await new Promise(resolve => (resume = { path, saved, resolve }));
       resume = null;
@@ -237,6 +248,17 @@
   {#if missing}<div class="notice warn">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<button class="btn sm" onclick={()=>locate(missing.path)}>Sib il-file…</button></div>{/if}
   {#if !open}
     <div class="drop-view vdrop-wrap scroll">
+      {#if needsModel}
+        <div class="card model" role="status">
+          <div class="mt">
+            <strong>{MD.names[MALTESE]}</strong>
+            <span class="small muted">{malteseModel.downloading ? `${MD.downloading} ${malteseModel.pct}%` : MD.tx_need}</span>
+            {#if malteseModel.downloading}<div class="progress"><span style="width: {malteseModel.pct}%"></span></div>{/if}
+            {#if malteseModel.error}<span class="small err">{malteseModel.error}</span>{/if}
+          </div>
+          <button class="btn primary" type="button" onclick={getModel} disabled={malteseModel.downloading}>{malteseModel.downloading ? `${malteseModel.pct}%` : MD.download}</button>
+        </div>
+      {/if}
       <button class="drop vdrop" class:over class:busy={processing} type="button" onclick={pick} disabled={processing}>
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
         <strong>{processing ? 'Qed jittraskrivi…' : "Waqqa' video jew audio hawn"}</strong>
@@ -315,6 +337,9 @@
   .drop strong { font-size: 15px; }
   .drop:hover:not(:disabled), .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop.busy { cursor: progress; }
+  .model { width: min(720px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+  .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+  .err { color: var(--danger-fg); }
   .status { width: min(720px, 100%); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .status.err { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-fg); }
   .resume { width: min(720px, 100%); padding: 14px 16px; display: flex; align-items: center; gap: 10px; }

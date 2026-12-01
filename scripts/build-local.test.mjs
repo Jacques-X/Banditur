@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runBuild, loadCache, summarizePlan } from './build-local.mjs';
-import { readInstalled, readSource } from './lib/components.mjs';
+import { readInstalled, readPieces } from './lib/components.mjs';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'bt-bl-'));
@@ -132,15 +132,36 @@ test('a missing model stops the run before anything is built', async () => {
   rmSync(t.root, { recursive: true });
 });
 
-test('every real run records the clone in source.json; a dry run does not', async () => {
+test('every real run records what is installed in pieces.json; a dry run does not', async () => {
   const t = setup();
+  t.put('package.json', JSON.stringify({ version: '2.4.0' }));
   await runBuild({ ...t.opts, dryRun: true });
-  assert.equal(readSource(t.dir), null);
+  assert.deepEqual(readPieces(t.dir), {});
   await runBuild(t.opts);
-  assert.equal(readSource(t.dir).root, t.root);
-  rmSync(join(t.dir, 'source.json'));
+  const first = readPieces(t.dir);
+  assert.equal(first.version, '2.4.0');
+  for (const k of ['ui', 'core', 'engine']) assert.match(first[k], /^[0-9a-f]{64}$/, k);
+  rmSync(join(t.dir, 'pieces.json'));
   await runBuild(t.opts); // nothing to do, still recorded
-  assert.equal(readSource(t.dir).root, t.root);
+  assert.deepEqual(readPieces(t.dir), first);
+  // A screen change records only a new interface fingerprint; the others stay.
+  t.put('src/main.js', 'changed');
+  await runBuild(t.opts);
+  const after = readPieces(t.dir);
+  assert.notEqual(after.ui, first.ui);
+  assert.equal(after.core, first.core);
+  assert.equal(after.engine, first.engine);
+  rmSync(t.root, { recursive: true });
+});
+
+test('--no-app records no core and no version', async () => {
+  const t = setup();
+  t.put('package.json', JSON.stringify({ version: '2.4.0' }));
+  await runBuild({ ...t.opts, installApp: false });
+  const r = readPieces(t.dir);
+  assert.ok(r.ui && r.engine);
+  assert.equal(r.core, undefined);
+  assert.equal(r.version, undefined);
   rmSync(t.root, { recursive: true });
 });
 

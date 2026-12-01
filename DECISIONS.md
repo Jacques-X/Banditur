@@ -682,28 +682,28 @@ Home · Skeda · Kalendarju · Xogħol | Traskrittura · Posts · Ritratti · Yo
 - **Photo export in RGB**, watermark blended only over the rows where it has visible pixels (same formula and look as before). RAF previews are read from the header's JPEG offset; CR3 stays on the whole-file scan.
 - **Desktop no longer bundles `@supabase/supabase-js`**: the signed-URL upload is one `fetch`. The package stays a root *dev* dependency because backend tests import the handlers that use it.
 
-## 2026-11-24 — Signed updater removed; the shared Mac builds from GitHub
+## 2026-11-24 — Signed updater removed; the shared Mac builds from GitHub *(the update mechanism is superseded 2026-12-01: releases built by GitHub Actions and downloaded; the removal of the signed Tauri updater stands)*
 - **Decision (user):** the dormant signed Tauri updater is gone (`tauri-plugin-updater`, `@tauri-apps/plugin-updater`, `capabilities/desktop.json`, `createUpdaterArtifacts`, `release:app`, `publish:update`, `scripts/publish-update.mjs`, `scripts/build-updater-release.sh`, `/api/updates`, and `latest_desktop_version` / `updates_configured` in `/api/meta`). The signing key is no longer needed and the `UPDATE_*` Vercel variables can be deleted. The older entries about the updater are marked superseded above.
 - **Why:** the engine, model and interface live outside the app (2026-11-07), so the Tauri updater only ever covered the app core, and its build had no engine or model. One shared Mac already has the toolchain; letting it pull the repository and run `build:local` is simpler than signing, hosting and publishing releases, and it updates all four pieces the same way.
 - **How:** Settings → Aġġornamenti (`source_update.rs`, `scripts/update.mjs`, `lib/updates.svelte.js`). Interface/engine/model-only updates build in the background and reload the interface; a core change quits the app, a detached helper builds, installs and reopens it. Fast-forward only, never destructive: tracked local changes or a diverged branch refuse the update. A failed build leaves the old app, which is reopened with the error shown. `CORE_API` is 4.
 - **Trade-offs:** it needs the toolchain, a clone and a GitHub credential on that Mac (README → "Updates on the shared Mac"), and a core update takes up to 15 minutes with the app closed. Other Macs have no update path: they are built by hand with `build:local`.
 
-## 2026-11-24 — Updates follow the clone's upstream branch, not a setting *(`stable` recommendation superseded 2026-11-26: the shared Mac follows `main`)*
+## 2026-11-24 — Updates follow the clone's upstream branch, not a setting *(`stable` recommendation superseded 2026-11-26: the shared Mac follows `main`; the whole clone-based update superseded 2026-12-01)*
 - The clone follows `@{u}` of its checked-out branch (`git rev-list HEAD..@{u}`, `git pull --ff-only`). There is no "update channel" setting: to follow `stable` instead of `main`, check out the other branch in the clone (or clone with `-b`).
 - **Why:** a setting would be a second place that can disagree with what the clone has checked out, and a pull of a branch other than the checked-out one cannot be fast-forward-only without switching branches (which could discard work). The recommended `-b stable` gives the committee a deliberate "ready to ship" step by pushing to `stable`.
 - The clone is found through `<components>/source.json`, written by every real `build:local`, so nothing is configured by hand; with no `source.json` the app says updates are not set up.
 
-## 2026-11-24 — The in-app update cleans build output, but keeps Rust's release cache
+## 2026-11-24 — The in-app update cleans build output, but keeps Rust's release cache *(superseded 2026-12-01: the app no longer builds anything; `scripts/update.mjs` is gone)*
 - **Decision (user):** after a successful in-app update, `scripts/update.mjs` removes `build/`, `sidecar-dist/`, `src-tauri/target/debug/` and `src-tauri/target/release/bundle/` (`CLEAN_PATHS`). Nothing is removed after a failed build, and a removal error does not fail the update.
 - **Kept on purpose:** `src-tauri/target/release/` (~2 GB of compiled dependencies; without it every app-core update is a full compile of tens of minutes) and `dist/` (a core rebuild embeds it as the fallback interface).
 - **Needed for it:** `makePlan` no longer rebuilds an engine or app whose fingerprint is unchanged and which is installed, just because `sidecar-dist/` or the built `.app` is missing. Without that, cleaning `sidecar-dist/` would rebuild the engine (10+ min) on every update.
 
-## 2026-11-26 — The update stashes local edits and always runs npm install
+## 2026-11-26 — The update stashes local edits and always runs npm install *(superseded 2026-12-01: no git, no npm in the update)*
 - **Decision (user):** the update flow is the one used by hand on the shared Mac: `git stash` → `git pull` → `git stash pop` → `npm install` → `npm run build:local`. Supersedes "tracked local changes refuse the update" above and "npm install only when `package-lock.json` changed".
 - **How:** `source_update.rs` stashes only when `git status --porcelain --untracked-files=no` is not empty, and only tracked files (no `-u`), so ignored folders — the model, `venv/`, `node_modules/`, the config — are never moved (they were never at risk from `git pull` either). The pull stays `--ff-only`; a diverged branch is still refused. If the pull fails the stash is popped straight back. If the pop clashes, git keeps the stash; the files are reset to the pulled code so it can build, and Settings says the edits are in `git stash`. `pip install` still runs only when `sidecar/requirements.txt` changed.
 - **Trade-off:** `npm install` on every update adds some seconds even when nothing changed; a clashing local edit is set aside rather than blocking the update, so it has to be re-applied by hand from the stash.
 
-## 2026-11-26 — The shared Mac follows `main`; releases are tagged
+## 2026-11-26 — The shared Mac follows `main`; releases are tagged *(superseded 2026-12-01 for updates: Macs follow GitHub releases, not `main`; tagging stays)*
 - **Decision (user):** no `stable` branch. The shared Mac's clone is on `main`, so every push to `main` is offered as an update. Each release bumps the version (MINOR for features, PATCH for fixes), is tagged `vX.Y.Z` and published as a GitHub release (RELEASE.md → Version numbers). A tag already on GitHub is never moved; the next number is released instead.
 - **Trade-off:** there is no separate "ready to ship" step: push to `main` only what should reach the committee's Mac.
 
@@ -872,3 +872,54 @@ Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" 
   accident; adding a switcher back would show it again.
 - `lib/profiles.js` stays (start-up seeding decides `app.profileId`), the profile CRUD in `app.svelte.js` is gone.
 
+## 2026-11-30 — Ritratti culling: harsher filters, manual culling, non-destructive brightness
+- **Decision (user):** harsher out-of-focus and duplicate filters, manual culling inside Ritratti, and next to it a brightness slider that never changes the originals. The preview/review modal removed on 2026-11-24 cost a whole extra pass over the folder; this does not: **the scan is the only analysis pass** (one shrunk decode per photo, which also cuts the thumbnail), and the run reuses its decisions (`includeFiles`, no duplicate/blur checks of its own) instead of looking at every photo again. Without a finished scan the run decides by itself, as before.
+- **Rust measures, JS decides.** Fingerprints (two: horizontal and vertical dHash), sharpness, median brightness, size, capture time go up once; `cull.js` groups and flags, so the switches and the blur level re-decide instantly without a rescan and every threshold is testable in one place.
+- **Harsher numbers (starting values, tune on real folders):** duplicates need both hashes within 10 / 12 bits (was one hash at ≤ 5), or a burst (≤ 2 s apart, ≤ 14 bits); the **best** of a group is kept (sharpest, then median nearest 112), not the first; blur limits 20 / 45 / 90 (were 10 / 25 / 50) and, inside a group, anything under 40 % of the best is blurry. Rust's own `DUP_MAX_DISTANCE` is 10 for the no-scan path. Trade-off: chained groups (A≈B≈C) can merge photos that are not all alike; manual *Żomm* always wins.
+- **Brightness is one curve, shown and written identically.** (Curve superseded the same day, see below.) The slider maps to `gamma = 2^(−v/100)`; the grid and loupe apply it with an SVG `feComponentTransfer` gamma on R, G and B in sRGB, and `finish_one` applies the same curve (`apply_gamma`, shared with auto-brightness). A manual gamma replaces auto-brightness for that photo, is part of its manifest key (moving one slider re-makes one photo) and is sent by file name. The automatic value is a port of `bright_gamma`, pinned by tests on both sides.
+- **Where things are saved:** thumbnails in the app cache, choices in the app data folder (keyed by folder), nothing in the photographer's folder. The cache name is an FNV-1a hash of path, size and mtime, because no sha crate is in the app. `CORE_API` is 9.
+- **Not done / limits:** no virtual scrolling (the grid uses `content-visibility: auto` and lazy images, to be checked with a 2 000-photo folder); the loupe preview for RAW is the embedded JPEG; manual choices are keyed by file name, so a renamed file loses its choice.
+
+## 2026-11-30 — Ritratti brightness is an exposure change, not a gamma curve
+- **Why:** a gamma curve in sRGB lifts the shadows hardest and flattens contrast and colour, so a brightened photo looked
+  washed out. Now brightness is a camera-style exposure in linear light: each channel is multiplied (blacks stay black,
+  channel ratios — saturation — are kept), with an extended-Reinhard shoulder whose white point is the gain, so
+  highlights roll into white instead of clipping. Gain 1 is exactly the identity; darkening keeps white white.
+- **Same in preview and export:** the whole curve (sRGB → linear → exposure → sRGB) is sampled into one 65-point
+  table on sRGB values (`exposureTable` in cull.js, `exposure_table` in Rust); the grid uses it as an SVG
+  `feComponentTransfer type="table"` in sRGB and Rust interpolates the same points. (Doing the conversion with
+  `linearRGB` in the filter instead was tried: the browser's 8-bit linear conversion was off by up to 15 levels in the shadows.)
+- The stored number keeps its name and meaning-direction (`gamma` = k = 2^−EV, below 1 brighter), so saved choices,
+  the manifest key and the run plumbing did not change. Slider range widened to ±3 EV (an exposure lift needs more
+  stops than a gamma for the same effect); auto-brightness now aims the median at 112 by exposure, capped at +2.5 EV.
+  The *already made* key changed with it (`b2` for auto-brightness, `|e…` for a manual value), so photos made with the
+  old curve are re-made on the next run.
+
+## 2026-12-01 — Ritratti warmth/contrast and album cover
+- **Warmth and contrast join brightness as one look.** Sħana and Kuntrast (−100…+100, step 5, per photo, non-destructive) sit under Dawl and are three
+  curves (R, G, B) sampled at the same 65 sRGB points as before. Warmth is a white-balance-like shift: red exposure × 2^(+0.25 w), blue × 2^(−0.25 w) with each
+  channel's white point at its own gain (white stays white, the shift shows in shadows and mid-tones, green is untouched); contrast is
+  `x^p / (x^p + (1−x)^p)`, p = 2^(1.2 c), applied after exposure on the sRGB value (0, 0.5 and 1 stay fixed, smooth S-curve). One table per channel keeps
+  the *preview = export* rule: SVG filters in the grid, pixel LUTs on the cover canvas, 256-entry LUTs in Rust, and a JS-generated table pinned in a Rust test.
+  A photo with warmth or contrast uses its own brightness, else the automatic one for a dark photo with auto-brightness on, else none; the manifest key gets
+  `|w…` / `|c…`, so moving one slider re-makes one photo.
+- **Why a canvas LUT and not a CSS filter on the cover.** The cover is exported from a canvas, and an SVG/CSS filter on the preview would not be in the
+  exported pixels, nor guaranteed to match them (the earlier linearRGB filter was off by up to 15 levels in the shadows). The cover draws the photo, runs the same
+  65-point tables through `ImageData`, then the overlay, then the text, in one function (`drawCover`) used by the preview and the JPEG.
+- **Why a fixed PNG overlay and fixed text spots.** The cover is meant to look the same every time, made in a few seconds by someone who is not a designer:
+  one overlay chosen once in Settings (not per cover, not per folder), the title and date at Fuq / Nofs / Isfel with one colour and S/M/L size, the bundled
+  Montserrat, a soft shadow so it reads on any photo. No free text boxes, no fonts or overlays to manage. The overlay must be a square PNG; Rust copies it to
+  `<app data>/album-cover/` so the original can move, and the commands write only there.
+- **Defaults from the calendar, not typed again.** The title and date start from the Kalendarju event on the photo's capture day (the camera's wall time; several → the
+  first by start time, selectable; none → the folder's name and the photo's day) and stay editable. Trade-off: a photo with no EXIF time uses its file date, which
+  can be a day off near midnight.
+- **Kept separate from the run.** The cover is saved by hand (`Album cover.jpg` in the output folder, or a save dialog when that folder does not exist yet) and its settings
+  live in the folder's cull file (`edits.cover`, one cover per folder); choosing it never changes keep/reject and the run never makes it. `CORE_API` is 10.
+- **Also fixed:** `parseEdits` still dropped saved brightness outside 0.25–4 although the slider has gone ±3 EV (0.125–8) since the exposure change; it now accepts 0.125–8.
+
+## 2026-12-01 — Updates are built by GitHub Actions and downloaded; models come from a GitHub release
+- **Decision (user):** an update is no longer `git pull` + `build:local` on one Mac. Pushing a tag `vX.Y.Z` makes `.github/workflows/release.yml` build the interface, the engine and the app on a macOS runner and publish them as a GitHub release (`ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`). The app downloads only the pieces whose fingerprint changed and, for a new app, swaps itself in through a small helper script. The two models (Maltese Whisper 837 MB, NVIDIA RE-USE 39 MB) are downloaded on demand from a separate release, `models-v1`, instead of being copied by `build:local` or fetched from Hugging Face. Supersedes the 2026-11-24 and 2026-11-26 update entries above.
+- **Why:** any Mac can update with no toolchain, clone or GitHub token (the shared Mac no longer needs Homebrew, Rust, cmake or Python at all to stay current); the build is reproducible on one clean runner instead of on whichever Mac; a core update takes seconds of downtime instead of up to 15 minutes; the update no longer touches the working tree (no stash, no `npm install`, no diverged-branch refusal). Models are large and rarely change, so they ship once, not with every release, and the Awdjo model no longer depends on Hugging Face being reachable or unchanged.
+- **How:** `release-pack.mjs` writes a manifest with per-piece fingerprints (the same `fingerprintAll()` as `build:local`), sizes and SHA-256; `release_update.rs` compares them with `<components>/pieces.json` (which `build:local` also writes, so the shared Mac's 2.4.0 local build counts); `models.rs` downloads with the system `curl` into a `.partial` folder and renames it into place after size and SHA-256 checks (README → Build internals). `CORE_API` is 11.
+- **Trade-offs:** the app is only **ad-hoc signed** (no Apple Developer account), and updates are fetched by the app itself so they are not quarantined; a first install by hand from the Releases page needs Control-click → Open. Trust is **integrity, not authenticity**: the SHA-256 in the manifest catches damaged downloads, but whoever can publish a release on the repository (or edit the manifest) can ship code to every Mac, and the repository must stay **public** so no token is needed. Every release costs macOS runner minutes (about an hour, which is paid on a private repository but free on a public one) and the models release is public (NVIDIA's weights are redistributable under OpenMDW-1.1 with their LICENSE; the Maltese model is published by the project). The version number is hashed out of the fingerprints, so a screens-only release downloads only the interface and the app core keeps showing its older number in Settings → Components (the engine only when it changed, and the engine's fingerprint includes the build Python's version, so a CI vs local Python mismatch re-downloads it once). The shared Mac reaches 2.4.0 by the old pull-and-build once (RELEASE.md → The move to 2.4.0); it goes through GitHub releases from 2.4.1.
+- **Also:** `source_update.rs`, `scripts/update.mjs`, `scripts/lib/update.mjs` and `<components>/source.json` are removed; `build:local` keeps installing the model into `components/model/` for offline and development use, and the app uses it when nothing was downloaded (shown as "installat (kopja lokali)").

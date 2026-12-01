@@ -230,7 +230,7 @@ checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 
 [[package]]
 name = "banditur"
-version = "2.3.4"
+version = "2.4.0"
 dependencies = [
  "chrono",
  "image",
@@ -240,6 +240,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

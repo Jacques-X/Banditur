@@ -3,14 +3,17 @@
   import Icon from '../components/Icon.svelte';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount } from './marka/packs.svelte.js';
+  import { album, refreshOverlay, pickOverlay, removeOverlay, setStyle } from './ritratti/album.svelte.js';
+  import { POSITIONS, TITLE_SIZES } from './ritratti/cover.js';
   import { app, toast, confirm, setTheme, setStudioDark, TOOLS } from '../lib/app.svelte.js';
   import { health, runHealth } from '../lib/health.svelte.js';
   import { invoke } from '../lib/tauri.js';
   import { ago } from '../lib/format.js';
-  import { UPD, AW } from '../strings.js';
-  import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, removeAwdjoModel, mb } from '../lib/awdjo-model.svelte.js';
+  import { UPD, MD, AW } from '../strings.js';
+  import { models, refreshModels, downloadModel, removeModel } from '../lib/models.svelte.js';
+  import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
-  import { buttonState, stateLines, updateState, commitLine } from '../lib/updates.js';
+  import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
 
   let { active } = $props();
   const SECTIONS = [
@@ -21,30 +24,33 @@
 
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
+  $effect(() => { if (active && app.settingsSection === 'marki' && !album.loaded) untrack(refreshOverlay); });
 
   // ── Installed pieces (engine and model live outside the app: npm run build:local) ──
   let comps = $state(null);
   $effect(() => {
     if (!active || app.settingsSection !== 'aggornamenti') return;
-    untrack(async () => { try { comps = await invoke('components_status'); } catch { comps = null; } refreshAwdjoModel(); });
+    untrack(async () => { try { comps = await invoke('components_status'); } catch { comps = null; } refreshModels(); });
   });
   // GitHub updates: look again when the section opens.
   $effect(() => { if (active && app.settingsSection === 'aggornamenti') untrack(checkUpdates); });
   const upBtn = $derived(buttonState(upd.status, { running: upd.running, checking: upd.checking, busy: busyNow() }));
   const upLines = $derived(upd.running ? [upd.progress || UPD.updating] : stateLines(upd.status));
-  const upTone = $derived({ error: 'warn', diverged: 'warn', behind: 'info', pending: 'info', current: 'ok' }[updateState(upd.status, { running: upd.running })] || 'info');
+  const upState = $derived(updateState(upd.status, { running: upd.running }));
+  const upTone = $derived({ offline: 'warn', unconfigured: 'warn', available: 'info', pending: 'info', current: 'ok' }[upState] || 'info');
+  const upSize = $derived(sizeText(upd.status?.bytes));
   let reloading = $state(false);
   async function reloadUi() {
     reloading = true;
     try { await invoke('reload_interface'); } catch { reloading = false; }
   }
-  async function getAwdjoModel() {
-    if (await downloadAwdjoModel()) toast(AW.modelDone, 'ok');
-    else if (awdjoModel.error) toast(`${AW.modelFailed} ${awdjoModel.error}`, 'error');
+  async function getModel(id) {
+    if (await downloadModel(id)) toast(MD.done(MD.names[id]), 'ok');
+    else if (models[id].error) toast(`${MD.failed} ${models[id].error}`, 'error');
   }
-  async function dropAwdjoModel() {
-    if (!await confirm(AW.modelRemoveAsk, { yes: AW.modelRemove, no: 'Żomm', danger: true })) return;
-    await removeAwdjoModel();
+  async function dropModel(id) {
+    if (!await confirm(MD.removeAsk(MD.names[id]), { yes: MD.remove, no: MD.keep, danger: true })) return;
+    if (!await removeModel(id) && models[id].error) toast(models[id].error, 'error');
   }
   // Only the app's own version is shown; the pieces show whether they are there.
   const FROM = { installed: 'installat', bundled: 'mill-app (qadim)', dev: 'mill-proġett (żvilupp)', missing: 'mhux installat' };
@@ -107,6 +113,36 @@
       </div>
       <p class="muted small">{markCount()} watermarks installati b'kollox.</p>
 
+      <div class="h"><h2>Album cover</h2></div>
+      <p class="help">Ritratti jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
+      <div class="card form">
+        <div class="cover-row">
+          <div class="cover-thumb" aria-label="L-overlay tal-album cover">
+            {#if album.url}<img src={album.url} alt="Overlay tal-album cover" />{:else}<span class="muted small">{album.loaded ? 'L-ebda overlay' : 'Qed jgħabbi…'}</span>{/if}
+          </div>
+          <div class="cover-actions">
+            <p class="muted small">PNG, preferibbilment 1080 × 1080 bi trasparenza; kull daqs kwadru jiġi skalat.</p>
+            <div class="actions">
+              <button class="btn" type="button" disabled={album.busy} onclick={pickOverlay}>Agħżel overlay…</button>
+              {#if album.path}<button class="btn" type="button" disabled={album.busy} onclick={removeOverlay}>Neħħi</button>{/if}
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="ac-pos">Pożizzjoni tat-test</span>
+          <div class="seg" role="group" aria-labelledby="ac-pos">
+            {#each POSITIONS as [v, label]}<button type="button" aria-pressed={album.style.pos === v} onclick={() => setStyle({ pos: v })}>{label}</button>{/each}
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="ac-size">Daqs tat-titlu</span>
+          <div class="seg" role="group" aria-labelledby="ac-size">
+            {#each Object.keys(TITLE_SIZES) as v}<button type="button" aria-pressed={album.style.size === v} onclick={() => setStyle({ size: v })}>{v}</button>{/each}
+          </div>
+        </div>
+        <label class="check"><input type="color" value={album.style.color} oninput={(e) => setStyle({ color: e.currentTarget.value })} aria-label="Kulur tat-test" />Kulur tat-test<span class="muted small"> · Montserrat, titlu ExtraBold u data SemiBold, f’nofs</span></label>
+      </div>
+
     {:else if app.settingsSection === 'aggornamenti'}
       <div class="h"><h2>{UPD.title}</h2><span class="spacer"></span>
         <button class="btn" type="button" disabled={upd.checking || upd.running} onclick={checkUpdates}><Icon name="refresh" size={14} />{upd.checking ? UPD.checking : UPD.check}</button>
@@ -114,18 +150,20 @@
       </div>
       <div class="card form">
         {#if upd.status?.configured}
-          <p><strong>{UPD.branch(upd.status.branch, upd.status.head)}</strong>{#if upd.status.upstream}<span class="muted"> · {upd.status.upstream}</span>{/if}</p>
+          <p><strong>{UPD.versions(upd.status.current, upd.status.latest)}</strong></p>
         {/if}
         <div class="notice {upTone}" role="status">
-          <span>{#each upLines as line}{line}{' '}{/each}</span>
+          <span>{#if upd.running}{upd.progress || UPD.updating}{:else}{#each upLines as line}{line}{' '}{/each}{/if}</span>
         </div>
+        {#if upd.running}<div class="progress indeterminate" aria-hidden="true"><span></span></div>{/if}
         {#if upBtn.reason}<p class="help">{upBtn.reason}</p>{/if}
-        {#if upd.status?.configured && upd.status.commits?.length}
+        {#if upState === 'available'}
+          <p class="muted small">{piecesText(upd.status.pieces)}{upSize ? ` · ${UPD.size(upSize)}` : ''}</p>
+        {/if}
+        {#if upd.status?.configured && upd.status.notes && (upState === 'available' || upState === 'pending')}
           <div>
-            <p class="muted small">{UPD.waiting}</p>
-            <ul class="commits">
-              {#each upd.status.commits as c (c.hash)}<li class="mono">{commitLine(c)}</li>{/each}
-            </ul>
+            <p class="muted small">{UPD.notes}</p>
+            <p class="notes">{upd.status.notes}</p>
           </div>
         {/if}
         {#if upd.error}
@@ -133,11 +171,10 @@
             <div>
               <strong>{UPD.failed_title}</strong>
               <div>{upd.error.msg}</div>
-              {#if upd.error.detail}<pre class="logtail">{upd.error.detail}</pre><p class="help">{UPD.log_hint}</p>{/if}
+              <p class="help">{UPD.log_hint}</p>
             </div>
           </div>
         {/if}
-        {#if upd.status && !upd.status.configured}<p class="help">{UPD.setup_help}</p>{/if}
       </div>
 
       <div class="h"><h2>Komponenti</h2></div>
@@ -149,17 +186,16 @@
             <tbody>
               {#if comps.uiBad?.length}<tr><td>Interface (screens)</td><td class="bad">ma ħdimtx: {comps.uiBad.join(', ')}</td><td></td></tr>{/if}
               <tr><td>Transcription engine</td><td class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}</td><td></td></tr>
-              <tr><td>Maltese model</td><td class:bad={comps.model === 'missing'}>{pieceText(comps.model)}</td><td></td></tr>
-              <tr><td>{AW.settingsRow}</td>
-                <td>{#if awdjoModel.downloading}{AW.modelDownloading} {awdjoModel.pct}%{:else if awdjoModel.installed}imniżżel ({mb(awdjoModel.bytes)}){:else}{AW.settingsMissing}{/if}</td>
-                <td>{#if awdjoModel.known && !awdjoModel.downloading}
-                  {#if awdjoModel.installed}<button class="btn sm" type="button" onclick={dropAwdjoModel}>{AW.modelRemove}</button>
-                  {:else}<button class="btn sm" type="button" onclick={getAwdjoModel}>{AW.modelDownload}</button>{/if}
-                {/if}</td></tr>
+              {#each Object.entries(models) as [id, m] (id)}
+                <tr><td>{MD.names[id]}</td>
+                  <td class:bad={m.error}>{modelText(m)}{#if m.error} · {m.error}{/if}</td>
+                  <td>{#if modelAction(m) === 'remove'}<button class="btn sm" type="button" onclick={() => dropModel(id)}>{MD.remove}</button>
+                    {:else if modelAction(m) === 'download'}<button class="btn sm" type="button" onclick={() => getModel(id)}>{MD.download}</button>{/if}</td></tr>
+              {/each}
             </tbody>
           </table>
-          <p class="help">{AW.settingsHelp}</p>
-          <p class="help">Dawn jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna jew b’<span class="mono">npm run build:local</span>.</p>
+          <p class="help">{MD.help} {AW.settingsHelp}</p>
+          <p class="help">Il-komponenti (interface, engine) jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna.</p>
         {/if}
         {#if comps}<div class="actions"><button class="btn" type="button" disabled={reloading} onclick={reloadUi}>Erġa’ ikkarga l-interface</button></div>{/if}
       </div>
@@ -200,9 +236,12 @@
   .pieces td:first-child { color: var(--muted); font-weight: 500; }
   .pieces td.bad { color: var(--danger-fg); }
   .actions { display: flex; gap: 10px; align-items: center; }
-  .commits { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-  .logtail { margin: 8px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); font-size: 11px; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 8px; color: var(--fg); }
+  .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
   .list { overflow: hidden; }
+  .cover-row { display: flex; gap: 16px; align-items: center; }
+  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; background: repeating-conic-gradient(var(--bg-sunken) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
+  .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .cover-actions { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .themes { display: flex; gap: 12px; }
   .theme { width: 160px; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-align: left; }
   .theme[aria-checked="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }

@@ -4,7 +4,7 @@
 // can rebuild and install only what changed. Pure functions here are tested in
 // scripts/lib/pieces.test.mjs; the CLI at the bottom prints the fingerprints.
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ export const INPUTS = {
     paths: [
       'src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json',
       'src-tauri/tauri.local.json', 'src-tauri/capabilities', 'src-tauri/icons', 'src-tauri/banditur-config.json',
-      'src-tauri/binaries', 'public/fonts',
+      'src-tauri/binaries', 'src-tauri/models.json', 'public/fonts',
     ],
   },
   engine: {
@@ -66,6 +66,28 @@ const hashFile = (path) => new Promise((ok, fail) => {
   createReadStream(path).on('data', (c) => h.update(c)).on('error', fail).on('end', () => ok(h.digest('hex')));
 });
 
+/**
+ * Files whose only change in a release is the version number. That number is hashed out, so a release that
+ * touches only the screens downloads only the interface (the app keeps its own, older number; the updater
+ * records the release's version in pieces.json, see src-tauri/src/release_update.rs).
+ */
+export const VERSIONED = new Set(['package-lock.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock']);
+
+/** `text` of a VERSIONED file with Banditur's own version replaced by "0.0.0". Other files are returned as is. */
+export function withoutVersion(rel, text) {
+  const zero = (m, a, b) => `${a}0.0.0${b}`;
+  if (rel === 'package-lock.json') {
+    // The two top-level "version" fields: the root object's and packages[""]'s (both right after "name": "banditur").
+    return text.replace(/("name": "banditur",\s*"version": ")[^"]*(")/g, zero);
+  }
+  if (rel === 'src-tauri/tauri.conf.json') return text.replace(/^(\s*"version": ")[^"]*(")/m, zero);
+  if (rel === 'src-tauri/Cargo.toml') return text.replace(/^(version\s*=\s*")[^"]*(")/m, zero);
+  if (rel === 'src-tauri/Cargo.lock') return text.replace(/(name = "banditur"\nversion = ")[^"]*(")/, zero);
+  return text;
+}
+
+const hashText = (text) => createHash('sha256').update(text).digest('hex');
+
 /** SHA-256 over [name, content-hash] pairs. Entries are sorted so order never matters. */
 export function combine(entries) {
   const h = createHash('sha256');
@@ -85,7 +107,10 @@ export async function fingerprint(piece, { root = ROOT, extra = [] } = {}) {
   for (const p of spec.paths) {
     for (const rel of listFiles(root, p, spec.skip)) {
       const abs = join(root, rel);
-      entries.push([rel, spec.statOnly ? `size:${statSync(abs).size}` : await hashFile(abs)]);
+      const value = spec.statOnly ? `size:${statSync(abs).size}`
+        : VERSIONED.has(rel) ? hashText(withoutVersion(rel, readFileSync(abs, 'utf8')))
+          : await hashFile(abs);
+      entries.push([rel, value]);
     }
   }
   return combine(entries);
@@ -126,7 +151,7 @@ export function makePlan({ current, cache = {}, installed = {}, have = {}, force
   const plan = {};
 
   // An unchanged engine that is already installed is not rebuilt just because its build output was
-  // cleaned away (the in-app update removes sidecar-dist/ after installing; see scripts/update.mjs).
+  // cleaned away (the build output may be cleaned away after installing).
   const engineThere = have.engineInstalled && !!installed.engine;
   plan.engine = {
     build: forced('engine') || changed('engine') || (!have.engineBuilt && !engineThere),

@@ -9,7 +9,7 @@
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify } from '../lib/tauri.js';
   import { AW, friendlyError } from '../strings.js';
-  import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, mb } from '../lib/awdjo-model.svelte.js';
+  import { awdjoModel, refreshAwdjoModel, downloadAwdjoModel, mb } from '../lib/models.svelte.js';
   import * as Q from './awdjo/awdjo.js';
 
   let { active } = $props();

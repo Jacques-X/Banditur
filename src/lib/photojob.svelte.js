@@ -199,7 +199,8 @@ export async function retryTask(task) {
     return;
   }
   // Old persisted tasks may still carry the removed review lists; drop them.
-  const { keepFiles, skipFiles, blurryFiles, ...args } = task.args;
+  // `rejected` only names photos for the log of the first run; `gamma` (manual brightness) is kept.
+  const { keepFiles, skipFiles, blurryFiles, rejected, ...args } = task.args;
   start(task.kind, task.cmd, {
     ...args,
     includeFiles: [...files],

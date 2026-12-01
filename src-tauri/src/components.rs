@@ -1,8 +1,10 @@
 //! Where the transcription engine and the Maltese model live.
 //!
-//! They are not inside the app: `npm run build:local` copies them into
-//! `<app data>/components/{engine,model}/<version>/` and records the versions in
-//! `components/installed.json` (written last, see scripts/lib/components.mjs).
+//! They are not inside the app: the in-app update (`release_update.rs`) or `npm run build:local` puts the
+//! engine into `<app data>/components/engine/<version>/` and records the version in
+//! `components/installed.json` (written last, see scripts/lib/components.mjs). The Maltese model is
+//! downloaded on demand into `<app data>/models/maltese-whisper/` (`models.rs`); `build:local` still
+//! installs a copy into `components/model/<version>/`, which is used when nothing was downloaded.
 //! This module finds them for every sidecar launch (transcription, subtitle
 //! rendering, waveform peaks) and falls back to the copy bundled in the app
 //! (older builds) and to the project checkout (`tauri dev`).
@@ -11,7 +13,7 @@ use tauri::{AppHandle, Manager};
 
 /// Bumped by hand whenever a Rust command is added or changes shape, so a
 /// separately installed interface can tell whether this core understands it.
-pub(crate) const CORE_API: u32 = 8; // 2: process_video takes a request id; cancel_transcribe. 3: inspect_photos removed; process_images lost the review lists. 4: update_* commands. 5: fireworks commands. 6: awdjo commands. 7: make_matte; render_subtitles takes assBehind and matte. 8: yt_search
+pub(crate) const CORE_API: u32 = 11; // 2: process_video takes a request id; cancel_transcribe. 3: inspect_photos removed; process_images lost the review lists. 4: update_* commands. 5: fireworks commands. 6: awdjo commands. 7: make_matte; render_subtitles takes assBehind and matte. 8: yt_search. 9: scan_photos, photo_preview, cull_load, cull_save; process_images takes gamma and rejected. 10: album_overlay_get/set/clear; process_images takes warm and contrast. 11: update_* via GitHub releases (update_status, update_install, update_restart, update_clear_result), model_* commands, awdjo_model_* removed
 
 const MISSING_ENGINE: &str =
     "It-transcription engine mhix installata. Ħaddem “npm run build:local” fil-folder tal-proġett.";
@@ -145,13 +147,9 @@ pub(crate) fn engine_ffmpeg(app: &AppHandle) -> Option<PathBuf> {
     dirs.iter().find_map(|d| crate::ytmp3::ffmpeg_in(d))
 }
 
-/// The MLX model folder: MLX_MODEL_PATH, the components folder, the bundle, the checkout.
-fn model_source(app: &AppHandle) -> (Source, Option<PathBuf>) {
-    if let Ok(v) = std::env::var("MLX_MODEL_PATH") {
-        if !v.is_empty() {
-            return (Source::Dev, Some(PathBuf::from(v)));
-        }
-    }
+/// A usable Maltese model that is not the downloaded one: the components folder (`build:local`), the
+/// bundle (older builds), the project checkout (`tauri dev`).
+fn model_fallback(app: &AppHandle) -> (Source, Option<PathBuf>) {
     if let Some(base) = components_base(app) {
         if let Some(dir) = model_dir(&base, &read_installed(&base)) {
             return (Source::Installed, Some(dir));
@@ -167,6 +165,25 @@ fn model_source(app: &AppHandle) -> (Source, Option<PathBuf>) {
         Some(p) => (Source::Dev, Some(p)),
         None => (Source::Missing, None),
     }
+}
+
+/// The MLX model folder: MLX_MODEL_PATH, the downloaded model (`<app data>/models/maltese-whisper`, when
+/// complete), then the fallbacks of `model_fallback`.
+fn model_source(app: &AppHandle) -> (Source, Option<PathBuf>) {
+    if let Ok(v) = std::env::var("MLX_MODEL_PATH") {
+        if !v.is_empty() {
+            return (Source::Dev, Some(PathBuf::from(v)));
+        }
+    }
+    if let Some(dir) = crate::models::downloaded_dir(app, crate::models::MALTESE) {
+        return (Source::Installed, Some(dir));
+    }
+    model_fallback(app)
+}
+
+/// Another copy of the Maltese model can be used although none was downloaded (Settings: "installat (kopja lokali)").
+pub(crate) fn model_elsewhere(app: &AppHandle) -> bool {
+    std::env::var("MLX_MODEL_PATH").map(|v| !v.is_empty()).unwrap_or(false) || model_fallback(app).1.is_some()
 }
 
 /// The transcription sidecar, pointed at the installed engine and model. Used by

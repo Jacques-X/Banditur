@@ -1,0 +1,24 @@
+{
+  "repo": "Jacques-X/Banditur",
+  "models": [
+    {
+      "id": "maltese-whisper",
+      "tag": "models-v1",
+      "label": "Maltese model",
+      "files": [
+        { "name": "config.json", "asset": "maltese-whisper.config.json", "bytes": 341, "sha256": "8f45c08bdb3667e329f28fb7ad650462d9dae4a06e770038407dd0bb6ed56211" },
+        { "name": "weights.safetensors", "asset": "maltese-whisper.weights.safetensors", "bytes": 877326617, "sha256": "6db13ac9389a7409648d6d4a612980f99446708a82848447afdcb093f074e256" }
+      ]
+    },
+    {
+      "id": "nemotron-reuse",
+      "tag": "models-v1",
+      "label": "Awdjo model",
+      "files": [
+        { "name": "LICENSE", "asset": "nemotron-reuse.LICENSE", "bytes": 0, "sha256": "" },
+        { "name": "config.json", "asset": "nemotron-reuse.config.json", "bytes": 0, "sha256": "" },
+        { "name": "model.safetensors", "asset": "nemotron-reuse.model.safetensors", "bytes": 0, "sha256": "" }
+      ]
+    }
+  ]
+}

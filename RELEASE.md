@@ -1,49 +1,61 @@
 # Banditur Release Flow
 
-Checked against the local release scripts and configuration on **2026-11-27** (the shared Mac follows `main`; versions are tagged and published as GitHub releases).
+Checked against the release workflow and scripts on **2026-12-01** (from 2.4.0 on, a tag builds the release on GitHub and every Mac updates itself from it).
 
 Since 2.2.0 there is nothing to deploy: **no migrations, no backend deployment, no Vercel, no Supabase, no publishing cron.**
 `backend/` is a reference folder only (see DECISIONS.md, 2026-11-27) and is not part of a release. Shipping a version is:
-bump, commit, tag, push to `main`.
+checks, bump, commit, tag, push the tag. GitHub Actions does the rest.
 
 ## One-time setup
 
-There is no signing key any more: the signed Tauri updater was removed (DECISIONS.md → "Signed updater removed; the
-shared Mac builds from GitHub"). The one-time setup that remains is the shared Mac's (clone, GitHub token, first
-`npm run build:local`): README → "Updates on the shared Mac".
+- **Models** (once, from a Mac with `gh` logged in and `mlx-maltese-whisper-4bit/` present): `bash scripts/upload-models.sh`.
+  It downloads NVIDIA's RE-USE files, takes the local Maltese model, writes sizes and checksums into
+  `src-tauri/models.json` and creates the GitHub release **`models-v1`** (a prerelease, never "latest", so updates ignore it).
+  **Commit the filled `src-tauri/models.json`** (it is compiled into the app; until it is committed and released, the Awdjo
+  model cannot be downloaded). To ship a new version of a model: change the files, run the script with
+  `MODELS_TAG=models-v2 bash scripts/upload-models.sh` and commit; the old tag stays for older apps.
+- There is no signing key: the signed Tauri updater was removed (DECISIONS.md → "Signed updater removed…", superseded by
+  2026-12-01) and the app is ad-hoc signed by the workflow (`signingIdentity: "-"` in `src-tauri/tauri.local.json`).
+- The repository must stay public (the app downloads releases without a token). Actions needs "Read and write permissions"
+  for the workflow token (Settings → Actions → General), or the `permissions: contents: write` in `release.yml` is enough on a
+  default setup.
 
-## Build prerequisites
+## Build prerequisites (local builds and development)
 
 - Use Node.js 20.x or 22+ for the checked-in dependency locks. Install frontend dependencies with `npm install`.
 - Rust/Cargo and cmake are required for the desktop build. The packaged transcription flow
   currently targets macOS Apple Silicon and uses `install_name_tool` and `codesign`.
 - Provide `src-tauri/banditur-config.json` (copy the example: an empty `{}`). It is compiled into the binary; the app
   reads nothing from it any more, and it must never hold a key.
-- Provide `mlx-maltese-whisper-4bit/config.json` plus `weights.safetensors`. The Python `venv/` (3.10–3.13, with
-  `sidecar/requirements.txt` and PyInstaller) is created and repaired by `build:local` and the in-app update. The shared
-  Mac therefore needs **Homebrew** (which installs `python@3.13` when nothing suitable is found) or a 3.10–3.13 Python.
-  The first update after this change may take several minutes (new venv, large wheels) and shows nothing meanwhile;
-  watch `.build-cache/update.log`.
+- The Python `venv/` (3.10–3.13, with `sidecar/requirements.txt` and PyInstaller) is created and repaired by `build:local`.
+  The engine build does not need the Maltese model. The CI release builds its own venv.
 - The sidecar build finds the MLX extension (`core.cpython-*-darwin.so`) for whichever CPython the
   `venv` uses, and stops if it finds none or more than one.
 
 ## Desktop App
 
-There is no release artifact. The desktop is built on the shared Mac, from the repository, by the app itself
-(README → "Updates on the shared Mac").
+The release is built by `.github/workflows/release.yml` on a macOS runner (about 30–60 minutes). It publishes four assets on the
+tag's GitHub release: `ui.zip`, `engine.zip`, `Banditur.app.zip` and `manifest.json` (version, notes, per-piece fingerprints,
+sizes and SHA-256). Macs compare the fingerprints with what they have and download only what changed (README → Updates).
 
 ### Shipping a new version
 
-1. Run the checks (`npm run check`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when `src-tauri/` changed).
-2. Bump the version, commit, tag and push (see "Version numbers" below) to **`main`**, which the shared
-   Mac's clone follows. Nothing else is deployed.
-3. On the shared Mac, Banditur shows a dot on the Settings button within 3 hours, or at once with Settings →
-   Components → Aġġornamenti → Iċċekkja issa. Pressing **Aġġorna** pulls (fast-forward only) and builds. A change to
-   screens, the engine or the model needs no quit; a change to the app core quits, rebuilds and reopens (up to
-   15 minutes; nothing should be pressed meanwhile).
-4. If it fails, the old app stays and reopens; read the error in Settings or `.build-cache/update.log` in the clone.
-   Local edits to tracked files in the clone are stashed and put back around the pull; if they clash with the new
-   code they stay in `git stash` (`git stash list` in the clone) and the update finishes with the pulled code.
+1. Run the checks: `npm run check`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when `src-tauri/` changed.
+2. Bump the version in the five places (see "Version numbers" below) and commit it on `main`.
+3. Tag it **annotated** (the message becomes the release notes shown in Settings: write what changed, in Maltese or English):
+   `git tag -a vX.Y.Z -m "<what changed>"`.
+4. `git push origin main vX.Y.Z`. The *Release* workflow starts on the tag: tests, engine, interface, app, packing, and
+   `gh release create`. Watch it in the repository's **Actions** tab; do not run `gh release create` by hand.
+5. When it is green, the release is public. Macs see it in Settings → Aġġornamenti within 3 hours (a dot on the Settings
+   button), or at once with *Iċċekkja issa*.
+
+The workflow refuses a tag that is not `v` + the version in `package.json`. It can also be started by hand (Actions →
+Release → Run workflow, with an existing tag) to build a tag again, for instance after a runner hiccup, if nothing was published.
+
+**If the workflow fails**: nothing is published (the release is created last), so fix the cause and push the **next patch**
+version. Do not move a tag that is already on GitHub. If the run failed after the release was created (an upload error), delete
+that release in the Releases page (`gh release delete vX.Y.Z --yes`; keep the tag only if no Mac saw it, otherwise release the
+next number) and re-run.
 
 ### Version numbers
 
@@ -53,24 +65,43 @@ in `package.json`, `package-lock.json` (its two top-level `version` fields), `sr
 
 ```bash
 git commit -am "Version X.Y.Z: <what changed>"
-git tag -a vX.Y.Z -m "Banditur X.Y.Z"
+git tag -a vX.Y.Z -m "<what changed>"
 git push origin main vX.Y.Z
-gh release create vX.Y.Z --verify-tag --title "Banditur X.Y.Z" --notes "<what changed>"
 ```
 
-Never move a tag that is already on GitHub: release the next number instead. The version is shown in Settings;
-nothing else reads it.
+Never move a tag that is already on GitHub: release the next number instead. An update is offered only when the release's
+version is higher than the installed one. Only the pieces that changed are downloaded: the version number itself is left out of
+the fingerprints (`withoutVersion()` in `scripts/lib/pieces.mjs`), so a release that only touches the screens downloads only the
+interface and needs no quit; Rust or app settings bring the app; the engine only when `sidecar/`, its spec, its build script or
+its Python version changed. After an interface-only release, Settings → Components still shows the app core's older number;
+Aġġornamenti shows the release's.
+
+### The move to 2.4.0 (once)
+
+The shared Mac gets 2.4.0 the old way: it still runs the previous version's pull-and-build update, then `npm run build:local`
+records `<components>/pieces.json`. From 2.4.1 on it updates by download like every other Mac. Publish 2.4.0 itself as a
+release too (tag `v2.4.0` after `upload-models.sh`), so Macs without a clone can install it and 2.4.1 has something to compare with.
 
 ## Verification after a release
 
-- On the shared Mac, test an update both ways: push a screen-only commit and press Aġġorna (no quit); push a Rust
-  commit (quit, rebuild, reopen); break the build on purpose (the old app reopens and Settings shows the error).
+- **Update from the previous version** (a Mac running the last release, or `build:local` of it): after publishing, Settings →
+  Aġġornamenti shows the new version, what will download and its size. Press Aġġorna: the interface reloads (or the app asks,
+  closes and reopens within seconds) and Settings shows the new version and a green "Imġedded". Check each case once:
+  an interface-only change (no quit: a release where only `src/` changed besides the version), a release with a core change (confirm, quit,
+  reopen, toast "Banditur ġie aġġornat"), declining the restart ("Mhux issa": the card then offers *Erġa' ibda biex tispiċċa*),
+  and a failed download (switch Wi-Fi off during it: the old app keeps running, the card shows the error, `<components>/downloads/` is gone).
+  `<components>/update.log` has the helper's log.
+- **Models**: Settings → Komponenti lists both. On a Mac with no models, download the Maltese one from Traskrittura (progress, then a
+  transcription works) and Awdjo's from Awdjo; remove each and download again; a Mac that has the model from `build:local` shows
+  "installat (kopja lokali)". Interrupt a download (quit during it): nothing half-installed shows up.
 - Open Xogħol: create a board, add/tick/move a card, quit and reopen the app, and check it is all still there.
   Switch to Gantt, drag and resize a bar and a step bar, add a card and a step from the chart, give a card a Budget and check the totals, and save a PNG and a PDF (open both; the PDF must be one A4 page).
 - Open Kalendarju: add a campaign and a planned post, mark it *Ippubblikat*, quit and reopen, and check Home's *Issa* and *Jmiss*.
-- After `npm run build:local` with a changed core: the interface and core must agree on `CORE_API` (now 6: the fireworks commands, then the Awdjo commands); `build:local` builds both together, and Settings → Components shows a mismatch. Transcribe two videos in a row (the second starts without loading the model) and try *Ikkanċella*.
+- After `npm run build:local` with a changed core: the interface and core must agree on `CORE_API` (now 11); `build:local` builds both together, and Settings → Components shows a mismatch. Transcribe two videos in a row (the second starts without loading the model) and try *Ikkanċella*.
+- Ritratti culling: choose a real folder (RAW and JPG, ideally 1 000+ photos); the grid fills while scanning and stays smooth to scroll, bursts and out-of-focus shots are flagged, `P`/`X`/`U`/`[`/`]` and ⌘Z work, the loupe opens, the *Dawl* preview matches the made JPG, and a second run only re-makes the photo whose slider moved. Nothing may appear in the photo folder.
+- Ritratti warmth, contrast and album cover: in the loupe move *Sħana* and *Kuntrast* (the picture changes live, *Żomm biex tqabbel* shows the original, ☀ and its tooltip list the values), run, and compare the made JPG with the loupe (same colours; white stays white); change only one photo's *Sħana* and run again: only that photo is re-made. In Settings → Watermarks → Album cover choose a square PNG (a JPG or a non-square PNG is refused) and set the text position; in Ritratti press `C`: drag/zoom the photo, check the title and date against Kalendarju (an event on that day, several events, none), *Salva l-cover* → `Album cover.jpg` in the output folder (a second save gives `Album cover (2).jpg`), and its look matches the editor. Quit and reopen the folder: the cover and its *Cover* badge come back. After `npm run build:local` with a changed core, `CORE_API` must be 11 on both sides.
 - After `npm run build:local`: Settings → Components shows the app version and whether the engine and model are installed (no piece versions); open Traskrittura and transcribe a short clip.
-- Awdjo (new engine piece, so `build:local --force engine` once): the engine bundle needs no new Python package (`sidecar/reuse_mlx/` is vendored; mlx-audio, scipy and transformers must stay out, and the build script already fails when they are present). Open Video → Awdjo, download the model, clean a short stereo MOV and an MP4: the new `… (nadif)` file must sit next to the original, play in DaVinci Resolve with the same length and timecode, and the original must be untouched. Settings → Components lists *Awdjo model* with remove. Weights are downloaded, not bundled; their licence file stays in `<app data>/models/nemotron-reuse/`.
+- Awdjo (new engine piece, so `build:local --force engine` once): the engine bundle needs no new Python package (`sidecar/reuse_mlx/` is vendored; mlx-audio, scipy and transformers must stay out, and the build script already fails when they are present). Open Video → Awdjo, download the model (from the `models-v1` release), clean a short stereo MOV and an MP4: the new `… (nadif)` file must sit next to the original, play in DaVinci Resolve with the same length and timecode, and the original must be untouched. Settings → Components lists *Awdjo model* with remove. Weights are downloaded from GitHub, not bundled; their licence file stays in `<app data>/models/nemotron-reuse/`.
 - Open the installed build, resume a subtitle session, check a sample export's font/timing,
   and verify watermark/template data survives the update. The release sidecar excludes the
   optional CTC aligner, so installed word timings use Whisper rather than the dev MASRI pass.

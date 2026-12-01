@@ -1,5 +1,6 @@
 // Pure helpers for the in-app update (lib/updates.svelte.js holds the state, views/Settings.svelte the card).
-// `status` is what the Rust command `update_status` returns (src-tauri/src/source_update.rs).
+// `status` is what the Rust command `update_status` returns (src-tauri/src/release_update.rs):
+// { configured, current, latest, notes, available, pieces: {ui, core, engine}, bytes, pending, busy, fetchError, lastResult }.
 import { UPD } from '../strings.js';
 
 /** Re-check GitHub this often while the app is open. */
@@ -13,71 +14,75 @@ export function busyReason(busy = {}) {
 
 /** Is there something to tell the user about (dot on the Settings button)? */
 export function needsAttention(status) {
-  if (!status?.configured || status.building) return false;
-  return (status.behind || 0) > 0 || !!status.pending;
+  return !!status?.configured && !status.busy && !!(status.available || status.pending);
 }
 
 /**
  * The one state the card shows, most important first:
- * unconfigured | running | building | error | diverged | behind | pending | current
- * (local edits don't block: the update stashes and restores them; `dirty` only adds a note line)
+ * running | unconfigured | pending | available | offline | current
  */
 export function updateState(status, { running = false } = {}) {
-  if (running) return 'running';
+  if (running || status?.busy) return 'running';
   if (!status?.configured) return 'unconfigured';
-  if (status.building) return 'building';
-  if (status.error) return 'error';
-  if ((status.ahead || 0) > 0 && (status.behind || 0) > 0) return 'diverged';
-  if ((status.behind || 0) > 0) return 'behind';
   if (status.pending) return 'pending';
+  if (status.available) return 'available';
+  if (status.fetchError && !status.latest) return 'offline';
   return 'current';
 }
 
-/** The state line, plus a second line when GitHub could not be reached. → string[] */
+/** The state line(s). → string[] */
 export function stateLines(status, { running = false } = {}) {
   const st = updateState(status, { running });
-  const main = {
-    unconfigured: UPD.not_set_up,
-    running: UPD.building,
-    building: UPD.building,
-    error: status?.error || UPD.no_upstream,
-    diverged: UPD.diverged,
-    behind: UPD.changes(status?.behind || 0),
-    pending: UPD.pending,
-    current: UPD.up_to_date,
-  }[st];
-  const out = [main];
-  if (status?.configured && status.dirty && !running && st !== 'unconfigured') out.push(UPD.dirty);
-  if (status?.configured && status.fetchError) out.push(UPD.offline);
-  return out;
+  switch (st) {
+    case 'running': return [UPD.updating];
+    case 'unconfigured': return [UPD.not_set_up];
+    case 'pending': return [UPD.pending];
+    case 'available': return [UPD.available(status.latest)];
+    case 'offline': return [status.fetchError || UPD.offline];
+    default: return [UPD.up_to_date];
+  }
 }
 
 /** The Aġġorna button: { label, disabled, reason }. A reason is shown beside a disabled button. */
 export function buttonState(status, { running = false, checking = false, busy = '' } = {}) {
   const st = updateState(status, { running });
-  const label = running ? UPD.updating : UPD.update;
-  if (running) return { label, disabled: true, reason: '' };
+  const label = st === 'running' ? UPD.updating : st === 'pending' ? UPD.restart_now : UPD.update;
+  if (st === 'running') return { label, disabled: true, reason: running ? '' : UPD.busy_update };
   if (checking) return { label, disabled: true, reason: '' };
-  if (st === 'unconfigured' || st === 'error') return { label, disabled: true, reason: '' };
-  if (st === 'building') return { label, disabled: true, reason: UPD.busy_update };
-  if (st === 'diverged') return { label, disabled: true, reason: UPD.diverged };
+  if (st !== 'available' && st !== 'pending') return { label, disabled: true, reason: '' };
   if (busy) return { label, disabled: true, reason: busy };
-  // With nothing waiting the button still works: it pulls and says "already up to date".
   return { label, disabled: false, reason: '' };
 }
 
-/** `update-result.json` / the update://done payload → { type: 'ok' | 'error', msg, detail } for a toast or notice. */
+/** `update-result.json` (left by the restart helper) → { type: 'ok' | 'error', msg } for a toast or notice. */
 export function resultNotice(result, { ui = false } = {}) {
   if (!result || typeof result !== 'object') return null;
-  if (result.ok) return { type: 'ok', msg: (ui ? UPD.done_ok_ui : UPD.done_ok)(result.head || ''), detail: '' };
-  return { type: 'error', msg: UPD.done_bad(String(result.error || '?')), detail: String(result.logTail || '') };
+  if (result.ok) return { type: 'ok', msg: (ui ? UPD.done_ok_ui : UPD.done_ok)(result.version || '') };
+  return { type: 'error', msg: UPD.done_bad(String(result.error || '?')) };
 }
 
-/** One waiting commit as a line: "a1b2c3d  Fix the calendar". */
-export const commitLine = (c) => `${c?.hash ?? ''}  ${c?.subject ?? ''}`.trim();
+/** What the app does after `update_install`: 'restart' (a new app is staged) | 'reload' (new interface) | 'none'. */
+export function nextStep(outcome) {
+  if (outcome?.restart) return 'restart';
+  if (outcome?.ui) return 'reload';
+  return 'none';
+}
 
-/** What the app does after `update_pull` says which pieces changed: 'none' | 'restart' | 'background'. */
-export function nextStep(plan) {
-  if (!plan || !plan.work) return 'none';
-  return plan.core ? 'restart' : 'background';
+/** 12 345 678 → "12 MB"; 1.4e9 → "1.4 GB"; 0 → "". */
+export function sizeText(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(n / 1048576))} MB`;
+}
+
+/** The pieces an update will download, as words: "interface, app". */
+export function piecesText(pieces) {
+  return ['engine', 'ui', 'core'].filter((p) => pieces?.[p]).map((p) => UPD.piece[p]).join(', ');
+}
+
+/** `update://progress` { piece, pct } → the line shown while installing. */
+export function progressText(p) {
+  if (!p || !UPD.piece[p.piece]) return UPD.updating;
+  return UPD.downloading(UPD.piece[p.piece], p.pct);
 }

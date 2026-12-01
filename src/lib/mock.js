@@ -32,17 +32,27 @@ async function invoke(cmd, args) {
   await delay(60);
   switch (cmd) {
     case 'list_media_files': return Array.from({ length: 24 }, (_, i) => `${args?.path}/DSC0${100 + i}.${i % 2 ? 'JPG' : 'ARW'}`);
-    case 'cancel_photo_job':return null;
+    case 'cancel_photo_job': mockScan.cancel = true; return null;
+    case 'scan_photos': return fakeScan(args);
+    case 'photo_preview': return `${args.path.startsWith('/mock-photo/') ? args.path : mockPhotoPath(args.path)}?big`;
+    case 'cull_load': return mockCull.get(args?.dir) || '';
+    case 'cull_save': mockCull.set(args?.dir, args?.json); return null;
+    case 'album_overlay_get': return mockAlbum.set ? '/mock-overlay/overlay.png' : null;
+    case 'album_overlay_set': mockAlbum.set = true; return '/mock-overlay/overlay.png';
+    case 'album_overlay_clear': mockAlbum.set = false; return null;
+    case 'save_post_image': console.info('[mock] save_post_image', args?.byteLength ?? args?.length, 'bytes'); return null;
     case 'list_watermark_packs': return packs;
     case 'preload_transcribe': return null;
     case 'components_status': return { dir: '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 1, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();
-    case 'update_pull': return { work: true, core: new URLSearchParams(location.search).has('core'), ui: true, engine: false, model: false };
-    case 'update_run_background': fakeUpdate(); return null;
-    case 'update_and_restart': console.info('[mock] the app would quit, rebuild and reopen'); return null;
+    case 'update_install': return fakeInstall();
+    case 'update_restart': console.info('[mock] the app would quit, swap in the new app and reopen'); return null;
     case 'update_clear_result': mockUpdate.lastResult = null; return null;
+    case 'model_status': return mockModelStatus();
+    case 'model_download': return fakeModelDownload(args?.id);
+    case 'model_remove': mockModels[args?.id].installed = false; return null;
     case 'list_post_templates': return [{ id: 'awguri', name: 'Awguri', zones: [{ id: 'z1', label: 'Isem', x: 80, y: 1090, w: 920, h: 120, maxSize: 96, minSize: 40, case: 'upper', color: '#FFFFFF' }, { id: 'z2', label: 'Linja 2', x: 80, y: 1220, w: 920, h: 70, maxSize: 44, minSize: 24, color: '#C9A34E', optional: true }] }];
     case 'get_post_template_overlay': return overlayDataUrl();
     case 'process_images': return fakeRun('done', { processed: 212, failed: 2, duplicates: 0, output_dir: args.outputDir, elapsed_ms: 9000 });
@@ -58,9 +68,6 @@ async function invoke(cmd, args) {
     case 'cancel_fireworks': return null;
     case 'make_matte': fakeMatte(args); return null;
     case 'read_lut': return mockCube();
-    case 'awdjo_model_status': return { installed: mockAwdjo.model, dir: '~/Library/Application Support/app.banditur.desktop/models/nemotron-reuse', bytes: mockAwdjo.model ? 38_600_000 : 0 };
-    case 'awdjo_model_download': return fakeAwdjoModel();
-    case 'awdjo_model_remove': mockAwdjo.model = false; return null;
     case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(p));
     case 'awdjo_run': fakeAwdjo(args); return null;
     case 'cancel_awdjo': mockAwdjo.cancel = true; return null;
@@ -70,21 +77,107 @@ async function invoke(cmd, args) {
   }
 }
 
-// Updates from GitHub: three commits waiting until the fake update has run (`&core` makes it ask to restart).
-const mockUpdate = { behind: 3, lastResult: null };
+// Updates from GitHub releases: 2.4.1 waits (interface + engine; `?core` adds the app, which asks to restart;
+// `?offline` shows the failed check) until the fake install has run.
+const mockUpdate = { done: false, staged: false, lastResult: null };
+const mockQuery = new URLSearchParams(location.search);
 function mockUpdateStatus() {
-  const commits = [['a1b2c3d', 'Kalendarju: uri l-avvenimenti tal-gurnata'], ['4e5f6a7', 'Posts: iktar spazju taħt il-caption'], ['9c8d7e6', 'Fix: l-export tar-rapport']].slice(0, mockUpdate.behind);
+  const core = mockQuery.has('core');
+  const waiting = !mockUpdate.done && !mockUpdate.staged;
+  const offline = mockQuery.has('offline');
   return {
-    configured: true, root: '/Users/x/Banditur', branch: 'stable', upstream: 'origin/stable', head: 'f00ba12',
-    behind: mockUpdate.behind, ahead: 0, commits: commits.map(([hash, subject]) => ({ hash, subject })),
-    dirty: false, pending: false, building: false, lastResult: mockUpdate.lastResult, fetchError: null, error: null,
+    configured: true, current: mockUpdate.done ? '2.4.1' : '2.4.0', latest: offline ? null : '2.4.1',
+    notes: offline ? '' : 'Ritratti: cull, dawl u kuntrast, album cover.\nL-aġġornamenti jinżlu minn GitHub.',
+    available: waiting && !offline, pieces: { ui: true, core, engine: false }, bytes: core ? 61_000_000 : 3_000_000,
+    pending: mockUpdate.staged, busy: false, fetchError: offline ? 'Ma stajtx nilħaq GitHub. Iċċekkja l-internet.' : null, lastResult: mockUpdate.lastResult,
   };
 }
-async function fakeUpdate() {
-  await delay(2500);
-  mockUpdate.behind = 0;
-  mockUpdate.lastResult = { ok: true, at: new Date().toISOString(), head: '9c8d7e6' };
-  emit('update://done', mockUpdate.lastResult);
+async function fakeInstall() {
+  const core = mockQuery.has('core');
+  for (const piece of core ? ['ui', 'core'] : ['ui']) {
+    for (let pct = 0; pct <= 100; pct += 25) { await delay(150); emit('update://progress', { piece, pct }); }
+  }
+  if (core) mockUpdate.staged = true; else mockUpdate.done = true;
+  return { restart: core, ui: true };
+}
+
+// The models: the Maltese one starts downloaded (`?maltese=missing` starts without it); Awdjo's follows `?awdjo=ready`.
+const mockModels = {
+  'maltese-whisper': { installed: mockQuery.get('maltese') !== 'missing', bytes: 877_326_958, label: 'Maltese model', elsewhere: mockQuery.get('maltese') === 'local' },
+  'nemotron-reuse': { installed: mockQuery.get('awdjo') === 'ready', bytes: 38_600_000, label: 'Awdjo model', elsewhere: false },
+};
+function mockModelStatus() {
+  return Object.entries(mockModels).map(([id, m]) => ({
+    id, label: m.label, installed: m.installed, bytes: m.installed ? m.bytes : 0, published: true,
+    elsewhere: m.elsewhere && !m.installed, dir: `~/Library/Application Support/app.banditur.desktop/models/${id}`,
+  }));
+}
+async function fakeModelDownload(id) {
+  for (let i = 0; i <= 100; i += 10) { await delay(120); emit('model-download', { id, type: 'progress', value: i }); }
+  mockModels[id].installed = true;
+  emit('model-download', { id, type: 'done' });
+}
+
+// Ritratti culling: 24 photos, two bursts (3 and 2 photos), two blurry ones, two dark ones; thumbnails are drawn SVGs.
+const mockScan = { cancel: false };
+// Album cover: the overlay starts set (a 1080 × 1080 frame with a clear middle); Settings can remove and choose it again.
+const mockAlbum = { set: true };
+function mockAlbumOverlay() {
+  const c = document.createElement('canvas');
+  c.width = 1080; c.height = 1080;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(31,44,69,0.9)';
+  g.fillRect(0, 0, 1080, 90); g.fillRect(0, 0, 90, 1080); g.fillRect(990, 0, 90, 1080); g.fillRect(0, 700, 1080, 380);
+  g.fillStyle = '#C9A34E'; g.fillRect(90, 90, 900, 6); g.fillRect(90, 694, 900, 6);
+  return c.toDataURL('image/png');
+}
+// Two events on the day the mock photos were taken (2023-11-14), so the cover's title and date have something to pick from.
+function seedMockCalendar() {
+  try {
+    const key = 'banditur_calendar', db = JSON.parse(localStorage.getItem(key) || 'null') || { version: 1, events: [] }; // no labels key: the store then uses its default labels
+    if (db.events.some((e) => String(e.id).startsWith('mock-cover'))) return;
+    const profile = localStorage.getItem('banditur_profile_id') || 'main';
+    const base = { profile_id: profile, allDay: false, label: '', location: '', description: '', repeat: null, revision: 0, created_at: '2023-11-01T00:00:00Z', updated_at: '2023-11-01T00:00:00Z' };
+    db.events.push({ ...base, id: 'mock-cover-1', title: 'Purċissjoni ta’ San Ġorġ', start: '2023-11-14T18:00', end: '2023-11-14T20:00' });
+    db.events.push({ ...base, id: 'mock-cover-2', title: 'Quddiesa tal-Festa', start: '2023-11-14T09:30', end: '2023-11-14T10:30' });
+    localStorage.setItem(key, JSON.stringify(db));
+  } catch { /* storage unavailable */ }
+}
+const mockCull = new Map();
+const mockPhotoPath = (p) => `/mock-photo/${(String(p).match(/(\d+)\.[A-Za-z]+$/)?.[1] || '100') - 100}`;
+const mockHex = (n) => n.toString(16).padStart(16, '0');
+async function fakeScan({ inputDir, source, jobId }) {
+  mockScan.cancel = false;
+  const ext = source === 'jpg' ? 'JPG' : 'ARW';
+  const mask = (1n << 64n) - 1n;
+  const dupOf = { 4: 3, 5: 3, 11: 10 };
+  const blurry = new Set([7, 15]), dark = new Set([18, 19]);
+  const total = 24;
+  let count = 0;
+  for (let i = 0; i < total; i++) {
+    await delay(45);
+    if (mockScan.cancel) { emit('photo-scan-done', { id: jobId, count, cancelled: true }); return null; }
+    const base = dupOf[i] ?? i;
+    const hash = ((BigInt(base + 1) * 0x9e3779b97f4a7c15n) & mask) ^ (dupOf[i] ? 1n << BigInt(i) : 0n);
+    const hashV = ((BigInt(base + 1) * 0xc2b2ae3d27d4eb4fn) & mask) ^ (dupOf[i] ? 1n << BigInt(i + 8) : 0n);
+    const portrait = i % 5 === 2;
+    emit('photo-scan', { id: jobId, i, total, item: {
+      name: `DSC0${100 + i}.${ext}`, path: `${inputDir}/DSC0${100 + i}.${ext}`, hash: mockHex(hash), hash_v: mockHex(hashV),
+      sharp: blurry.has(i) ? 8 + i : dupOf[i] ? 120 + i * 9 : 160 + (i * 37) % 140, median: dark.has(i) ? 35 + i : 105 + (i * 13) % 40,
+      w: portrait ? 4000 : 6000, h: portrait ? 6000 : 4000, taken: 1_700_000_000 + (dupOf[i] ? (base * 600) + (i - base) : i * 600),
+      size: 8_000_000 + i * 1000, mtime: 1_700_000_000 + i, thumb: `/mock-photo/${i}`,
+    } });
+    count++;
+  }
+  emit('photo-scan-done', { id: jobId, count, cancelled: false });
+  return null;
+}
+/** A coloured picture standing in for photo N (dark for the dark ones); `big` makes it larger. */
+function mockPhotoSvg(n, big) {
+  const hue = (n * 47) % 360, dark = n === 18 || n === 19;
+  const w = big ? 1200 : 360, h = big ? 800 : 240;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 360 240"><rect width="360" height="240" fill="hsl(${hue} 45% ${dark ? 14 : 46}%)"/><circle cx="${90 + (n % 5) * 40}" cy="110" r="60" fill="hsl(${(hue + 40) % 360} 55% ${dark ? 24 : 62}%)"/><rect x="0" y="180" width="360" height="60" fill="hsl(${hue} 30% ${dark ? 9 : 30}%)"/><text x="12" y="34" font-family="sans-serif" font-size="22" fill="#fff" opacity=".85">${100 + n}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
 async function fakeRun(doneEvent, payload) {
@@ -184,13 +277,7 @@ async function fakeFireworksRender(args) {
 }
 
 // Awdjo: the model starts missing (?awdjo=ready starts with it); a file named *fail* fails, *nosound* has no sound.
-const mockAwdjo = { model: new URLSearchParams(location.search).get('awdjo') === 'ready', cancel: false, taken: new Set(['/Users/jacques/Movies/festa/A001 (nadif).mov']) };
-async function fakeAwdjoModel() {
-  for (let i = 0; i <= 100; i += 10) { await delay(120); emit('awdjo-model', { type: 'progress', value: i }); }
-  mockAwdjo.model = true;
-  emit('awdjo-model', { type: 'done' });
-  return null;
-}
+const mockAwdjo = { cancel: false, taken: new Set(['/Users/jacques/Movies/festa/A001 (nadif).mov']) };
 async function fakeAwdjo(args) {
   const id = args?.requestId, { path, output } = args?.job || {};
   mockAwdjo.cancel = false;
@@ -211,6 +298,7 @@ async function fakeAwdjo(args) {
 }
 
 export function installMock() {
+  seedMockCalendar();
   setMock({
     invoke,
     listen: async (ev, h) => {
@@ -230,6 +318,8 @@ export function installMock() {
     fileSrc: path => {
       const p = String(path);
       if (p.startsWith('/icon')) return p;
+      if (p.startsWith('/mock-overlay/')) return mockAlbumOverlay();
+      if (p.startsWith('/mock-photo/')) return mockPhotoSvg(+p.slice(12).split('?')[0] || 0, p.includes('?big'));
       if (p.startsWith('/mock-matte/')) return mockMatteUrl();
       if (p.endsWith('festa-2026-intervista.mp4')) return '/mock-festa.mp4';
       return '';

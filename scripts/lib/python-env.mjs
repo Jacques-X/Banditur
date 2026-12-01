@@ -1,5 +1,4 @@
-// The engine's Python environment (<root>/venv), made self-healing. Used by scripts/update.mjs (the in-app update)
-// and scripts/build-local.mjs. Pure decisions first (tested in python-env.test.mjs), then `ensurePythonEnv`, which
+// The engine's Python environment (<root>/venv), made self-healing. Used by scripts/build-local.mjs. Pure decisions first (tested in python-env.test.mjs), then `ensurePythonEnv`, which
 // takes its effects as injectable steps, then `realPythonEnv`, the steps that spawn real processes.
 //
 // Why a supported range: mlx-whisper, onnxruntime and PyInstaller publish arm64 macOS wheels for CPython 3.10-3.13.
@@ -221,7 +220,7 @@ function runCaptured(cmd, args, { cwd, env, emit }) {
 }
 
 /**
- * The real steps for `root`. Output goes to `logFile` when given (the update), else to the terminal.
+ * The real steps for `root`. Output goes to `logFile` when given, else to the terminal.
  * `pathEnv` is the PATH to search (default process.env.PATH).
  */
 export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH, log = () => {} } = {}) {

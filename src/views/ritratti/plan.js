@@ -8,6 +8,10 @@
 //     With `keepJpg` the old way: convert_raw_batch into "<folder>-jpg" (full size, quality 95, kept),
 //     then process_images from there
 //   both kinds in the folder → the user picks which to use (`use`)
+//   with a culling grid (`cull` = { include, rejected, gamma, warm, contrast } from cull.js `runSelection`): the decisions are
+//     frozen, so the run is always process_images with `includeFiles`, no duplicate/blur checks of its own, a gamma per photo
+//     with a manual brightness, and a warmth / contrast per photo that has one (all by file name). Without a scan (`cull`
+//     null) it behaves as before, with Rust deciding
 
 export const RAW_EXT = ['arw', 'cr2', 'cr3', 'nef', 'orf', 'rw2', 'dng', 'raf'];
 export const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'bmp', 'webp'];
@@ -31,14 +35,15 @@ export function sourceOf({ raw, images }, use) {
   return raw ? 'raw' : images ? 'jpg' : null;
 }
 
-/** "Neħħi l-mċajpra": the sharpness limit for each level (see sharpness() in image_processor.rs). */
-export const BLUR_LEVELS = { light: 10, normal: 25, strict: 50 };
+import { BLUR_LEVELS } from './cull.js';
+/** "Neħħi l-mċajpra": the sharpness limit for each level (see sharpness() in image_processor.rs); the numbers live in cull.js. */
+export { BLUR_LEVELS };
 
 export const jpgFolderOf = (input) => `${input.replace(/[\\/]+$/, '')}-jpg`;
 
 /**
  * → { steps: [{ kind, cmd, args }], keptJpg?: folder } or { error }
- * opts: { input, output, counts, use, watermark, watermarkId, quality, maxDim, dedupe, blur (null | 'light' | 'normal' | 'strict'), bright (lift dark photos toward neutral), keepJpg }
+ * opts: { cull (null | { include: paths, rejected: names, gamma: { name: gamma }, warm: { name: -100..100 }, contrast: { name: -100..100 } }), input, output, counts, use, watermark, watermarkId, quality, maxDim, dedupe, blur (null | 'light' | 'normal' | 'strict'), bright (lift dark photos toward neutral), keepJpg }
  */
 export function planRun(o) {
   if (!o.input) return { error: 'Agħżel il-folder tar-ritratti.' };
@@ -46,21 +51,41 @@ export function planRun(o) {
   if (!source) return { error: 'F’dan il-folder m’hemmx ritratti jew files RAW.' };
   const output = o.output || `${o.input.replace(/[\\/]+$/, '')}-riżultat`;
   const quality = Number(o.quality), maxDim = Number(o.maxDim);
+  const cull = o.cull || null;
+  if (cull && !cull.include?.length) return { error: 'L-ebda ritratt miżmum biex jiġi pproċessat.' };
+  // What the culling grid decided, for photos named by `rename` (the RAW → JPG step renames them).
+  const culled = (rename = (x) => x) => {
+    if (!cull) return {};
+    const byName = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [rename(k, true), v]));
+    const gamma = byName(cull.gamma), warm = byName(cull.warm), contrast = byName(cull.contrast);
+    return {
+      includeFiles: cull.include.map((p) => rename(p)),
+      skipDuplicates: false,
+      minSharpness: null,
+      ...(Object.keys(gamma).length ? { gamma } : {}),
+      ...(Object.keys(warm).length ? { warm } : {}),
+      ...(Object.keys(contrast).length ? { contrast } : {}),
+      ...(cull.rejected?.length ? { rejected: [...cull.rejected] } : {}),
+    };
+  };
   const process = (inputDir, extra = {}) => ({
     kind: 'marka', cmd: 'process_images',
     args: { inputDir, outputDir: output, watermarkId: o.watermark ? o.watermarkId || '' : '', watermark: !!o.watermark, quality, maxDim, skipDuplicates: !!o.dedupe, minSharpness: o.blur ? BLUR_LEVELS[o.blur] ?? null : null, autoBright: !!o.bright, ...extra },
   });
-  if (source === 'jpg') return { steps: [process(o.input, { source: 'jpg' })] };
-  if (!o.watermark && !o.dedupe && !o.blur && !o.bright) {
+  if (source === 'jpg') return { steps: [process(o.input, { source: 'jpg', ...culled() })] };
+  if (!cull && !o.watermark && !o.dedupe && !o.blur && !o.bright) {
     return { steps: [{ kind: 'raw', cmd: 'convert_raw_batch', args: { inputDir: o.input, outputDir: output, quality, maxDim } }] };
   }
-  if (!o.keepJpg) return { steps: [process(o.input, { source: 'raw' })] };
+  if (!o.keepJpg) return { steps: [process(o.input, { source: 'raw', ...culled() })] };
   const jpg = jpgFolderOf(o.input);
+  // convert_raw_batch writes <stem>.jpg into the kept folder, so the chosen files are renamed to match
+  const toJpg = (x) => `${jpg}/${(x.split(/[\\/]/).pop() || x).replace(/\.[^.]+$/, '')}.jpg`;
+  const toJpgName = (x, isName) => (isName ? toJpg(x).split('/').pop() : toJpg(x));
   return {
     keptJpg: jpg,
     steps: [
       { kind: 'raw', cmd: 'convert_raw_batch', args: { inputDir: o.input, outputDir: jpg, quality: 95, maxDim: 0 } },
-      process(jpg, { source: 'jpg' }),
+      process(jpg, { source: 'jpg', ...culled(toJpgName) }),
     ],
   };
 }

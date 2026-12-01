@@ -2,7 +2,8 @@
 // versioned copies of the engine and model plus installed.json saying which
 // version the app uses. All writes go beside the target first and switch over
 // at the end, so an interrupted copy never leaves a broken piece in use.
-// The Rust side reads the same layout (src-tauri/src/components.rs).
+// The Rust side reads the same layout (src-tauri/src/components.rs) and the in-app update writes it
+// (src-tauri/src/release_update.rs).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -28,23 +29,27 @@ export function readInstalled(dir) {
 }
 
 /**
- * source.json → { root, recordedAt } : where the clone that built the installed pieces lives, so the app
- * can check it for updates. Written by every real build. Missing, unreadable or malformed → null.
+ * pieces.json → { version?, ui?, core?, engine? }: the version and the fingerprints (scripts/lib/pieces.mjs) of what
+ * is installed on this Mac. The in-app update (src-tauri/src/release_update.rs) compares the release manifest with
+ * it; `build:local` writes it after a build so a local build is recognised. Missing or unreadable → {}.
  */
-export function readSource(dir) {
+export function readPieces(dir) {
   try {
-    const d = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
-    if (!d || typeof d.root !== 'string' || !d.root.startsWith('/')) return null;
-    return { root: d.root, recordedAt: typeof d.recordedAt === 'string' ? d.recordedAt : null };
-  } catch { return null; }
+    const d = JSON.parse(readFileSync(join(dir, 'pieces.json'), 'utf8'));
+    const out = {};
+    for (const k of ['version', 'ui', 'core', 'engine']) if (typeof d[k] === 'string' && d[k]) out[k] = d[k];
+    return out;
+  } catch { return {}; }
 }
 
-/** Atomic (temporary file, then rename), like installed.json. */
-export function writeSource(dir, root, now = new Date()) {
+/** Read-modify-write, atomic (temporary file, then rename). Only the keys in `patch` change; others are kept. */
+export function writePieces(dir, patch) {
+  const next = { ...readPieces(dir) };
+  for (const [k, v] of Object.entries(patch)) if (typeof v === 'string' && v) next[k] = v;
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, 'source.json.tmp');
-  writeFileSync(tmp, `${JSON.stringify({ root: root.length > 1 ? root.replace(/\/+$/, '') : root, recordedAt: now.toISOString() }, null, 2)}\n`);
-  renameSync(tmp, join(dir, 'source.json'));
+  const tmp = join(dir, 'pieces.json.tmp');
+  writeFileSync(tmp, `${JSON.stringify({ version: '', ui: '', core: '', engine: '', ...next }, null, 2)}\n`);
+  renameSync(tmp, join(dir, 'pieces.json'));
 }
 
 /** Written last, through a temporary file, so it is never half-written. */

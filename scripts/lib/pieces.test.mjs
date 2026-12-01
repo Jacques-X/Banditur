@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fingerprint, fingerprintAll, makePlan, describePlan, listFiles, treeHash } from './pieces.mjs';
-import { installPiece, readInstalled, writeInstalled, prune, readSource, writeSource } from './components.mjs';
+import { installPiece, readInstalled, writeInstalled, prune, readPieces, writePieces } from './components.mjs';
 
 function project() {
   const root = mkdtempSync(join(tmpdir(), 'bt-pieces-'));
@@ -152,18 +152,20 @@ test('installPiece: a missing source changes nothing; unreadable installed.json 
   rmSync(dir, { recursive: true });
 });
 
-test('source.json: written atomically, read leniently', () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'bt-src-')), 'components');
-  assert.equal(readSource(dir), null);
-  writeSource(dir, '/Users/x/Banditur', new Date('2026-11-24T10:00:00Z'));
-  assert.deepEqual(readSource(dir), { root: '/Users/x/Banditur', recordedAt: '2026-11-24T10:00:00.000Z' });
-  assert.ok(!existsSync(join(dir, 'source.json.tmp')));
-  writeFileSync(join(dir, 'source.json'), '{ nope');
-  assert.equal(readSource(dir), null);
-  writeFileSync(join(dir, 'source.json'), JSON.stringify({ root: 'relative/path' }));
-  assert.equal(readSource(dir), null);
-  writeFileSync(join(dir, 'source.json'), JSON.stringify({ root: '/ok' }));
-  assert.deepEqual(readSource(dir), { root: '/ok', recordedAt: null });
+test('pieces.json: written atomically, only the given keys change, read leniently', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bt-pc-'));
+  assert.deepEqual(readPieces(dir), {});
+  writePieces(dir, { engine: 'e1', ui: 'u1' });
+  assert.deepEqual(readPieces(dir), { engine: 'e1', ui: 'u1' });
+  writePieces(dir, { ui: 'u2', core: 'c1', version: '2.4.0' });
+  assert.deepEqual(readPieces(dir), { version: '2.4.0', ui: 'u2', core: 'c1', engine: 'e1' });
+  writePieces(dir, { ui: undefined, core: '' });
+  assert.equal(readPieces(dir).ui, 'u2', 'empty values leave the old one');
+  assert.ok(!existsSync(join(dir, 'pieces.json.tmp')));
+  writeFileSync(join(dir, 'pieces.json'), '{ nope');
+  assert.deepEqual(readPieces(dir), {});
+  writeFileSync(join(dir, 'pieces.json'), JSON.stringify({ version: 7, ui: 'x', extra: 1 }));
+  assert.deepEqual(readPieces(dir), { ui: 'x' });
   rmSync(dir, { recursive: true });
 });
 
@@ -178,4 +180,19 @@ test('plan: cleaned build output does not force a rebuild of an unchanged, insta
   assert.deepEqual([changed.engine.build, changed.core.build], [true, true]);
   const bare = makePlan({ current: same, cache: c, installed: { model: 1 }, have: { ...cleaned, engineInstalled: false, appInstalled: false }, uiLoader: true });
   assert.deepEqual([bare.engine.build, bare.core.build], [true, true]);
+});
+
+test('a version bump alone does not change a fingerprint', async () => {
+  const { withoutVersion } = await import('./pieces.mjs');
+  const lock = (v) => `{\n  "name": "banditur",\n  "version": "${v}",\n  "packages": {\n    "": {\n      "name": "banditur",\n      "version": "${v}",\n      "dependencies": { "x": "1" }\n    },\n    "node_modules/x": { "version": "1.2.3" }\n  }\n}\n`;
+  assert.equal(withoutVersion('package-lock.json', lock('2.4.0')), withoutVersion('package-lock.json', lock('2.4.1')));
+  assert.match(withoutVersion('package-lock.json', lock('2.4.0')), /"version": "1\.2\.3"/, 'other packages keep their version');
+  const conf = (v) => `{\n  "productName": "Banditur",\n  "version": "${v}",\n  "identifier": "app.banditur.desktop"\n}\n`;
+  assert.equal(withoutVersion('src-tauri/tauri.conf.json', conf('2.4.0')), withoutVersion('src-tauri/tauri.conf.json', conf('3.0.0')));
+  const toml = (v) => `[package]\nname = "banditur"\nversion = "${v}"\nedition = "2021"\n\n[dependencies]\nserde = { version = "1" }\n`;
+  assert.equal(withoutVersion('src-tauri/Cargo.toml', toml('2.4.0')), withoutVersion('src-tauri/Cargo.toml', toml('2.4.1')));
+  const lockfile = (v) => `[[package]]\nname = "banditur"\nversion = "${v}"\n\n[[package]]\nname = "zip"\nversion = "4.0.0"\n`;
+  assert.equal(withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.0')), withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.1')));
+  assert.match(withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.0')), /name = "zip"\nversion = "4\.0\.0"/);
+  assert.equal(withoutVersion('src/main.js', 'version = "2"'), 'version = "2"', 'other files are untouched');
 });

@@ -7,7 +7,6 @@ import {
   parsePythonVersion, isSupported, minorOf, candidatePaths, pickPython, requiredImports, planEnv, describeEnv,
   explainPipFailure, noPythonMessage, planPythonEnv, ensurePythonEnv, BUILD_TOOLS,
 } from './python-env.mjs';
-import { depsToInstall } from './update.mjs';
 
 test('parsePythonVersion and isSupported: 3.10 to 3.13 only', () => {
   assert.deepEqual(parsePythonVersion('Python 3.13.5\n'), { major: 3, minor: 13, patch: 5, text: '3.13.5' });
@@ -71,15 +70,6 @@ test('describeEnv and messages are plain', () => {
   assert.match(noPythonMessage(false), /No Python 3\.10–3\.13 found\. Install one: brew install python@3\.13/);
   assert.match(explainPipFailure('ERROR: No matching distribution found for onnxruntime>=1.18', '3.15.0'), /^pip could not install onnxruntime for Python 3\.15\.0/);
   assert.match(explainPipFailure('boom', null), /pip install failed/);
-});
-
-test('depsToInstall: a different Python (major.minor) means pip; a patch release does not', () => {
-  const have = { nodeModules: true, venv: true };
-  const base = { lock: 'a', req: 'b' };
-  assert.deepEqual(depsToInstall({ saved: { ...base, python: '3.13.1' }, current: { ...base, python: '3.13.2' }, have }), { npm: false, pip: false });
-  assert.deepEqual(depsToInstall({ saved: { ...base, python: '3.13.1' }, current: { ...base, python: '3.12.4' }, have }), { npm: false, pip: true });
-  assert.deepEqual(depsToInstall({ saved: base, current: { ...base, python: '3.12.4' }, have }), { npm: false, pip: false }, 'first record only');
-  assert.deepEqual(depsToInstall({ saved: { ...base, python: '3.13.1' }, current: { ...base, python: null }, have }), { npm: false, pip: false });
 });
 
 // ── ensurePythonEnv with fake steps over a real temporary folder ────────────

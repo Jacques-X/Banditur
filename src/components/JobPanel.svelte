@@ -32,7 +32,8 @@
   {:else}
     <div class="empty idle"><Icon name="image" size={30} stroke={1.4} /><span>{idle}</span></div>
   {/if}
-  {#each photoTasks.filter(t=>kinds.includes(t.kind) && t.state!=='running').slice(0,6) as t (t.id)}
+  <!-- finished runs are not listed: only those waiting, failed or stopped, which have something to do -->
+  {#each photoTasks.filter(t=>kinds.includes(t.kind) && !['running','done'].includes(t.state)).slice(0,6) as t (t.id)}
     <div class="notice"><span>{t.name} · {({queued:'Fil-queue',done:'Lest',failed:'Hemm files li fallew',interrupted:'Ġie interrott',cancelled:'Ikkanċellat'})[t.state]}</span>{#if t.state==='queued'}<button class="link" onclick={()=>cancelTask(t)}>Neħħi mill-queue</button>{:else if ['failed','cancelled','interrupted'].includes(t.state)}<button class="link" onclick={()=>retryTask(t)}>Erġa’ pprova dawk li fadal</button>{/if}</div>
   {/each}
   {#if mine && job.log.length}

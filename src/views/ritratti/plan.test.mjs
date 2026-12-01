@@ -62,12 +62,12 @@ test('a mixed folder uses what was chosen; empty input and empty folders are err
 
 test('blur: sensitivity becomes a limit, RAW is not converted straight any more', () => {
   const r = planRun({ ...base, counts: { raw: 0, images: 4 }, watermark: false, dedupe: false, blur: 'strict' });
-  assert.equal(r.steps[0].args.minSharpness, 50);
+  assert.equal(r.steps[0].args.minSharpness, 90);
   assert.equal('blurryFiles' in r.steps[0].args, false);
   assert.equal(planRun({ ...base, counts: { raw: 0, images: 4 }, watermark: false, dedupe: false, blur: null }).steps[0].args.minSharpness, null);
   const raw = planRun({ ...base, counts: { raw: 5, images: 0 }, watermark: false, dedupe: false, blur: 'normal' });
   assert.equal(raw.steps.length, 1); // RAW goes straight through the filter
-  assert.equal(raw.steps[0].args.minSharpness, 25);
+  assert.equal(raw.steps[0].args.minSharpness, 45);
   assert.equal(raw.steps[0].args.source, 'raw');
 });
 
@@ -98,4 +98,47 @@ test('previewFiles takes the first files of the kind in use', () => {
   const files = ['/a/1.ARW', '/a/2.JPG', '/a/3.arw', '/a/4.png', '/a/5.txt'];
   assert.deepEqual(previewFiles(files, 'raw'), ['/a/1.ARW', '/a/3.arw']);
   assert.deepEqual(previewFiles(files, 'jpg', 1), ['/a/2.JPG']);
+});
+
+test('with a culling grid the run is process_images with the frozen choices', () => {
+  const cull = { include: ['/p/Festa/a.ARW', '/p/Festa/b.ARW'], rejected: ['c.ARW'], gamma: { 'a.ARW': 0.7 } };
+  // RAW, nothing else asked: still process_images (convert_raw_batch cannot take a list)
+  const r = planRun({ ...base, counts: { raw: 3, images: 0 }, watermark: false, dedupe: true, blur: 'normal', cull });
+  assert.deepEqual(r.steps.map((s) => s.cmd), ['process_images']);
+  const a = r.steps[0].args;
+  assert.deepEqual(a.includeFiles, cull.include);
+  assert.equal(a.skipDuplicates, false);
+  assert.equal(a.minSharpness, null);
+  assert.deepEqual(a.gamma, { 'a.ARW': 0.7 });
+  assert.deepEqual(a.rejected, ['c.ARW']);
+  assert.equal(a.source, 'raw');
+  // no manual brightness / no rejects: the keys are left out
+  const plain = planRun({ ...base, counts: { raw: 0, images: 2 }, watermark: false, cull: { include: ['/p/Festa/a.jpg'], rejected: [], gamma: {} } });
+  assert.equal('gamma' in plain.steps[0].args, false);
+  assert.equal('rejected' in plain.steps[0].args, false);
+  // a run without a scan stays as before
+  assert.equal('includeFiles' in planRun({ ...base, counts: { raw: 0, images: 2 }, watermark: false }).steps[0].args, false);
+  assert.ok(planRun({ ...base, counts: { raw: 0, images: 2 }, cull: { include: [], rejected: [], gamma: {} } }).error);
+});
+
+test('culling with "keep the JPGs" points the second step at the converted files', () => {
+  const cull = { include: ['/p/Festa/a.ARW'], rejected: [], gamma: { 'a.ARW': 0.8 } };
+  const r = planRun({ ...base, counts: { raw: 2, images: 0 }, watermark: true, keepJpg: true, cull });
+  assert.deepEqual(r.steps[1].args.includeFiles, ['/p/Festa-jpg/a.jpg']);
+  assert.deepEqual(r.steps[1].args.gamma, { 'a.jpg': 0.8 });
+});
+
+test('warmth and contrast go to process_images by file name, and follow the renamed files', () => {
+  const cull = { include: ['/p/Festa/a.ARW'], rejected: [], gamma: {}, warm: { 'a.ARW': 20 }, contrast: { 'a.ARW': -10 } };
+  const direct = planRun({ ...base, counts: { raw: 2, images: 0 }, watermark: false, cull }).steps[0].args;
+  assert.deepEqual(direct.warm, { 'a.ARW': 20 });
+  assert.deepEqual(direct.contrast, { 'a.ARW': -10 });
+  assert.equal('gamma' in direct, false);
+  const kept = planRun({ ...base, counts: { raw: 2, images: 0 }, watermark: true, keepJpg: true, cull }).steps[1].args;
+  assert.deepEqual(kept.warm, { 'a.jpg': 20 });
+  assert.deepEqual(kept.contrast, { 'a.jpg': -10 });
+  // none: the keys are left out
+  const none = planRun({ ...base, counts: { raw: 0, images: 2 }, watermark: false, cull: { include: ['/p/Festa/a.jpg'], rejected: [], gamma: {} } }).steps[0].args;
+  assert.equal('warm' in none, false);
+  assert.equal('contrast' in none, false);
 });

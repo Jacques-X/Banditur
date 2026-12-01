@@ -1,0 +1,913 @@
+//! In-app updates from GitHub releases (Settings → Aġġornamenti). Works on any Mac: no clone, no toolchain.
+//!
+//! A tag `vX.Y.Z` makes `.github/workflows/release.yml` build and publish four assets: `ui.zip`, `engine.zip`,
+//! `Banditur.app.zip` and `manifest.json` (version, notes, and per piece a fingerprint, asset name, size and
+//! SHA-256; see `scripts/release-pack.mjs`). This module reads the manifest of the latest release, compares it
+//! with `<components>/pieces.json` (the fingerprints of what is installed here; `build:local` writes it too),
+//! and downloads only the pieces that differ:
+//!   * engine and interface are extracted into `<components>/{engine,ui}/<n>/` and switched on through
+//!     `installed.json`, like `scripts/lib/components.mjs` does; the interface reloads without a restart;
+//!   * the app core is staged in `<components>/staged-app/` together with `pieces.next.json`; `update_restart`
+//!     then starts a small detached shell script that waits for this process, swaps the bundle, writes the
+//!     result and reopens the app. Until then the running app is untouched, so a failed download changes nothing.
+//! Integrity is the SHA-256 in the manifest (it protects against a damaged download, not against someone who
+//! can publish releases). See README → Build internals → In-app updates and DECISIONS.md (2026-12-01).
+use crate::models;
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+const REPO: &str = "Jacques-X/Banditur";
+const MANIFEST_URL: &str = "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest.json";
+const SUPPORTED_SCHEMA: u32 = 1;
+/// The running app's version (Cargo.toml, kept equal to tauri.conf.json and package.json).
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const OFFLINE: &str = "Ma stajtx nilħaq GitHub. Iċċekkja l-internet.";
+const NO_RELEASE: &str = "Għad m'hemm ebda verżjoni ppubblikata fuq GitHub.";
+const BAD_MANIFEST: &str = "L-informazzjoni tal-aġġornament ma nfehmitx. Erġa' pprova aktar tard.";
+const NEWER_SCHEMA: &str = "Dan l-aġġornament jeħtieġ verżjoni aktar ġdida ta' Banditur. Installa l-aħħar app minn GitHub.";
+const BUSY: &str = "Aġġornament ieħor diġà għaddej.";
+const UP_TO_DATE: &str = "Diġà imġedded.";
+const NOT_BUNDLE: &str = "L-app mhix qed taħdem minn Banditur.app, għalhekk ma tistax taġġorna ruħha hawn.";
+const NOTHING_STAGED: &str = "M'hemm ebda app ġdida lesta biex tinbidel. Agħfas Aġġorna mill-ġdid.";
+const BAD_PIECE: &str = "Il-fajl imniżżel ma fihx dak li kien mistenni. Erġa' pprova.";
+const UNZIP_FAILED: &str = "Ma stajtx niftaħ il-fajl imniżżel. Erġa' pprova.";
+
+const STAGED: &str = "staged-app";
+const PIECES: &str = "pieces.json";
+const PIECES_NEXT: &str = "pieces.next.json";
+const RESULT: &str = "update-result.json";
+
+/// An install is running (one at a time).
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct PieceInfo {
+    fingerprint: String,
+    asset: String,
+    bytes: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub(crate) struct Pieces {
+    ui: PieceInfo,
+    core: PieceInfo,
+    engine: PieceInfo,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct Manifest {
+    schema: u32,
+    version: String,
+    tag: String,
+    core_api: u32,
+    notes: String,
+    pieces: Pieces,
+}
+
+/// `pieces.json`: the version and the fingerprints of what is installed on this Mac. Empty = unknown.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Recorded {
+    version: String,
+    ui: String,
+    core: String,
+    engine: String,
+}
+
+/// Which pieces an update would download.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+pub(crate) struct Changed {
+    ui: bool,
+    core: bool,
+    engine: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Status {
+    /// The app runs from a .app bundle, so it can replace itself (false in `tauri dev`).
+    configured: bool,
+    current: String,
+    latest: Option<String>,
+    notes: String,
+    available: bool,
+    pieces: Changed,
+    /// Download size of the pieces to fetch.
+    bytes: u64,
+    /// A new app is staged and waits for a restart.
+    pending: bool,
+    /// An install is running now.
+    busy: bool,
+    fetch_error: Option<String>,
+    last_result: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Outcome {
+    /// The app core changed: `update_restart` must follow.
+    restart: bool,
+    /// The interface changed: reload it (when no restart follows).
+    ui: bool,
+}
+
+// ── Pure helpers (tested below) ───────────────────────────────────────────────
+
+/// "2.4.0" (optionally "v2.4.0" or "2.4.0-rc1") → (2, 4, 0). Exactly three numbers.
+pub(crate) fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
+    let core = s.trim().trim_start_matches('v');
+    let core = core.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let a = parts.next()?.parse().ok()?;
+    let b = parts.next()?.parse().ok()?;
+    let c = parts.next()?.parse().ok()?;
+    parts.next().is_none().then_some((a, b, c))
+}
+
+/// `latest` is a real, higher version than `current`. A version that does not parse is never newer.
+pub(crate) fn version_newer(latest: &str, current: &str) -> bool {
+    match (parse_version(latest), parse_version(current)) {
+        (Some(l), Some(c)) => l > c,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+/// The version this Mac has: the running app, or what `pieces.json` recorded when that is newer.
+pub(crate) fn effective_current(app: &str, recorded: &str) -> String {
+    if version_newer(recorded, app) {
+        recorded.to_string()
+    } else {
+        app.to_string()
+    }
+}
+
+/// Keep only digits and dots (the version goes to a shell script as an argument).
+pub(crate) fn sanitize_version(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect()
+}
+
+fn valid_piece(p: &PieceInfo) -> bool {
+    models::safe_name(&p.asset)
+        && p.bytes > 0
+        && p.sha256.len() == 64
+        && p.sha256.chars().all(|c| c.is_ascii_hexdigit())
+        && !p.fingerprint.is_empty()
+}
+
+pub(crate) fn parse_manifest(text: &str) -> Result<Manifest, String> {
+    let m: Manifest = serde_json::from_str(text).map_err(|_| BAD_MANIFEST.to_string())?;
+    if m.schema > SUPPORTED_SCHEMA {
+        return Err(NEWER_SCHEMA.to_string());
+    }
+    if m.schema == 0
+        || parse_version(&m.version).is_none()
+        || !models::safe_name(&m.tag)
+        || ![&m.pieces.ui, &m.pieces.core, &m.pieces.engine].into_iter().all(valid_piece)
+    {
+        return Err(BAD_MANIFEST.to_string());
+    }
+    Ok(m)
+}
+
+pub(crate) fn parse_recorded(text: &str) -> Recorded {
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+/// Pieces whose manifest fingerprint differs from the recorded one (never recorded = different). The engine
+/// is also needed when none is installed.
+pub(crate) fn changed_pieces(m: &Manifest, rec: &Recorded, engine_installed: bool) -> Changed {
+    Changed {
+        ui: m.pieces.ui.fingerprint != rec.ui,
+        core: m.pieces.core.fingerprint != rec.core,
+        engine: m.pieces.engine.fingerprint != rec.engine || !engine_installed,
+    }
+}
+
+/// What to fetch from the release `m`, or None when nothing is due. A newer release brings every piece that
+/// differs. The same release still brings a missing engine (an app installed by hand from the Releases page
+/// has no engine yet), and only that.
+pub(crate) fn wanted_pieces(m: &Manifest, rec: &Recorded, current: &str, engine_installed: bool) -> Option<Changed> {
+    if version_newer(&m.version, current) {
+        return Some(changed_pieces(m, rec, engine_installed));
+    }
+    let same = parse_version(&m.version).is_some() && parse_version(&m.version) == parse_version(current);
+    (same && !engine_installed).then_some(Changed { ui: false, core: false, engine: true })
+}
+
+pub(crate) fn download_bytes(m: &Manifest, c: &Changed) -> u64 {
+    (if c.ui { m.pieces.ui.bytes } else { 0 })
+        + (if c.core { m.pieces.core.bytes } else { 0 })
+        + (if c.engine { m.pieces.engine.bytes } else { 0 })
+}
+
+/// The next folder number: above every numbered folder and above the recorded one.
+pub(crate) fn next_slot(names: &[String], recorded: Option<u64>) -> u64 {
+    names.iter().filter_map(|n| n.parse::<u64>().ok()).chain(recorded).max().unwrap_or(0) + 1
+}
+
+/// Folder names to delete: everything but the current and the previous version (also stray `.partial`).
+pub(crate) fn prune_names(names: &[String], current: &str, previous: Option<&str>) -> Vec<String> {
+    names
+        .iter()
+        .filter(|n| n.as_str() != current && Some(n.as_str()) != previous)
+        .cloned()
+        .collect()
+}
+
+/// A new app is waiting: staged and recorded, and newer than what runs.
+pub(crate) fn is_pending(next: &Recorded, staged_ok: bool, current: &str) -> bool {
+    staged_ok && version_newer(&next.version, current)
+}
+
+/// `/Applications/Banditur.app/Contents/MacOS/banditur` → `/Applications/Banditur.app`.
+pub(crate) fn bundle_from_exe(exe: &Path) -> Option<PathBuf> {
+    exe.ancestors()
+        .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+        .map(|p| p.to_path_buf())
+}
+
+// ── Files ─────────────────────────────────────────────────────────────────────
+
+fn base_of(app: &AppHandle) -> Result<PathBuf, String> {
+    crate::components::components_base_for(&app.config().identifier)
+        .ok_or_else(|| "Ma nstabx il-folder tal-komponenti.".to_string())
+}
+
+fn read_recorded(path: &Path) -> Recorded {
+    std::fs::read_to_string(path).map(|t| parse_recorded(&t)).unwrap_or_default()
+}
+
+/// Write JSON beside the target, then rename (never half-written).
+fn write_json_atomic(path: &Path, value: &serde_json::Value) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, format!("{text}\n")).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn write_recorded(path: &Path, rec: &Recorded) -> Result<(), String> {
+    write_json_atomic(path, &serde_json::to_value(rec).map_err(|e| e.to_string())?)
+}
+
+/// A staged app is there: `staged-app/Banditur.app/Contents/MacOS`.
+fn staged_ok(base: &Path) -> bool {
+    base.join(STAGED).join("Banditur.app").join("Contents").join("MacOS").is_dir()
+}
+
+fn read_last_result(base: &Path) -> Option<serde_json::Value> {
+    serde_json::from_str(&std::fs::read_to_string(base.join(RESULT)).ok()?).ok()
+}
+
+fn dir_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .collect()
+}
+
+/// `installed.json` as an object (anything else reads as empty), so other keys and their types are kept.
+fn read_installed_value(base: &Path) -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(base.join("installed.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn value_as_text(v: Option<&serde_json::Value>) -> Option<String> {
+    match v? {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Unpack a zip with ditto (keeps permissions and symlinks). `dest` is emptied first.
+fn extract(zip: &Path, dest: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(dest);
+    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let ok = Command::new("/usr/bin/ditto")
+        .args(["-x", "-k"])
+        .arg(zip)
+        .arg(dest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !ok {
+        let _ = std::fs::remove_dir_all(dest);
+        return Err(UNZIP_FAILED.to_string());
+    }
+    Ok(())
+}
+
+/// Install an engine or interface zip as `<base>/<kind>/<n>/` and switch `installed.json` to it (last).
+/// Older versions are pruned except the previous one, as in scripts/lib/components.mjs.
+fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u32>) -> Result<(), String> {
+    let parent = base.join(kind);
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    let mut installed = read_installed_value(base);
+    let previous = value_as_text(installed.get(kind));
+    let n = next_slot(&dir_names(&parent), previous.as_deref().and_then(|p| p.parse().ok()));
+    let target = parent.join(n.to_string());
+    let partial = parent.join(format!("{n}.partial"));
+
+    extract(zip, &partial)?;
+    let marker = if kind == "engine" { "transcribe-bundle" } else { "index.html" };
+    if !partial.join(marker).is_file() {
+        let _ = std::fs::remove_dir_all(&partial);
+        return Err(BAD_PIECE.to_string());
+    }
+    if let Some(core_api) = ui_core_api {
+        let meta = serde_json::json!({ "version": n.to_string(), "needsCoreApi": core_api });
+        std::fs::write(partial.join("ui.json"), format!("{meta}\n")).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_dir_all(&target);
+    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+
+    // The engine's number is a JSON number, the interface's a string (what the Rust and Node readers expect).
+    let value = if kind == "engine" { serde_json::json!(n) } else { serde_json::json!(n.to_string()) };
+    installed.insert(kind.to_string(), value);
+    write_json_atomic(&base.join("installed.json"), &serde_json::Value::Object(installed))?;
+
+    let current = n.to_string();
+    for name in prune_names(&dir_names(&parent), &current, previous.as_deref()) {
+        let _ = std::fs::remove_dir_all(parent.join(name));
+    }
+    Ok(())
+}
+
+/// Unpack the app zip into `staged-app/`, replacing an older stage.
+fn stage_app(base: &Path, zip: &Path) -> Result<(), String> {
+    let partial = base.join(format!("{STAGED}.partial"));
+    extract(zip, &partial)?;
+    if !partial.join("Banditur.app").join("Contents").join("MacOS").is_dir() {
+        let _ = std::fs::remove_dir_all(&partial);
+        return Err(BAD_PIECE.to_string());
+    }
+    let staged = base.join(STAGED);
+    let _ = std::fs::remove_dir_all(&staged);
+    std::fs::rename(&partial, &staged).map_err(|e| e.to_string())
+}
+
+// ── The manifest ──────────────────────────────────────────────────────────────
+
+fn fetch_manifest() -> Result<Manifest, String> {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+    let resp = match agent.get(MANIFEST_URL).set("User-Agent", "Banditur").call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(404, _)) => return Err(NO_RELEASE.to_string()),
+        Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub wieġeb {code}.")),
+        Err(_) => return Err(OFFLINE.to_string()),
+    };
+    let mut body = String::new();
+    resp.into_reader().take(1 << 20).read_to_string(&mut body).map_err(|_| OFFLINE.to_string())?;
+    parse_manifest(&body)
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+
+fn status_blocking(base: &Path, configured: bool) -> Status {
+    let mut s = Status {
+        configured,
+        current: APP_VERSION.to_string(),
+        busy: INSTALLING.load(Ordering::SeqCst),
+        last_result: read_last_result(base),
+        ..Default::default()
+    };
+    if !configured {
+        return s;
+    }
+    let rec = read_recorded(&base.join(PIECES));
+    let next = read_recorded(&base.join(PIECES_NEXT));
+    s.current = effective_current(APP_VERSION, &rec.version);
+    s.pending = is_pending(&next, staged_ok(base), APP_VERSION);
+    match fetch_manifest() {
+        Ok(m) => {
+            s.latest = Some(m.version.clone());
+            s.notes = m.notes.clone();
+            // With a new app staged, what is left to do is the restart: compare with the recorded next state.
+            let have = if s.pending { &next } else { &rec };
+            let installed = crate::components::read_installed(base);
+            let engine_there = crate::components::engine_dir(base, &installed).is_some();
+            if !s.pending {
+                if let Some(ch) = wanted_pieces(&m, have, &s.current, engine_there) {
+                    s.available = true;
+                    s.pieces = ch;
+                    s.bytes = download_bytes(&m, &ch);
+                }
+            }
+        }
+        Err(e) => s.fetch_error = Some(e),
+    }
+    s
+}
+
+#[tauri::command]
+pub(crate) async fn update_status(app: AppHandle) -> Result<Status, String> {
+    let base = base_of(&app)?;
+    let configured = std::env::current_exe().ok().and_then(|e| bundle_from_exe(&e)).is_some();
+    tauri::async_runtime::spawn_blocking(move || status_blocking(&base, configured))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// ── Install ───────────────────────────────────────────────────────────────────
+
+struct InstallGuard;
+
+impl InstallGuard {
+    fn take() -> Result<InstallGuard, String> {
+        if INSTALLING.swap(true, Ordering::SeqCst) {
+            Err(BUSY.to_string())
+        } else {
+            Ok(InstallGuard)
+        }
+    }
+}
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        INSTALLING.store(false, Ordering::SeqCst);
+    }
+}
+
+fn emit_progress(app: &AppHandle, piece: &str, pct: f64) {
+    app.emit("update://progress", serde_json::json!({ "piece": piece, "pct": pct })).ok();
+}
+
+/// Download one asset into `downloads/` and check its size and checksum.
+fn fetch_piece(app: &AppHandle, m: &Manifest, piece: &str, info: &PieceInfo, downloads: &Path) -> Result<PathBuf, String> {
+    let url = models::asset_url(REPO, &m.tag, &info.asset);
+    let part = downloads.join(format!("{}.part", info.asset));
+    let mut last = -1.0;
+    emit_progress(app, piece, 0.0);
+    models::curl_download(&url, &part, info.bytes, &mut |frac| {
+        let pct = (frac * 100.0).round();
+        if pct != last {
+            last = pct;
+            emit_progress(app, piece, pct);
+        }
+    })?;
+    models::verify_file(&part, info.bytes, &info.sha256)?;
+    Ok(part)
+}
+
+fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
+    let _guard = InstallGuard::take()?;
+    let rec = read_recorded(&base.join(PIECES));
+    let next = read_recorded(&base.join(PIECES_NEXT));
+    if is_pending(&next, staged_ok(base), APP_VERSION) {
+        return Ok(Outcome { restart: true, ui: false });
+    }
+    let m = fetch_manifest()?;
+    let installed = crate::components::read_installed(base);
+    let engine_there = crate::components::engine_dir(base, &installed).is_some();
+    let current = effective_current(APP_VERSION, &rec.version);
+    let ch = wanted_pieces(&m, &rec, &current, engine_there).ok_or_else(|| UP_TO_DATE.to_string())?;
+    let engine_only = !version_newer(&m.version, &current);
+
+    let downloads = base.join("downloads");
+    let _ = std::fs::remove_dir_all(&downloads);
+    std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    let result = (|| -> Result<(), String> {
+        if ch.engine {
+            let zip = fetch_piece(app, &m, "engine", &m.pieces.engine, &downloads)?;
+            install_piece_dir(base, "engine", &zip, None)?;
+        }
+        if ch.ui {
+            let zip = fetch_piece(app, &m, "ui", &m.pieces.ui, &downloads)?;
+            install_piece_dir(base, "ui", &zip, Some(m.core_api))?;
+        }
+        if ch.core {
+            let zip = fetch_piece(app, &m, "core", &m.pieces.core, &downloads)?;
+            stage_app(base, &zip)?;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&downloads);
+    result?;
+
+    let new_rec = if engine_only {
+        // Same release, engine added: the rest stays as it was recorded (or unknown).
+        Recorded { version: m.version.clone(), engine: m.pieces.engine.fingerprint.clone(), ..rec.clone() }
+    } else {
+        Recorded {
+            version: m.version.clone(),
+            ui: m.pieces.ui.fingerprint.clone(),
+            core: m.pieces.core.fingerprint.clone(),
+            engine: m.pieces.engine.fingerprint.clone(),
+        }
+    };
+    if ch.core {
+        // Recorded for real only when the helper has swapped the app in.
+        write_recorded(&base.join(PIECES_NEXT), &new_rec)?;
+    } else {
+        write_recorded(&base.join(PIECES), &new_rec)?;
+        let _ = std::fs::remove_file(base.join(PIECES_NEXT));
+        let _ = std::fs::remove_dir_all(base.join(STAGED));
+    }
+    Ok(Outcome { restart: ch.core, ui: ch.ui })
+}
+
+/// Download and install the pieces that changed. Progress arrives as `update://progress` `{ piece, pct }`.
+/// → `{ restart, ui }`: when `restart`, the new app is staged and `update_restart` must follow.
+#[tauri::command]
+pub(crate) async fn update_install(app: AppHandle) -> Result<Outcome, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || install_blocking(&app, &base))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+// ── Restart ───────────────────────────────────────────────────────────────────
+
+/// Written to `<components>/update-helper.sh` and run detached. Static text: every path and value arrives as
+/// an argument (pid, new app, app, components folder, version), never inside the script.
+/// `BANDITUR_OPEN` replaces `open` in the tests only.
+const HELPER: &str = r#"#!/bin/sh
+pid="$1"; new="$2"; app="$3"; base="$4"; version="$5"
+opener="${BANDITUR_OPEN:-/usr/bin/open}"
+log="$base/update.log"
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+say() { printf '%s %s\n' "$(now)" "$1" >> "$log"; }
+result() {
+  tmp="$base/update-result.json.tmp"
+  if [ "$1" = ok ]; then
+    printf '{"ok":true,"version":"%s","at":"%s"}\n' "$version" "$(now)" > "$tmp"
+  else
+    printf '{"ok":false,"error":"%s","at":"%s"}\n' "$2" "$(now)" > "$tmp"
+  fi
+  mv -f "$tmp" "$base/update-result.json"
+}
+say "helper started for $version"
+i=0
+while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i+1)); done
+if kill -0 "$pid" 2>/dev/null; then
+  say "the app did not quit in time; nothing was changed"
+  result err "Banditur ma ngħalaqx fil-ħin. L-app ma nbidlitx."
+  "$opener" "$app"
+  exit 0
+fi
+rm -rf "$app.old"
+if mv "$app" "$app.old" 2>>"$log"; then
+  if mv "$new" "$app" 2>>"$log"; then
+    /usr/bin/xattr -dr com.apple.quarantine "$app" 2>/dev/null
+    mv -f "$base/pieces.next.json" "$base/pieces.json" 2>>"$log"
+    rm -rf "$app.old" "$base/staged-app"
+    say "updated to $version"
+    result ok
+  else
+    say "could not move the new app into place; putting the old one back"
+    rm -rf "$app"
+    mv "$app.old" "$app" 2>>"$log"
+    result err "Ma stajtx inpoġġi l-app il-ġdida. L-app l-qadima ġiet restawrata."
+  fi
+else
+  say "could not move the old app away"
+  result err "Ma stajtx inneħħi l-app il-qadima (permessi?). Ma nbidel xejn."
+fi
+"$opener" "$app"
+"#;
+
+fn spawn_helper(base: &Path, staged: &Path, target: &Path, pid: u32, version: &str) -> Result<(), String> {
+    let script = base.join("update-helper.sh");
+    std::fs::write(&script, HELPER).map_err(|e| e.to_string())?;
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg(&script)
+        .arg(pid.to_string())
+        .arg(staged)
+        .arg(target)
+        .arg(base)
+        .arg(version)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0); // its own group: it outlives this app
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Swap in the staged app: start the helper, then quit. The helper reopens the app.
+#[tauri::command]
+pub(crate) async fn update_restart(app: AppHandle) -> Result<(), String> {
+    let base = base_of(&app)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let target = bundle_from_exe(&exe).ok_or_else(|| NOT_BUNDLE.to_string())?;
+        if !staged_ok(&base) {
+            return Err(NOTHING_STAGED.to_string());
+        }
+        let staged = base.join(STAGED).join("Banditur.app");
+        let next = read_recorded(&base.join(PIECES_NEXT));
+        let version = sanitize_version(&next.version);
+        let _ = std::fs::remove_file(base.join(RESULT));
+        spawn_helper(&base, &staged, &target, std::process::id(), &version)?;
+        // Let the answer reach the interface, then quit so the helper can go on.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600));
+            app.exit(0);
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The interface has shown the last result; forget it.
+#[tauri::command]
+pub(crate) async fn update_clear_result(app: AppHandle) -> Result<(), String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = std::fs::remove_file(base.join(RESULT));
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("banditur-release-update-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    fn sha(c: char) -> String {
+        c.to_string().repeat(64)
+    }
+
+    fn manifest_json(version: &str) -> String {
+        format!(
+            r#"{{"schema":1,"version":"{version}","tag":"v{version}","coreApi":11,"notes":"Ritratti: cull",
+            "pieces":{{
+              "ui":{{"fingerprint":"fu","asset":"ui.zip","bytes":100,"sha256":"{a}"}},
+              "core":{{"fingerprint":"fc","asset":"Banditur.app.zip","bytes":2000,"sha256":"{b}"}},
+              "engine":{{"fingerprint":"fe","asset":"engine.zip","bytes":30000,"sha256":"{c}"}}}}}}"#,
+            a = sha('a'),
+            b = sha('b'),
+            c = sha('c')
+        )
+    }
+
+    #[test]
+    fn versions_compare_by_number_not_by_text() {
+        assert_eq!(parse_version("2.4.0"), Some((2, 4, 0)));
+        assert_eq!(parse_version("v2.10.1"), Some((2, 10, 1)));
+        assert_eq!(parse_version("2.4.0-rc1"), Some((2, 4, 0)));
+        assert_eq!(parse_version("2.4"), None);
+        assert_eq!(parse_version("2.4.0.1"), None);
+        assert_eq!(parse_version("x.y.z"), None);
+        assert!(version_newer("2.10.0", "2.9.9"), "10 is more than 9");
+        assert!(version_newer("2.4.1", "2.4.0"));
+        assert!(!version_newer("2.4.0", "2.4.0"));
+        assert!(!version_newer("2.3.9", "2.4.0"));
+        assert!(!version_newer("junk", "2.4.0"));
+        assert!(version_newer("2.4.0", "junk"));
+        assert_eq!(effective_current("2.4.0", ""), "2.4.0");
+        assert_eq!(effective_current("2.4.0", "2.4.1"), "2.4.1");
+        assert_eq!(effective_current("2.4.1", "2.4.0"), "2.4.1");
+    }
+
+    #[test]
+    fn the_version_given_to_the_helper_is_digits_and_dots() {
+        assert_eq!(sanitize_version("2.4.0"), "2.4.0");
+        assert_eq!(sanitize_version("2.4.0\"; rm -rf /"), "2.4.0");
+        assert_eq!(sanitize_version("$(x)"), "");
+    }
+
+    #[test]
+    fn a_good_manifest_parses() {
+        let m = parse_manifest(&manifest_json("2.4.1")).unwrap();
+        assert_eq!(m.version, "2.4.1");
+        assert_eq!(m.tag, "v2.4.1");
+        assert_eq!(m.core_api, 11);
+        assert_eq!(m.notes, "Ritratti: cull");
+        assert_eq!(m.pieces.engine.bytes, 30000);
+    }
+
+    #[test]
+    fn a_bad_manifest_is_refused() {
+        assert_eq!(parse_manifest("{oops").unwrap_err(), BAD_MANIFEST);
+        assert_eq!(parse_manifest("{}").unwrap_err(), BAD_MANIFEST);
+        let newer = manifest_json("2.4.1").replace("\"schema\":1", "\"schema\":2");
+        assert_eq!(parse_manifest(&newer).unwrap_err(), NEWER_SCHEMA);
+        let bad_sha = manifest_json("2.4.1").replace(&sha('a'), "nothex");
+        assert!(parse_manifest(&bad_sha).is_err());
+        let bad_asset = manifest_json("2.4.1").replace("ui.zip", "../ui.zip");
+        assert!(parse_manifest(&bad_asset).is_err());
+        let bad_tag = manifest_json("2.4.1").replace("\"tag\":\"v2.4.1\"", "\"tag\":\"a/b\"");
+        assert!(parse_manifest(&bad_tag).is_err());
+        let bad_version = manifest_json("2.4.1").replace("\"version\":\"2.4.1\"", "\"version\":\"two\"");
+        assert!(parse_manifest(&bad_version).is_err());
+    }
+
+    #[test]
+    fn only_pieces_with_another_fingerprint_are_downloaded() {
+        let m = parse_manifest(&manifest_json("2.4.1")).unwrap();
+        let same = Recorded { version: "2.4.0".into(), ui: "fu".into(), core: "fc".into(), engine: "fe".into() };
+        assert_eq!(changed_pieces(&m, &same, true), Changed { ui: false, core: false, engine: false });
+        let ui_only = Recorded { ui: "old".into(), ..same.clone() };
+        let c = changed_pieces(&m, &ui_only, true);
+        assert_eq!(c, Changed { ui: true, core: false, engine: false });
+        assert_eq!(download_bytes(&m, &c), 100);
+        assert_eq!(changed_pieces(&m, &same, false), Changed { ui: false, core: false, engine: true }, "engine not installed");
+        let all = changed_pieces(&m, &Recorded::default(), true);
+        assert_eq!(all, Changed { ui: true, core: true, engine: true }, "nothing recorded");
+        assert_eq!(download_bytes(&m, &all), 32100);
+    }
+
+    #[test]
+    fn the_same_release_only_brings_a_missing_engine() {
+        let m = parse_manifest(&manifest_json("2.4.0")).unwrap();
+        let none = Recorded::default();
+        assert_eq!(wanted_pieces(&m, &none, "2.4.0", true), None, "same version, engine there: nothing");
+        assert_eq!(
+            wanted_pieces(&m, &none, "2.4.0", false),
+            Some(Changed { ui: false, core: false, engine: true }),
+            "installed by hand: the engine only"
+        );
+        assert_eq!(wanted_pieces(&m, &none, "2.4.1", false), None, "an older release brings nothing");
+        assert_eq!(wanted_pieces(&m, &none, "2.3.4", true), Some(Changed { ui: true, core: true, engine: true }));
+    }
+
+    #[test]
+    fn the_record_is_read_leniently() {
+        assert_eq!(parse_recorded(""), Recorded::default());
+        assert_eq!(parse_recorded("{oops"), Recorded::default());
+        let r = parse_recorded(r#"{"version":"2.4.0","ui":"a","core":"b","engine":"c","extra":1}"#);
+        assert_eq!(r, Recorded { version: "2.4.0".into(), ui: "a".into(), core: "b".into(), engine: "c".into() });
+        assert_eq!(parse_recorded(r#"{"version":"2.4.0"}"#).ui, "");
+    }
+
+    #[test]
+    fn folder_numbers_and_pruning_follow_the_components_rules() {
+        let names: Vec<String> = ["1", "2", "3", "4.partial", "notes"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(next_slot(&names, Some(3)), 4);
+        assert_eq!(next_slot(&names, Some(9)), 10);
+        assert_eq!(next_slot(&[], None), 1);
+        assert_eq!(
+            prune_names(&names, "4", Some("3")),
+            vec!["1".to_string(), "2".to_string(), "4.partial".to_string(), "notes".to_string()]
+        );
+        assert_eq!(prune_names(&names, "3", None), vec!["1".to_string(), "2".to_string(), "4.partial".to_string(), "notes".to_string()]);
+    }
+
+    #[test]
+    fn a_staged_app_is_pending_only_when_newer_and_there() {
+        let next = Recorded { version: "2.4.1".into(), ..Default::default() };
+        assert!(is_pending(&next, true, "2.4.0"));
+        assert!(!is_pending(&next, false, "2.4.0"), "nothing staged");
+        assert!(!is_pending(&next, true, "2.4.1"), "already running it");
+        assert!(!is_pending(&Recorded::default(), true, "2.4.0"));
+    }
+
+    #[test]
+    fn the_app_bundle_is_found_from_the_executable() {
+        assert_eq!(
+            bundle_from_exe(Path::new("/Applications/Banditur.app/Contents/MacOS/banditur")),
+            Some(PathBuf::from("/Applications/Banditur.app"))
+        );
+        assert_eq!(bundle_from_exe(Path::new("/Users/x/Banditur/src-tauri/target/debug/banditur")), None);
+    }
+
+    #[test]
+    fn the_status_is_camel_case_for_the_interface() {
+        let v = serde_json::to_value(Status::default()).unwrap();
+        assert_eq!(v["configured"], false);
+        for key in ["current", "latest", "notes", "available", "pieces", "bytes", "pending", "busy", "fetchError", "lastResult"] {
+            assert!(v.get(key).is_some(), "{key}");
+        }
+        assert_eq!(v["pieces"]["core"], false);
+        let o = serde_json::to_value(Outcome { restart: true, ui: false }).unwrap();
+        assert_eq!(o["restart"], true);
+    }
+
+    #[test]
+    fn nothing_happens_when_the_app_cannot_replace_itself() {
+        let base = scratch("unconfigured");
+        let s = status_blocking(&base, false);
+        assert!(!s.configured && !s.available && s.latest.is_none());
+        assert_eq!(s.current, APP_VERSION);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn installed_json_keeps_other_keys_and_types() {
+        let base = scratch("installed");
+        std::fs::write(base.join("installed.json"), r#"{"ui":"2","engine":3,"model":1,"other":true}"#).unwrap();
+        let mut m = read_installed_value(&base);
+        m.insert("engine".into(), serde_json::json!(4));
+        write_json_atomic(&base.join("installed.json"), &serde_json::Value::Object(m)).unwrap();
+        let got: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(base.join("installed.json")).unwrap()).unwrap();
+        assert_eq!(got["engine"], 4);
+        assert_eq!(got["ui"], "2");
+        assert_eq!(got["model"], 1);
+        assert_eq!(got["other"], true);
+        assert!(!base.join("installed.json.tmp").exists());
+        assert_eq!(parse_installed_for_test(&base), (Some(4), Some("2".to_string())));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn parse_installed_for_test(base: &Path) -> (Option<u32>, Option<String>) {
+        let i = crate::components::read_installed(base);
+        (i.engine, i.ui)
+    }
+
+    #[test]
+    fn the_helper_swaps_the_app_and_reports() {
+        let base = scratch("helper-ok");
+        let apps = scratch("helper-ok-apps");
+        let (app, new) = (apps.join("Banditur.app"), base.join("staged-app").join("Banditur.app"));
+        std::fs::create_dir_all(app.join("Contents")).unwrap();
+        std::fs::write(app.join("Contents").join("v"), "old").unwrap();
+        std::fs::create_dir_all(new.join("Contents")).unwrap();
+        std::fs::write(new.join("Contents").join("v"), "new").unwrap();
+        std::fs::write(base.join(PIECES_NEXT), r#"{"version":"2.4.1"}"#).unwrap();
+        let script = base.join("update-helper.sh");
+        std::fs::write(&script, HELPER).unwrap();
+        // A pid that is not running: the helper does not wait.
+        let status = Command::new("/bin/sh")
+            .arg(&script)
+            .arg("999999")
+            .arg(&new)
+            .arg(&app)
+            .arg(&base)
+            .arg("2.4.1")
+            .env("BANDITUR_OPEN", "/usr/bin/true")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(app.join("Contents").join("v")).unwrap(), "new");
+        assert!(!apps.join("Banditur.app.old").exists());
+        assert!(!base.join(STAGED).exists());
+        assert!(!base.join(PIECES_NEXT).exists());
+        assert_eq!(read_recorded(&base.join(PIECES)).version, "2.4.1");
+        let result = read_last_result(&base).unwrap();
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["version"], "2.4.1");
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&apps);
+    }
+
+    #[test]
+    fn the_helper_puts_the_old_app_back_when_the_new_one_is_missing() {
+        let base = scratch("helper-bad");
+        let apps = scratch("helper-bad-apps");
+        let app = apps.join("Banditur.app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("v"), "old").unwrap();
+        let script = base.join("update-helper.sh");
+        std::fs::write(&script, HELPER).unwrap();
+        let status = Command::new("/bin/sh")
+            .arg(&script)
+            .arg("999999")
+            .arg(base.join("staged-app").join("Banditur.app")) // does not exist
+            .arg(&app)
+            .arg(&base)
+            .arg("2.4.1")
+            .env("BANDITUR_OPEN", "/usr/bin/true")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(app.join("v")).unwrap(), "old", "the old app is back");
+        assert!(!apps.join("Banditur.app.old").exists());
+        let result = read_last_result(&base).unwrap();
+        assert_eq!(result["ok"], false);
+        assert!(result["error"].as_str().unwrap().len() > 5);
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&apps);
+    }
+
+    #[test]
+    fn the_helper_text_has_no_placeholders() {
+        // Paths and values are arguments: nothing is formatted into the script.
+        assert!(!HELPER.contains("{}") && !HELPER.contains("{0}"));
+        assert!(HELPER.starts_with("#!/bin/sh"));
+    }
+}

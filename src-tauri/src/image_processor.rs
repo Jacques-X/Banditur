@@ -20,6 +20,10 @@ pub(crate) async fn process_images(
     min_sharpness: Option<f64>,
     source: Option<String>,
     auto_bright: Option<bool>,
+    gamma: Option<std::collections::HashMap<String, f32>>,
+    rejected: Option<Vec<String>>,
+    warm: Option<std::collections::HashMap<String, f32>>,
+    contrast: Option<std::collections::HashMap<String, f32>>,
 ) -> Result<(), String> {
     let guard = crate::photo_jobs::begin(job_id.unwrap_or("photo".into()))?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -37,6 +41,10 @@ pub(crate) async fn process_images(
             min_sharpness,
             source,
             auto_bright.unwrap_or(false),
+            clean_gamma(gamma.unwrap_or_default()),
+            rejected.unwrap_or_default(),
+            clean_percent(warm.unwrap_or_default()),
+            clean_percent(contrast.unwrap_or_default()),
         )
     })
     .await
@@ -58,6 +66,10 @@ fn run_processing(
     min_sharpness: Option<f64>,
     source: Option<String>,
     bright: bool,
+    gamma: std::collections::HashMap<String, f32>,
+    rejected: Vec<String>,
+    warm: std::collections::HashMap<String, f32>,
+    contrast: std::collections::HashMap<String, f32>,
 ) -> Result<(), String> {
     use image::{ImageReader, RgbaImage};
     use tauri::Emitter;
@@ -160,6 +172,10 @@ fn run_processing(
 
     let total = files.len();
     log(&app, "info", &format!("Instab/u {total} immaġni.\n"));
+    // Photos the user rejected in the culling grid never reach this run; say so in the log.
+    for name in &rejected {
+        log(&app, "warn", &format!("  ⤼ {name} — imwarrab, imqabbeż"));
+    }
 
     use rayon::prelude::*;
     use std::collections::{HashMap, HashSet};
@@ -220,8 +236,9 @@ fn run_processing(
             }
             kept.push((l.hash, path.file_name().unwrap_or_default().to_string_lossy().into_owned()));
         }
-        // Already made with these settings? Then reuse it instead of encoding again.
-        if let Some(out) = reusable(&manifest, path, &output_path, &cfg) {
+        // Already made with these settings (and this photo's own brightness)? Then reuse it instead of encoding again.
+        let file_cfg = cfg_with_look(&cfg, gamma_for(&gamma, path), percent_for(&warm, path), percent_for(&contrast, path));
+        if let Some(out) = reusable(&manifest, path, &output_path, &file_cfg) {
             reserved.insert(out.clone());
             acts.push(Act::Reuse(out));
             continue;
@@ -244,7 +261,8 @@ fn run_processing(
     std::thread::scope(|scope| {
         for _ in 0..workers {
             let tx = tx.clone();
-            let (acts, files, next) = (&acts, &files, &next);
+            let (acts, files, next, gamma) = (&acts, &files, &next, &gamma);
+            let (warm, contrast) = (&warm, &contrast);
             let (wm_p, wm_l, cache_p, cache_l) = (&wm_portrett, &wm_pajsagg, &wm_cache_p, &wm_cache_l);
             scope.spawn(move || loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -257,7 +275,7 @@ fn run_processing(
                 } else {
                     Res::Done(
                         decode_for_output(&files[i], max_dim)
-                            .and_then(|img| finish_one(img, out, wm_p, wm_l, cache_p, cache_l, quality, max_dim, bright)),
+                            .and_then(|img| finish_one(img, out, wm_p, wm_l, cache_p, cache_l, quality, max_dim, bright, gamma_for(gamma, &files[i]), percent_for(warm, &files[i]), percent_for(contrast, &files[i]))),
                     )
                 };
                 if tx.send((i, res)).is_err() {
@@ -300,7 +318,7 @@ fn run_processing(
                     processed += 1;
                     log(&app, "ok", &format!("  → {name} ({tip})"));
                     if let Act::Encode(out) = &acts[i] {
-                        if let Some(entry) = manifest_entry(path, out, &cfg) {
+                        if let Some(entry) = manifest_entry(path, out, &cfg_with_look(&cfg, gamma_for(&gamma, path), percent_for(&warm, path), percent_for(&contrast, path))) {
                             manifest.insert(name.to_string(), entry);
                             manifest_dirty = true;
                         }
@@ -409,7 +427,7 @@ struct Look {
 }
 
 /// The photos of a folder: images, or RAW files (their embedded preview) when `source` is "raw".
-fn list_photos(dir: &Path, source: Option<&str>) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn list_photos(dir: &Path, source: Option<&str>) -> Result<Vec<PathBuf>, String> {
     match source {
         Some("raw") => files_with_ext(dir, crate::raw_converter::RAW_SUPPORTED),
         _ => files_with_ext(dir, SUPPORTED),
@@ -423,7 +441,7 @@ fn is_raw(path: &Path) -> bool {
 }
 
 /// The bytes of a photo: the file itself, or a RAW file's embedded JPEG preview.
-fn load_bytes(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn load_bytes(path: &Path) -> Result<Vec<u8>, String> {
     if is_raw(path) {
         crate::raw_converter::extract_arw_jpeg_bytes(path)
     } else {
@@ -489,9 +507,9 @@ fn mtime_secs(path: &Path) -> Option<(u64, i64)> {
 fn settings_key(watermark: bool, wm_name: &str, wm_dir: &Path, quality: u8, max_dim: u32, bright: bool) -> String {
     let sig = |n: &str| mtime_secs(&wm_dir.join(n)).map(|(s, t)| format!("{s}:{t}")).unwrap_or_default();
     if watermark {
-        format!("wm|{wm_name}|{}|{}|q{quality}|d{max_dim}|b{}", sig("portrait.png"), sig("landscape.png"), bright as u8)
+        format!("wm|{wm_name}|{}|{}|q{quality}|d{max_dim}|b{}", sig("portrait.png"), sig("landscape.png"), if bright { 2 } else { 0 })
     } else {
-        format!("plain|q{quality}|d{max_dim}|b{}", bright as u8)
+        format!("plain|q{quality}|d{max_dim}|b{}", if bright { 2 } else { 0 })
     }
 }
 
@@ -654,6 +672,9 @@ fn finish_one(
     quality: u8,
     max_dim: u32,
     bright: bool,
+    manual_gamma: Option<f32>,
+    warm: f32,
+    contrast: f32,
 ) -> Result<bool, String> {
     use image::imageops;
     use std::sync::Arc;
@@ -675,8 +696,20 @@ fn finish_one(
     // RGB all the way: a JPEG has no alpha, so there is nothing to carry.
     let mut base = img.into_rgb8();
     // Before the watermark, so the logo is not lifted with the picture.
-    if bright {
-        auto_brighten(&mut base);
+    // A gamma chosen by hand in the culling grid replaces auto-brightness for this photo.
+    // Warmth and contrast ride on top of it: one look (three curves) with the photo's own k, else the automatic one
+    // when auto-brightness is on and the photo is dark, else 1.
+    if warm != 0.0 || contrast != 0.0 {
+        let k = manual_gamma
+            .or_else(|| if bright { bright_gamma(median_luma(&base)) } else { None })
+            .unwrap_or(1.0);
+        apply_look(&mut base, k, warm, contrast);
+    } else {
+        match manual_gamma {
+            Some(g) => apply_gamma(&mut base, g),
+            None if bright => auto_brighten(&mut base),
+            None => {}
+        }
     }
 
     if let Some(watermark) = wm {
@@ -705,11 +738,11 @@ fn finish_one(
 }
 
 /// Two photos whose 64-bit fingerprints differ in at most this many bits count as the same shot.
-/// Kept low on purpose: it is better to keep a near-duplicate than to drop a different photo.
-const DUP_MAX_DISTANCE: u32 = 5;
+/// Starting value (was 5, raised 2026-11-30 with the culling grid; the grid also checks a second hash). Tune on real folders.
+const DUP_MAX_DISTANCE: u32 = 10;
 
 /// Median brightness (0–255) of an image, from every 4th pixel in each direction (plenty for a median).
-fn median_luma(img: &image::RgbImage) -> u8 {
+pub(crate) fn median_luma(img: &image::RgbImage) -> u8 {
     let mut hist = [0u32; 256];
     let mut n = 0u32;
     for y in (0..img.height()).step_by(4) {
@@ -736,32 +769,175 @@ const BRIGHT_FULL: f32 = 60.0;
 /// The median brightness a lifted photo is aimed at (neutral, not bright — a night shot should still look like night).
 const BRIGHT_TARGET: f32 = 112.0;
 
-/// The gamma that lifts a dark photo toward neutral; None when it is not dark. Smooth: no jump between
-/// two similar photos either side of the limit, and never stronger than 0.5 (a night scene stays a night scene).
+/// Most a dark photo is lifted automatically, in stops (EV). A night scene stays a night scene.
+const BRIGHT_MAX_EV: f32 = 2.5;
+
+/// sRGB ↔ linear light (the standard transfer function, as browsers use for `linearRGB` filters).
+fn srgb_to_lin(c: f32) -> f32 {
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+fn lin_to_srgb(l: f32) -> f32 {
+    if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// The brightness value `k` of a photo (kept under the old name "gamma" in settings and the webview): `k = 2^-EV`,
+/// so 1 = unchanged, below 1 brighter, above 1 darker. Auto: the exposure that brings the median toward
+/// `BRIGHT_TARGET`, faded in between `BRIGHT_BELOW` and `BRIGHT_FULL`, capped at `BRIGHT_MAX_EV`. None when not dark.
 fn bright_gamma(median: u8) -> Option<f32> {
     let m = median as f32;
     if m >= BRIGHT_BELOW {
         return None;
     }
-    let ratio = (m.max(8.0)) / 255.0;
-    let full = ((BRIGHT_TARGET / 255.0).ln() / ratio.ln()).clamp(0.5, 1.0);
+    let gain = srgb_to_lin(BRIGHT_TARGET / 255.0) / srgb_to_lin(m.max(8.0) / 255.0);
+    let full = gain.log2().clamp(0.0, BRIGHT_MAX_EV);
     let ramp = ((BRIGHT_BELOW - m) / (BRIGHT_BELOW - BRIGHT_FULL)).clamp(0.0, 1.0);
-    Some(1.0 - (1.0 - full) * ramp)
+    Some((-full * ramp).exp2())
 }
 
-/// "Auto-brightness": lift a dark photo toward neutral with one gamma curve on all three channels. Whites stay white,
-/// colours keep their balance. Photos that are not dark are left byte-for-byte alone.
+/// "Auto-brightness": lift a dark photo toward neutral with an exposure change (see `exposure_table`).
+/// Photos that are not dark are left byte-for-byte alone.
 fn auto_brighten(img: &mut image::RgbImage) {
     let Some(g) = bright_gamma(median_luma(img)) else { return };
+    apply_gamma(img, g);
+}
+
+/// Points of every look curve, on sRGB values 0..1. The culling grid's preview is an SVG `feComponentTransfer`
+/// `table` per channel with exactly these points, in sRGB (cull.js `lookTables`), and the album cover canvas builds its
+/// pixel LUTs from the same points, so what is seen is what is written.
+pub(crate) const EXPOSURE_POINTS: usize = 65;
+/// Warmth moves the red and blue exposure by this many stops at the slider's end (R up, B down).
+const WARM_EV: f32 = 0.25;
+/// Contrast exponent at the slider's end: p = 2^(1.2 · c).
+const CONTRAST_EXP: f32 = 1.2;
+
+/// One channel: exposure by `gain` in linear light with a soft shoulder (extended Reinhard, white point = gain): shadows
+/// and mid-tones are multiplied like a camera exposure (blacks stay black, colours keep their saturation, nothing turns
+/// grey) and the brightest tones roll off into white instead of clipping. Sampled on sRGB values (sRGB → linear →
+/// curve → sRGB), so preview and export interpolate the very same table. gain 1 is the identity.
+fn exposure_channel(gain: f32) -> [f32; EXPOSURE_POINTS] {
+    let mut t = [0f32; EXPOSURE_POINTS];
+    for (i, y) in t.iter_mut().enumerate() {
+        let v = gain * srgb_to_lin(i as f32 / (EXPOSURE_POINTS - 1) as f32);
+        *y = lin_to_srgb((v * (1.0 + v / (gain * gain)) / (1.0 + v)).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    }
+    t[0] = 0.0;
+    t[EXPOSURE_POINTS - 1] = 1.0; // exact ends: black stays black, white stays white
+    t
+}
+
+/// Contrast on a sRGB value: x^p / (x^p + (1-x)^p), p = 2^(1.2 c), c in -1..1. c = 0 is the identity; 0, 0.5 and 1 stay put.
+fn contrast_curve(x: f32, c: f32) -> f32 {
+    let p = (CONTRAST_EXP * c).exp2();
+    let (a, b) = (x.powf(p), (1.0 - x).powf(p));
+    if a + b > 0.0 { a / (a + b) } else { x }
+}
+
+/// The look of a photo as three tables (R, G, B) of `EXPOSURE_POINTS` points on sRGB values: brightness `k` (see
+/// `bright_gamma`), warmth and contrast as slider values -100..100. Exposure per channel with gain = 1/k, red times
+/// 2^(+0.25 w) and blue times 2^(-0.25 w) (w = warmth/100; each channel's white point is its own gain, so white stays
+/// white and warmth shows in the shadows and mid-tones), then contrast on the sRGB value.
+pub(crate) fn look_tables(k: f32, warm: f32, contrast: f32) -> [[f32; EXPOSURE_POINTS]; 3] {
+    let gain = 1.0 / k.max(1e-3);
+    let w = (warm / 100.0).clamp(-1.0, 1.0);
+    let c = (contrast / 100.0).clamp(-1.0, 1.0);
+    let gains = [gain * (WARM_EV * w).exp2(), gain, gain * (-WARM_EV * w).exp2()];
+    let mut out = [[0f32; EXPOSURE_POINTS]; 3];
+    for (ch, g) in gains.iter().enumerate() {
+        let mut t = exposure_channel(*g);
+        if c != 0.0 {
+            for y in t.iter_mut() {
+                *y = contrast_curve(*y, c).clamp(0.0, 1.0);
+            }
+            t[0] = 0.0;
+            t[EXPOSURE_POINTS - 1] = 1.0;
+        }
+        out[ch] = t;
+    }
+    out
+}
+
+/// The brightness curve alone (the G table with no warmth and no contrast).
+#[cfg(test)]
+fn exposure_table(k: f32) -> [f32; EXPOSURE_POINTS] {
+    look_tables(k, 0.0, 0.0)[1]
+}
+
+/// One table → a 256-entry byte LUT, piecewise linear between the points (like the SVG filter).
+fn lut_from_table(t: &[f32; EXPOSURE_POINTS]) -> [u8; 256] {
+    let n = (EXPOSURE_POINTS - 1) as f32;
     let mut lut = [0u8; 256];
     for (i, v) in lut.iter_mut().enumerate() {
-        *v = (255.0 * (i as f32 / 255.0).powf(g)).round().clamp(0.0, 255.0) as u8;
+        let x = i as f32 / 255.0 * n;
+        let j = (x.floor() as usize).min(EXPOSURE_POINTS - 2);
+        let y = t[j] + (t[j + 1] - t[j]) * (x - j as f32);
+        *v = (255.0 * y).round().clamp(0.0, 255.0) as u8;
     }
+    lut
+}
+
+/// Apply a look (brightness value `k`, warmth and contrast) to R, G and B, one 256-entry LUT per channel.
+/// Nothing changes at k = 1, warmth 0 and contrast 0.
+fn apply_look(img: &mut image::RgbImage, k: f32, warm: f32, contrast: f32) {
+    if (k - 1.0).abs() < 1e-4 && warm == 0.0 && contrast == 0.0 {
+        return;
+    }
+    let t = look_tables(k, warm, contrast);
+    let luts = [lut_from_table(&t[0]), lut_from_table(&t[1]), lut_from_table(&t[2])];
     for p in img.pixels_mut() {
-        p[0] = lut[p[0] as usize];
-        p[1] = lut[p[1] as usize];
-        p[2] = lut[p[2] as usize];
+        p[0] = luts[0][p[0] as usize];
+        p[1] = luts[1][p[1] as usize];
+        p[2] = luts[2][p[2] as usize];
     }
+}
+
+/// Apply brightness value `k` (see `bright_gamma`) to R, G and B: `apply_look` with no warmth and no contrast.
+fn apply_gamma(img: &mut image::RgbImage, k: f32) {
+    apply_look(img, k, 0.0, 0.0);
+}
+
+/// Manual values from the webview: finite, and within what the slider can make (±3 EV: 0.125–8).
+fn clean_gamma(m: std::collections::HashMap<String, f32>) -> std::collections::HashMap<String, f32> {
+    m.into_iter().filter(|(_, g)| g.is_finite()).map(|(k, g)| (k, g.clamp(0.125, 8.0))).collect()
+}
+
+/// Warmth / contrast values from the webview: finite, whole numbers within -100..100; zero means "none" and is dropped.
+fn clean_percent(m: std::collections::HashMap<String, f32>) -> std::collections::HashMap<String, f32> {
+    m.into_iter()
+        .filter(|(_, v)| v.is_finite())
+        .map(|(k, v)| (k, v.clamp(-100.0, 100.0).round()))
+        .filter(|(_, v)| *v != 0.0)
+        .collect()
+}
+
+/// A photo's own warmth or contrast by file name (0 when it has none).
+fn percent_for(m: &std::collections::HashMap<String, f32>, path: &Path) -> f32 {
+    path.file_name().and_then(|n| n.to_str()).and_then(|n| m.get(n)).copied().unwrap_or(0.0)
+}
+
+/// A photo's own gamma, by file name.
+fn gamma_for(m: &std::collections::HashMap<String, f32>, path: &Path) -> Option<f32> {
+    m.get(path.file_name()?.to_str()?).copied()
+}
+
+/// The "already made" key of one photo: the run's settings plus its manual gamma, so moving one slider re-makes only that photo.
+fn cfg_with_gamma(cfg: &str, g: Option<f32>) -> String {
+    match g {
+        Some(g) => format!("{cfg}|e{g:.3}"), // "e": exposure curve (was "g", the old gamma curve)
+        None => cfg.to_string(),
+    }
+}
+
+/// `cfg_with_gamma` plus the photo's warmth and contrast (`|w10`, `|c-5`, only when not zero), so moving one of those
+/// sliders re-makes only that photo.
+fn cfg_with_look(cfg: &str, g: Option<f32>, warm: f32, contrast: f32) -> String {
+    let mut key = cfg_with_gamma(cfg, g);
+    if warm != 0.0 {
+        key.push_str(&format!("|w{warm:.0}"));
+    }
+    if contrast != 0.0 {
+        key.push_str(&format!("|c{contrast:.0}"));
+    }
+    key
 }
 
 /// The closest photo among those already kept: (distance, its file name). Folder-wide, not just the previous one.
@@ -775,7 +951,7 @@ fn nearest_kept(kept: &[(u64, String)], hash: u64) -> Option<(u32, &str)> {
 /// slightly (so grain does not count as detail), take the Laplacian, and average the variance of the sharpest
 /// eighth of an 8×8 grid. Judging the best tiles rather than the whole frame means a portrait with a soft
 /// background still scores well; a shot that missed focus or shook is soft everywhere and scores low.
-fn sharpness(img: &image::DynamicImage) -> f64 {
+pub(crate) fn sharpness(img: &image::DynamicImage) -> f64 {
     use image::imageops::{blur, FilterType};
     let (w, h) = (img.width(), img.height());
     let img = if w.max(h) > 1000 { img.resize(1000, 1000, FilterType::Triangle) } else { img.clone() };
@@ -806,7 +982,7 @@ fn sharpness(img: &image::DynamicImage) -> f64 {
 
 /// 64-bit "difference hash": shrink to 9×8 grey and record whether each pixel is brighter than
 /// the one to its right. Robust to resizing, compression and small exposure changes.
-fn dhash(img: &image::DynamicImage) -> u64 {
+pub(crate) fn dhash(img: &image::DynamicImage) -> u64 {
     use image::imageops::FilterType;
     let small = img.resize_exact(9, 8, FilterType::Triangle).to_luma8();
     let mut bits = 0u64;
@@ -814,6 +990,23 @@ fn dhash(img: &image::DynamicImage) -> u64 {
         for x in 0..8u32 {
             bits <<= 1;
             if small.get_pixel(x, y)[0] > small.get_pixel(x + 1, y)[0] {
+                bits |= 1;
+            }
+        }
+    }
+    bits
+}
+
+/// Same idea as `dhash`, down instead of right (9 rows × 8 columns): a second, independent fingerprint, so two
+/// different photos rarely match on both.
+pub(crate) fn dhash_v(img: &image::DynamicImage) -> u64 {
+    use image::imageops::FilterType;
+    let small = img.resize_exact(8, 9, FilterType::Triangle).to_luma8();
+    let mut bits = 0u64;
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            bits <<= 1;
+            if small.get_pixel(x, y)[0] > small.get_pixel(x, y + 1)[0] {
                 bits |= 1;
             }
         }
@@ -1055,14 +1248,182 @@ mod dedupe_tests {
         assert_eq!(bright_gamma(90), None);
         assert_eq!(bright_gamma(200), None);
         let g89 = bright_gamma(89).unwrap();
-        assert!(g89 > 0.97, "{g89}");
+        assert!(g89 > 0.95, "{g89}");
         let mut last = 1.0;
+        let cap = (-BRIGHT_MAX_EV).exp2();
         for m in (0..90).rev() {
             let g = bright_gamma(m).unwrap();
-            assert!(g <= last + 1e-6 && g >= 0.5, "m {m} g {g}");
+            assert!(g <= last + 1e-6 && g >= cap - 1e-6, "m {m} g {g}");
             last = g;
         }
-        assert_eq!(bright_gamma(5).unwrap(), 0.5);
+        assert!((bright_gamma(5).unwrap() - cap).abs() < 1e-6);
+    }
+
+    #[test]
+    fn exposure_keeps_black_white_and_colour_and_is_the_identity_at_1() {
+        let t = exposure_table(1.0);
+        for (i, y) in t.iter().enumerate() {
+            assert!((y - i as f32 / (EXPOSURE_POINTS - 1) as f32).abs() < 1e-5);
+        }
+        let mut img = image::RgbImage::from_fn(4, 1, |x, _| match x {
+            0 => image::Rgb([0, 0, 0]),
+            1 => image::Rgb([255, 255, 255]),
+            2 => image::Rgb([60, 30, 15]),
+            _ => image::Rgb([128, 128, 128]),
+        });
+        let before = img.clone();
+        apply_gamma(&mut img, 0.5); // +1 EV
+        assert_eq!(img.get_pixel(0, 0)[0], 0, "black stays black");
+        assert_eq!(img.get_pixel(1, 0)[0], 255, "white stays white");
+        let (a, b) = (before.get_pixel(2, 0), img.get_pixel(2, 0));
+        assert!(b[0] > a[0] && b[0] > b[1] && b[1] > b[2], "brighter and still warm: {b:?}");
+        // saturation kept: the channel ratio of a dark warm colour stays about the same (a gamma curve would flatten it)
+        let ratio = |p: &image::Rgb<u8>| srgb_to_lin(p[2] as f32 / 255.0) / srgb_to_lin(p[0] as f32 / 255.0);
+        assert!((ratio(b) - ratio(a)).abs() < 0.05, "{} vs {}", ratio(a), ratio(b));
+        assert!(img.get_pixel(3, 0)[0] > 150);
+    }
+
+    #[test]
+    fn look_tables_are_the_identity_keep_the_ends_and_rise() {
+        let id = look_tables(1.0, 0.0, 0.0);
+        for ch in 0..3 {
+            for (i, y) in id[ch].iter().enumerate() {
+                assert!((y - i as f32 / (EXPOSURE_POINTS - 1) as f32).abs() < 1e-5);
+            }
+        }
+        assert_eq!(id[1], exposure_table(1.0));
+        for k in [0.125f32, 0.5, 1.0, 2.0, 8.0] {
+            for warm in [-100.0f32, -35.0, 0.0, 60.0, 100.0] {
+                for contrast in [-100.0f32, 0.0, 45.0, 100.0] {
+                    let t = look_tables(k, warm, contrast);
+                    for c in t.iter() {
+                        assert_eq!(c[0], 0.0);
+                        assert_eq!(c[EXPOSURE_POINTS - 1], 1.0, "white stays white");
+                        for i in 1..EXPOSURE_POINTS {
+                            assert!(c[i] >= c[i - 1] - 1e-6, "rising at k={k} w={warm} c={contrast} i={i}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn warmth_lifts_red_over_blue_and_contrast_fixes_black_mid_and_white() {
+        let warm = look_tables(1.0, 60.0, 0.0);
+        let (r, g, b) = (warm[0][24], warm[1][24], warm[2][24]);
+        assert!(r > g && g > b, "{r} {g} {b}");
+        let cool = look_tables(1.0, -60.0, 0.0);
+        assert!(cool[0][24] < cool[1][24] && cool[1][24] < cool[2][24]);
+        assert_eq!(warm[1], look_tables(1.0, 0.0, 0.0)[1], "green is untouched by warmth");
+        assert!((warm[0][24] - cool[2][24]).abs() < 1e-6, "+w on red is -w on blue");
+        for c in [-1.0f32, -0.5, 0.3, 1.0] {
+            assert!(contrast_curve(0.0, c).abs() < 1e-7);
+            assert!((contrast_curve(1.0, c) - 1.0).abs() < 1e-7);
+            assert!((contrast_curve(0.5, c) - 0.5).abs() < 1e-6);
+        }
+        let slope = |c: f32| (contrast_curve(0.51, c) - contrast_curve(0.49, c)) / 0.02;
+        assert!(slope(0.5) > 1.3 && slope(-0.5) < 0.8, "{} {}", slope(0.5), slope(-0.5));
+        assert!((look_tables(1.0, 0.0, 70.0)[0][32] - 0.5).abs() < 1e-5);
+    }
+
+    /// Generated by `lookTables({ k: 0.5, warm: 40, contrast: 30 })` in cull.js (the webview's preview); every 8th point.
+    /// If this fails, the grid's preview and the export have drifted apart (cull.test.mjs pins the same numbers).
+    #[test]
+    fn look_tables_match_the_webview() {
+        let want: [[f32; 9]; 3] = [
+            [0.0, 0.134481, 0.311579, 0.494278, 0.655665, 0.785694, 0.885036, 0.957153, 1.0],
+            [0.0, 0.127996, 0.299318, 0.479077, 0.641266, 0.774696, 0.878388, 0.954525, 1.0],
+            [0.0, 0.121768, 0.287415, 0.464082, 0.626816, 0.763496, 0.871545, 0.951804, 1.0],
+        ];
+        let t = look_tables(0.5, 40.0, 30.0);
+        for ch in 0..3 {
+            for (n, i) in (0..EXPOSURE_POINTS).step_by(8).enumerate() {
+                assert!((t[ch][i] - want[ch][n]).abs() < 3e-4, "channel {ch} point {i}: {} vs {}", t[ch][i], want[ch][n]);
+            }
+        }
+    }
+
+    #[test]
+    fn apply_look_changes_channels_separately_and_keeps_white_and_black() {
+        let mut img = image::RgbImage::from_fn(4, 1, |x, _| match x {
+            0 => image::Rgb([0, 0, 0]),
+            1 => image::Rgb([255, 255, 255]),
+            2 => image::Rgb([100, 100, 100]),
+            _ => image::Rgb([40, 40, 40]),
+        });
+        let before = img.clone();
+        apply_look(&mut img, 1.0, 0.0, 0.0);
+        assert_eq!(img, before, "the neutral look changes nothing");
+        apply_look(&mut img, 1.0, 80.0, 0.0);
+        assert_eq!(img.get_pixel(0, 0).0, [0, 0, 0]);
+        assert_eq!(img.get_pixel(1, 0).0, [255, 255, 255]);
+        let p = img.get_pixel(2, 0);
+        assert!(p[0] > p[1] && p[1] > p[2], "a warm grey: {p:?}");
+        // contrast alone darkens the shadows and lifts the highlights of a mid-dark / mid-light pair
+        let mut c = image::RgbImage::from_fn(2, 1, |x, _| if x == 0 { image::Rgb([64, 64, 64]) } else { image::Rgb([192, 192, 192]) });
+        apply_look(&mut c, 1.0, 0.0, 60.0);
+        assert!(c.get_pixel(0, 0)[0] < 64 && c.get_pixel(1, 0)[0] > 192);
+        // apply_gamma is apply_look with nothing else
+        let (mut a, mut b) = (before.clone(), before.clone());
+        apply_gamma(&mut a, 0.5);
+        apply_look(&mut b, 0.5, 0.0, 0.0);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn warmth_and_contrast_are_cleaned_keyed_and_looked_up_by_name() {
+        let c = clean_percent([("a".to_string(), f32::NAN), ("b".to_string(), 250.0), ("c".to_string(), -3.4), ("d".to_string(), 0.2)].into_iter().collect());
+        assert_eq!(c.len(), 2);
+        assert_eq!(c["b"], 100.0);
+        assert_eq!(c["c"], -3.0);
+        assert_eq!(percent_for(&c, Path::new("/x/b")), 100.0);
+        assert_eq!(percent_for(&c, Path::new("/x/zzz")), 0.0);
+        assert_eq!(cfg_with_look("plain|q85", None, 0.0, 0.0), "plain|q85");
+        assert_eq!(cfg_with_look("plain|q85", Some(0.8), 0.0, 0.0), cfg_with_gamma("plain|q85", Some(0.8)));
+        let w = cfg_with_look("plain|q85", None, 10.0, 0.0);
+        assert_eq!(w, "plain|q85|w10");
+        assert_eq!(cfg_with_look("plain|q85", None, 0.0, -5.0), "plain|q85|c-5");
+        assert_ne!(w, cfg_with_look("plain|q85", None, 15.0, 0.0));
+        assert_ne!(cfg_with_look("plain|q85", None, 10.0, 5.0), w);
+    }
+
+    #[test]
+    fn vertical_fingerprint_is_stable_and_differs_between_opposite_pictures() {
+        let vgrad = |flip: bool| {
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(48, 64, |_, y| {
+                let v = if flip { 255 - (y * 3) as u8 } else { (y * 3) as u8 };
+                image::Rgb([v, v, v])
+            }))
+        };
+        assert_eq!(dhash_v(&vgrad(false)), dhash_v(&vgrad(false)));
+        assert!((dhash_v(&vgrad(false)) ^ dhash_v(&vgrad(true))).count_ones() > 32);
+    }
+
+    #[test]
+    fn a_manual_gamma_changes_the_manifest_key_and_replaces_auto_brightness() {
+        assert_eq!(cfg_with_gamma("plain|q85", None), "plain|q85");
+        assert_ne!(cfg_with_gamma("plain|q85", Some(0.8)), cfg_with_gamma("plain|q85", Some(0.9)));
+        assert_ne!(cfg_with_gamma("plain|q85", Some(0.8)), "plain|q85");
+        let mut m = std::collections::HashMap::new();
+        m.insert("a.jpg".to_string(), 1.0f32);
+        assert_eq!(gamma_for(&m, Path::new("/x/a.jpg")), Some(1.0));
+        assert_eq!(gamma_for(&m, Path::new("/x/b.jpg")), None);
+        // a dark photo: auto would lift it, a manual value of 1.0 leaves it alone, 0.5 (+1 EV) lifts it
+        let dark = image::RgbImage::from_pixel(32, 32, image::Rgb([30, 30, 30]));
+        let mut manual = dark.clone();
+        apply_gamma(&mut manual, 1.0);
+        assert_eq!(manual, dark);
+        let mut half = dark.clone();
+        apply_gamma(&mut half, 0.5);
+        assert!(half.get_pixel(0, 0)[0] > 38);
+        let mut auto = dark.clone();
+        auto_brighten(&mut auto);
+        assert!(auto.get_pixel(0, 0)[0] > 30);
+        // the webview's values are bounded
+        let c = clean_gamma([("a".to_string(), f32::NAN), ("b".to_string(), 99.0)].into_iter().collect());
+        assert_eq!(c.len(), 1);
+        assert_eq!(c["b"], 8.0);
     }
 
     #[test]

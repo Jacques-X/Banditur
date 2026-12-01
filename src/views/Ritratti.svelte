@@ -2,7 +2,7 @@
   // Ritratti: one tool for a folder of photos — RAW files become JPGs, and the watermark, size and
   // duplicate skipping happen in the same run. What runs is decided by ritratti/plan.js; the
   // native work goes through the shared photo lane (lib/photojob.svelte.js).
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { resultFolder } from '../ui.js';
   import FolderField from '../components/FolderField.svelte';
   import ImageOptions from '../components/ImageOptions.svelte';
@@ -10,6 +10,9 @@
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, select, markCount } from './marka/packs.svelte.js';
   import { start, ensureListening, job } from '../lib/photojob.svelte.js';
+  import CullGrid from './ritratti/CullGrid.svelte';
+  import { scan, ensureScan, resetScan, stopScan } from './ritratti/scan.svelte.js';
+  import { decide, groupDuplicates, buildStates, runSelection } from './ritratti/cull.js';
   import { invoke, onDragDrop, baseName, fileSrc } from '../lib/tauri.js';
   import { ls } from '../lib/app.svelte.js';
   import { handoff } from '../lib/handoff.svelte.js';
@@ -41,6 +44,17 @@
   $effect(() => { ls.set('banditur_bright', bright ? '1' : '0'); });
   $effect(() => { ls.set('banditur_keep_jpg', keepJpg ? '1' : '0'); });
 
+  // The scan starts by itself when a folder (or RAW/JPG) is chosen; the grid shows it, the run reuses its decisions.
+  $effect(() => { const d = input, s = source; if (d && s) untrack(() => ensureScan(d, s)); });
+  const scanned = $derived(scan.dir === input && scan.source === source);
+  const groups = $derived(scanned && scan.done ? groupDuplicates(scan.items) : null);
+  // Duplicates and blur are decided once the scan is complete; the switches re-decide at once, without a rescan.
+  const decisions = $derived(groups ? decide(scan.items, { dedupe, blur, groups }) : scan.items.map(() => ({ auto: 'keep', of: null, group: -1 })));
+  const states = $derived(buildStates(scan.items, decisions, scan.edits));
+  const cull = $derived(scanned && scan.done && scan.items.length ? runSelection(scan.items, states) : null);
+  const gridReady = $derived(scanned && (scan.items.length > 0 || scan.running || !!scan.error || scan.cancelled));
+  let pane = $state('grid'); // 'grid' | 'job': the culling grid or the progress/log of the last run
+
   // A folder dropped on the window (or a RAW file's folder) becomes the source.
   onMount(() => onDragDrop(p => {
     if (!active || p.type !== 'drop' || !p.paths?.[0]) return;
@@ -50,25 +64,29 @@
   $effect(() => { if (handoff.ritrattiInput) { setInput(handoff.ritrattiInput); handoff.ritrattiInput = ''; } });
 
   async function setInput(p) {
+    resetScan(); pane = 'grid';
     input = p; output = resultFolder(p); errors = {}; counts = null; files = [];
     try { files = await invoke('list_media_files', { path: p }); counts = countFiles(files); } catch { counts = null; files = []; }
   }
 
   const source = $derived(counts ? sourceOf(counts, use) : null);
   const both = $derived(!!(counts?.raw && counts?.images));
-  const count = $derived(source === 'raw' ? counts?.raw || 0 : source === 'jpg' ? counts?.images || 0 : 0);
+  const count = $derived(cull ? cull.include.length : source === 'raw' ? counts?.raw || 0 : source === 'jpg' ? counts?.images || 0 : 0);
   const shown = $derived(previewFiles(files, source));
   const picked = $derived(marks.packs.flatMap(p => p.watermarks.map(w => ({ ...w, pack: p.name, v: `${p.id}/${w.id}` }))).find(m => m.v === marks.selected));
   const SIZES = [[1080, '1080'], [1600, '1600'], [2048, '2048'], [4096, '4096'], [0, 'Original']];
-  const plan = $derived(planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg }));
+  const plan = $derived(planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg, cull }));
 
-  function run() {
+  async function run() {
     errors = {};
     if (!input) { errors.input = ERR.no_input_dir; return; }
     if (watermark && !marks.selected) { errors.mark = markCount() ? ERR.no_photographer : WM.none_installed; return; }
-    const r = planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg });
+    // A scan still running holds the photo lane: stop it, and the run decides for itself (as before the grid existed).
+    if (scan.running) await stopScan();
+    const r = planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg, cull });
     if (r.error) { errors.input = r.error; return; }
     const [first, ...rest] = r.steps;
+    pane = 'job';
     start(first.kind, first.cmd, first.args, rest);
   }
 </script>
@@ -148,7 +166,7 @@
         <legend class="label">Ukoll</legend>
         <label class="check"><input type="checkbox" bind:checked={dedupe} />Aqbeż duplikati<span class="muted small"> · fil-folder kollu</span></label>
         <label class="check"><input type="checkbox" bind:checked={bright} />Dawwal ir-ritratti skuri<span class="muted small"> · lejn neutral</span></label>
-        {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. “Preview” juri r-riżultat.</p>{/if}
+        {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. Id-dawl jidher fil-grid.</p>{/if}
         <label class="check"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż mċajpra<span class="muted small"> · barra mill-fokus</span></label>
         {#if blur}
           <div class="seg" role="group" aria-label="Sensittività tal-mċajpar">
@@ -156,6 +174,7 @@
           </div>
           <p class="muted small">Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx.</p>
         {/if}
+        <p class="muted small">Tista’ tibdel kull ritratt fil-grid.</p>
         {#if source === 'raw' && (watermark || dedupe || blur || bright)}
           <label class="check"><input type="checkbox" bind:checked={keepJpg} />Żomm JPGs sħaħ tar-RAW<span class="muted small"> · aktar bil-mod</span></label>
           {#if plan.keptJpg}<p class="muted small">L-ewwel ir-RAW isiru JPG f’<span class="mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</p>{/if}
@@ -163,14 +182,22 @@
       </fieldset>
     </div>
     <footer class="foot">
-      <button class="btn primary lg" type="button" onclick={run}>
-        {runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !(watermark || dedupe || blur || bright) })}
+      <button class="btn primary lg" type="button" disabled={!!cull && !cull.include.length} onclick={run}>
+        {runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright) })}
       </button>
     </footer>
   </section>
 
   <section class="out">
-    <JobPanel kind={['raw', 'marka']} idle="Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn." plan={planView} />
+    {#if gridReady && pane === 'grid'}
+      {#if job.running || job.result}
+        <div class="swap"><button class="link small" type="button" onclick={() => { pane = 'job'; }}>{job.running ? 'Ara l-progress tax-xogħol' : 'Ara r-riżultat tal-aħħar xogħol'}</button></div>
+      {/if}
+      <CullGrid {states} {bright} {output} />
+    {:else}
+      {#if gridReady}<div class="swap"><button class="link small" type="button" onclick={() => { pane = 'grid'; }}>← Erġa’ għall-għażla tar-ritratti</button></div>{/if}
+      <JobPanel kind={['raw', 'marka']} idle="Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn." plan={planView} />
+    {/if}
   </section>
 </div>
 
@@ -200,5 +227,6 @@
   .mark[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .seg { width: 100%; }
   .seg button { flex: 1; padding: 5px 4px; }
-  .out { flex: 1; min-width: 0; padding: 24px; background: var(--bg-sunken); display: flex; flex-direction: column; }
+  .out { flex: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 24px; background: var(--bg-sunken); display: flex; flex-direction: column; gap: 10px; }
+  .swap { flex-shrink: 0; }
 </style>

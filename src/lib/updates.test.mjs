@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyReason, needsAttention, updateState, stateLines, buttonState, resultNotice, commitLine, nextStep } from './updates.js';
+import { busyReason, needsAttention, updateState, stateLines, buttonState, resultNotice, nextStep, sizeText, piecesText, progressText } from './updates.js';
 import { UPD } from '../strings.js';
 
-const ok = { configured: true, behind: 0, ahead: 0, dirty: false, pending: false, building: false, commits: [] };
+const ok = { configured: true, current: '2.4.0', latest: '2.4.0', available: false, pending: false, busy: false, fetchError: null, pieces: {}, bytes: 0 };
+const avail = { ...ok, latest: '2.4.1', available: true, pieces: { ui: true, core: true, engine: false }, bytes: 50_000_000 };
 
 test('busyReason: a running tool lane blocks the update', () => {
   assert.equal(busyReason({ photos: false, youtube: false }), '');
@@ -15,56 +16,70 @@ test('updateState picks the most important state', () => {
   assert.equal(updateState(null), 'unconfigured');
   assert.equal(updateState({ configured: false }), 'unconfigured');
   assert.equal(updateState(ok, { running: true }), 'running');
-  assert.equal(updateState({ ...ok, building: true }), 'building');
-  assert.equal(updateState({ ...ok, error: 'x', behind: 2 }), 'error');
-  assert.equal(updateState({ ...ok, dirty: true, behind: 2 }), 'behind', 'local edits are stashed, not a blocker');
-  assert.equal(updateState({ ...ok, ahead: 1, behind: 2 }), 'diverged');
-  assert.equal(updateState({ ...ok, behind: 2, pending: true }), 'behind');
-  assert.equal(updateState({ ...ok, pending: true }), 'pending');
+  assert.equal(updateState({ ...ok, busy: true }), 'running');
+  assert.equal(updateState({ ...avail, pending: true }), 'pending');
+  assert.equal(updateState(avail), 'available');
+  assert.equal(updateState({ ...ok, latest: null, fetchError: 'x' }), 'offline');
+  assert.equal(updateState({ ...ok, fetchError: 'x' }), 'current', 'a known latest wins over a later failed check');
   assert.equal(updateState(ok), 'current');
 });
 
-test('needsAttention: commits waiting or built-but-not-installed, never while an update runs or unconfigured', () => {
+test('needsAttention: a release waiting or a staged app, never while installing or unconfigured', () => {
   assert.equal(needsAttention(null), false);
-  assert.equal(needsAttention({ configured: false, behind: 3 }), false);
+  assert.equal(needsAttention({ ...avail, configured: false }), false);
   assert.equal(needsAttention(ok), false);
-  assert.equal(needsAttention({ ...ok, behind: 1 }), true);
+  assert.equal(needsAttention(avail), true);
   assert.equal(needsAttention({ ...ok, pending: true }), true);
-  assert.equal(needsAttention({ ...ok, behind: 1, building: true }), false);
+  assert.equal(needsAttention({ ...avail, busy: true }), false);
 });
 
-test('stateLines adds the offline note when GitHub could not be reached', () => {
-  assert.deepEqual(stateLines({ ...ok, behind: 1 }), [UPD.changes(1)]);
-  assert.deepEqual(stateLines({ ...ok, behind: 3, fetchError: 'x' }), [UPD.changes(3), UPD.offline]);
-  assert.deepEqual(stateLines({ configured: false, fetchError: 'x' }), [UPD.not_set_up]);
-  assert.deepEqual(stateLines({ ...ok, behind: 1, dirty: true }), [UPD.changes(1), UPD.dirty]);
-  assert.match(UPD.changes(1), /waħda/);
+test('stateLines say what is going on', () => {
+  assert.deepEqual(stateLines(avail), [UPD.available('2.4.1')]);
+  assert.deepEqual(stateLines(ok), [UPD.up_to_date]);
+  assert.deepEqual(stateLines({ configured: false }), [UPD.not_set_up]);
+  assert.deepEqual(stateLines({ ...ok, pending: true }), [UPD.pending]);
+  assert.deepEqual(stateLines({ ...ok, latest: null, fetchError: 'Ma stajtx' }), ['Ma stajtx']);
+  assert.deepEqual(stateLines(avail, { running: true }), [UPD.updating]);
 });
 
-test('buttonState: disabled with a reason when something blocks it, enabled otherwise', () => {
-  assert.deepEqual(buttonState(ok), { label: UPD.update, disabled: false, reason: '' });
+test('buttonState: enabled only for an available update or a staged restart', () => {
+  assert.deepEqual(buttonState(avail), { label: UPD.update, disabled: false, reason: '' });
+  assert.deepEqual(buttonState({ ...ok, pending: true }), { label: UPD.restart_now, disabled: false, reason: '' });
+  assert.equal(buttonState(ok).disabled, true);
   assert.equal(buttonState({ configured: false }).disabled, true);
-  assert.equal(buttonState(ok, { checking: true }).disabled, true);
-  assert.deepEqual(buttonState(ok, { running: true }), { label: UPD.updating, disabled: true, reason: '' });
-  assert.deepEqual(buttonState({ ...ok, behind: 1 }, { busy: UPD.busy_work }), { label: UPD.update, disabled: true, reason: UPD.busy_work });
-  assert.deepEqual(buttonState({ ...ok, dirty: true, behind: 1 }), { label: UPD.update, disabled: false, reason: '' });
-  assert.equal(buttonState({ ...ok, building: true }).reason, UPD.busy_update);
+  assert.equal(buttonState(avail, { checking: true }).disabled, true);
+  assert.deepEqual(buttonState(avail, { running: true }), { label: UPD.updating, disabled: true, reason: '' });
+  assert.deepEqual(buttonState(avail, { busy: UPD.busy_work }), { label: UPD.update, disabled: true, reason: UPD.busy_work });
+  assert.equal(buttonState({ ...avail, busy: true }).reason, UPD.busy_update);
 });
 
-test('resultNotice: ok with the new head, or the error with its log tail', () => {
+test('resultNotice: ok with the new version, or the error', () => {
   assert.equal(resultNotice(null), null);
-  assert.deepEqual(resultNotice({ ok: true, head: 'abc1234' }), { type: 'ok', msg: UPD.done_ok('abc1234'), detail: '' });
-  assert.match(resultNotice({ ok: true, head: 'abc1234' }, { ui: true }).msg, /qed tinġarr/);
-  const bad = resultNotice({ ok: false, error: 'boom', logTail: 'l1\nl2' });
+  assert.deepEqual(resultNotice({ ok: true, version: '2.4.1' }), { type: 'ok', msg: UPD.done_ok('2.4.1') });
+  assert.match(resultNotice({ ok: true, version: '2.4.1' }, { ui: true }).msg, /qed tinġarr/);
+  const bad = resultNotice({ ok: false, error: 'boom' });
   assert.equal(bad.type, 'error');
   assert.match(bad.msg, /boom/);
-  assert.equal(bad.detail, 'l1\nl2');
+  assert.match(resultNotice({ ok: false }).msg, /\?/);
 });
 
-test('commitLine and nextStep', () => {
-  assert.equal(commitLine({ hash: 'a1b2c3d', subject: 'Fix it' }), 'a1b2c3d  Fix it');
-  assert.equal(nextStep({ work: false, core: false }), 'none');
+test('nextStep: restart wins over reload', () => {
+  assert.equal(nextStep({ restart: true, ui: true }), 'restart');
+  assert.equal(nextStep({ restart: false, ui: true }), 'reload');
+  assert.equal(nextStep({ restart: false, ui: false }), 'none');
   assert.equal(nextStep(null), 'none');
-  assert.equal(nextStep({ work: true, core: true, ui: true }), 'restart');
-  assert.equal(nextStep({ work: true, core: false, ui: true }), 'background');
+});
+
+test('sizes, piece lists and progress lines', () => {
+  assert.equal(sizeText(0), '');
+  assert.equal(sizeText(1), '1 MB');
+  assert.equal(sizeText(50_000_000), '48 MB');
+  assert.equal(sizeText(1_400_000_000), '1.4 GB');
+  assert.equal(piecesText({ ui: true, core: true, engine: false }), `${UPD.piece.ui}, ${UPD.piece.core}`);
+  assert.equal(piecesText({ engine: true, ui: true }), `${UPD.piece.engine}, ${UPD.piece.ui}`);
+  assert.equal(piecesText(null), '');
+  assert.equal(progressText({ piece: 'ui', pct: 41.6 }), UPD.downloading(UPD.piece.ui, 41.6));
+  assert.match(progressText({ piece: 'ui', pct: 41.6 }), /42%/);
+  assert.equal(progressText(null), UPD.updating);
+  assert.equal(progressText({ piece: 'nope' }), UPD.updating);
 });

@@ -1,4 +1,4 @@
 {
   "build": { "beforeBuildCommand": "" },
-  "bundle": { "targets": ["app"] }
+  "bundle": { "targets": ["app"], "macOS": { "signingIdentity": "-" } }
 }

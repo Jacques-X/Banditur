@@ -1,3 +1,4 @@
+mod album_cover;
 mod archive;
 mod awdjo;
 mod components;
@@ -5,11 +6,13 @@ mod fireworks;
 mod ui_loader;
 mod image_processor;
 mod jpeg;
+mod models;
 mod photo_jobs;
+mod photo_scan;
 mod post_templates;
 mod projects;
 mod raw_converter;
-mod source_update;
+mod release_update;
 mod subtitle_render;
 mod transcription;
 mod watermark_packs;
@@ -155,6 +158,13 @@ pub fn run() {
             projects::list_media_files,
             restart_app,
             image_processor::process_images,
+            photo_scan::scan_photos,
+            photo_scan::photo_preview,
+            photo_scan::cull_load,
+            photo_scan::cull_save,
+            album_cover::album_overlay_get,
+            album_cover::album_overlay_set,
+            album_cover::album_overlay_clear,
             watermark_packs::list_watermark_packs,
             watermark_packs::inspect_watermark_pack,
             watermark_packs::import_watermark_pack,
@@ -170,11 +180,13 @@ pub fn run() {
             post_templates::delete_post_template,
             post_templates::save_post_image,
             components::components_status,
-            source_update::update_status,
-            source_update::update_pull,
-            source_update::update_run_background,
-            source_update::update_and_restart,
-            source_update::update_clear_result,
+            release_update::update_status,
+            release_update::update_install,
+            release_update::update_restart,
+            release_update::update_clear_result,
+            models::model_status,
+            models::model_download,
+            models::model_remove,
             ui_loader::interface_ready,
             ui_loader::reload_interface,
             transcription::preload_transcribe,
@@ -192,9 +204,6 @@ pub fn run() {
             fireworks::cancel_fireworks,
             fireworks::make_matte,
             fireworks::read_lut,
-            awdjo::awdjo_model_status,
-            awdjo::awdjo_model_download,
-            awdjo::awdjo_model_remove,
             awdjo::awdjo_taken,
             awdjo::awdjo_run,
             awdjo::cancel_awdjo,
