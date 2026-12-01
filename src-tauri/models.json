@@ -102,20 +102,20 @@
         {
           "name": "LICENSE",
           "asset": "nemotron-reuse-onnx.LICENSE",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 3211,
+          "sha256": "a3d882953f026d3e2fdd57842d9c522c8320d4c0388af2278bcf4d438d255a2c"
         },
         {
           "name": "config.json",
           "asset": "nemotron-reuse-onnx.config.json",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 830,
+          "sha256": "e69986483774f01893d2727503addc49ef201d19e6e1a266b8d4e971e28c478d"
         },
         {
           "name": "model.onnx",
           "asset": "nemotron-reuse-onnx.model.onnx",
-          "bytes": 0,
-          "sha256": ""
+          "bytes": 38852367,
+          "sha256": "168871671ad8c785ef9860782719b1c2cb562018edf6c3876fcceb25183ed39d"
         }
       ]
     }

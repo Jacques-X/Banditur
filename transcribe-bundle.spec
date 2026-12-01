@@ -50,8 +50,9 @@ if WINDOWS:
     datas += nvidia_dlls()
     # Awdjo through ONNX (sidecar/reuse_onnx/, agent D): only when that package exists; its licence texts travel with it.
     if os.path.isdir('sidecar/reuse_onnx'):
-        hiddenimports += ['reuse_onnx']
-        datas += [(f, 'reuse_onnx') for f in glob.glob('sidecar/reuse_onnx/LICENSE*') + glob.glob('sidecar/reuse_onnx/NOTICE*')]
+        hiddenimports += ['reuse_onnx', 'reuse_onnx.config', 'reuse_onnx.dsp', 'reuse_onnx.model']
+        # reuse_onnx is derived from the vendored reuse_mlx (mlx-audio, MIT; NVIDIA weights): its headers point at these texts.
+        datas += [('sidecar/reuse_mlx/LICENSE-mlx-audio.txt', 'reuse_mlx'), ('sidecar/reuse_mlx/NOTICE-NVIDIA.txt', 'reuse_mlx')]
 else:
     add_all('mlx_whisper')
     hiddenimports = [name for name in hiddenimports if name != 'mlx_whisper.torch_whisper']
