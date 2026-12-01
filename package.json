@@ -6,14 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:transcribe": "./scripts/build-transcribe-sidecar.sh",
+    "build:transcribe": "node scripts/build-engine.mjs",
     "build:desktop": "npm run build && npm run build:transcribe",
     "build:local": "node scripts/build-local.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "smoke:meta": "node scripts/meta-smoke.mjs",
     "test": "node --test \"src/**/*.test.mjs\" \"backend/tests/*.test.mjs\" \"scripts/**/*.test.mjs\"",
-    "test:py": "python3 sidecar/test_maltese.py && python3 sidecar/test_passage.py && python3 sidecar/test_serve.py && python3 sidecar/test_fireworks.py && python3 sidecar/test_matte.py && python3 sidecar/test_awdjo.py && python3 sidecar/test_reuse.py",
+    "test:py": "node scripts/run-py-tests.mjs",
     "check": "npm test && npm run test:py && npm run build"
   },
   "dependencies": {

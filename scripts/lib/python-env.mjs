@@ -4,7 +4,8 @@
 // Why a supported range: mlx-whisper, onnxruntime and PyInstaller publish arm64 macOS wheels for CPython 3.10-3.13.
 // A newer Python (3.14, 3.15) has no onnxruntime wheel, so `pip install -r sidecar/requirements.txt` fails there.
 import { spawn, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
 export const PY_MIN = [3, 10];
@@ -20,6 +21,78 @@ export const HOMEBREW_BINS = ['/opt/homebrew/bin', '/usr/local/bin'];
 export const BREW_PATHS = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'];
 /** Newest first: the first supported one found wins. */
 export const CANDIDATE_NAMES = ['python3.13', 'python3.12', 'python3.11', 'python3.10'];
+export const WINGET_ID = `Python.Python.${PY_PREFERRED}`;
+
+// ── Pure: per platform ──────────────────────────────────────────────────────
+
+/** Platform id of the build machine: the one used by pieces.mjs, the manifests and the Rust side. */
+export const platformKey = (platform = process.platform) => (platform === 'win32' ? 'windows-x86_64' : 'macos-aarch64');
+
+/** The venv's interpreter: venv/bin/python (macOS) or venv\Scripts\python.exe (Windows). */
+export const venvPython = (root, platform = process.platform) => (platform === 'win32'
+  ? join(root, 'venv', 'Scripts', 'python.exe') : join(root, 'venv', 'bin', 'python'));
+
+/** Requirements file, relative to the project root (pip runs with the root as its working directory). */
+export const requirementsFile = (platform = process.platform) => (platform === 'win32' ? 'sidecar/requirements-windows.txt' : 'sidecar/requirements.txt');
+
+/**
+ * Used on Windows while sidecar/requirements-windows.txt does not exist yet (the file is added by another change):
+ * pip installs these names instead of `-r`. Module names to check come from the same list.
+ */
+export const WINDOWS_FALLBACK_REQUIREMENTS = ['faster-whisper', 'nvidia-cublas-cu12', 'nvidia-cudnn-cu12', 'onnxruntime-gpu', 'imageio-ffmpeg', 'numpy'];
+
+/** Python distribution names whose import name is not the distribution name with "_". */
+export const IMPORT_NAMES = {
+  nvidia_cublas_cu12: 'nvidia.cublas',
+  nvidia_cudnn_cu12: 'nvidia.cudnn',
+  onnxruntime_gpu: 'onnxruntime',
+  onnxruntime_directml: 'onnxruntime',
+};
+
+/** How to find a Python on Windows, newest first: the `py` launcher with a version, then `python` and `python3` on PATH. */
+export const windowsPythonSpecs = () => [
+  ...['3.13', '3.12', '3.11', '3.10'].map((v) => ({ cmd: 'py', args: [`-${v}`] })),
+  { cmd: 'python', args: [] },
+  { cmd: 'python3', args: [] },
+];
+
+/**
+ * The Python to use on Windows. `exeOf(spec)` runs the spec's interpreter and returns its real path (sys.executable) or
+ * null; `probe(path)` returns its version or null. → { path, version } or null. No shell, no user path in a string.
+ */
+export function pickWindowsPython(specs, exeOf, probe) {
+  const seen = new Set();
+  for (const spec of specs) {
+    const path = exeOf(spec);
+    if (!path || seen.has(path.toLowerCase())) continue;
+    seen.add(path.toLowerCase());
+    const version = probe(path);
+    if (version && isSupported(version)) return { path, version: String(version) };
+  }
+  return null;
+}
+
+/** What requirements the venv is installed from, as a stamp: a change of file or of Python's minor version means "install again". */
+export const depsStamp = (requirementsText, version) => ({
+  requirements: createHash('sha256').update(String(requirementsText ?? '')).digest('hex'),
+  python: minorOf(version) || '',
+});
+
+/** `.build-cache/deps.json`: { "<platform id>": stamp }, one entry per OS so a shared checkout never mixes them. */
+export function readDeps(root, platform = process.platform) {
+  try { return JSON.parse(readFileSync(join(root, '.build-cache', 'deps.json'), 'utf8'))[platformKey(platform)] ?? null; } catch { return null; }
+}
+export function writeDeps(root, stamp, platform = process.platform) {
+  let all = {};
+  try { all = JSON.parse(readFileSync(join(root, '.build-cache', 'deps.json'), 'utf8')) || {}; } catch { /* none yet */ }
+  all[platformKey(platform)] = stamp;
+  mkdirSync(join(root, '.build-cache'), { recursive: true });
+  const tmp = join(root, '.build-cache', 'deps.json.tmp');
+  writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`);
+  renameSync(tmp, join(root, '.build-cache', 'deps.json'));
+}
+/** True only when a stamp was recorded and it differs: no record yet is not a reason to reinstall. */
+export const depsChanged = (recorded, now) => !!recorded && (recorded.requirements !== now.requirements || recorded.python !== now.python);
 
 // ── Pure ────────────────────────────────────────────────────────────────────
 
@@ -75,7 +148,7 @@ export function requiredImports(requirementsText) {
     const line = raw.split('#')[0].trim();
     if (!line || line.startsWith('-') || /^git\+|:\/\//.test(line)) continue;
     const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)/.exec(line);
-    if (m) names.push(m[1].replace(/[-.]/g, '_'));
+    if (m) { const n = m[1].replace(/[-.]/g, '_'); names.push(IMPORT_NAMES[n.toLowerCase()] || n); }
   }
   return [...new Set([...names, ...EXTRA_IMPORTS])];
 }
@@ -95,16 +168,19 @@ export function planEnv({ info, reinstall = false } = {}) {
 }
 
 /** One line for the build plan: "Python environment: recreate (Python 3.15 unsupported)". */
-export function describeEnv(plan) {
+export function describeEnv(plan, platform = process.platform) {
   if (!plan) return '';
   const base = `Python environment: ${plan.action === 'none' ? 'ok' : plan.action}`;
   const detail = plan.reason ? ` (${plan.reason})` : '';
   const use = plan.python ? `  → uses ${plan.python.path} (${plan.python.version})`
-    : plan.brew ? `  → installs ${BREW_FORMULA} with Homebrew first` : plan.missingPython ? '  → no Python 3.10–3.13 and no Homebrew' : '';
+    : plan.brew ? `  → installs ${BREW_FORMULA} with Homebrew first`
+      : plan.missingPython ? (platform === 'win32' ? `  → no Python ${RANGE_TEXT} (winget install ${WINGET_ID})` : '  → no Python 3.10–3.13 and no Homebrew') : '';
   return `${base}${detail}${use}`;
 }
 
-export const noPythonMessage = (hasBrew) => (hasBrew
+export const noPythonMessage = (hasBrew, platform = process.platform) => (platform === 'win32'
+  ? `No Python ${RANGE_TEXT} found (64-bit). Install one: winget install ${WINGET_ID} (or from https://www.python.org/downloads/windows/), then run this again.`
+  : hasBrew
   ? `No Python ${RANGE_TEXT} found, and installing it with Homebrew did not produce one. Install one: brew install ${BREW_FORMULA}`
   : `No Python ${RANGE_TEXT} found. Install one: brew install ${BREW_FORMULA} (Homebrew is not installed: https://brew.sh)`);
 
@@ -147,7 +223,7 @@ export async function planPythonEnv({ steps, reinstall = false } = {}) {
  * embed its absolute path, so one built elsewhere cannot be renamed into place), and on any failure it is deleted and
  * `venv.old` moved back. A run that finds `venv.old` without `venv` (killed half-way) puts it back first.
  */
-export async function ensurePythonEnv({ steps, root, reinstall = false, log = () => {}, dryRun = false } = {}) {
+export async function ensurePythonEnv({ steps, root, reinstall = false, log = () => {}, dryRun = false, platform = process.platform } = {}) {
   const venv = join(root, 'venv');
   const old = join(root, 'venv.old');
   if (!dryRun) {
@@ -155,7 +231,8 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
     else if (steps.exists(old)) steps.remove(old);
   }
   const plan = await planPythonEnv({ steps, reinstall });
-  const label = describeEnv(plan);
+  const label = describeEnv(plan, platform);
+  const installArgs = () => ['install', ...(steps.installArgs ? steps.installArgs() : ['-r', 'sidecar/requirements.txt']), ...BUILD_TOOLS];
   if (dryRun || plan.action === 'none') {
     log(label);
     return { action: plan.action, version: plan.info?.version ?? null, reason: plan.reason, plan };
@@ -163,7 +240,7 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
   log(`▸ ${label}`);
 
   if (plan.action === 'install') {
-    await steps.pip(['install', '-r', 'sidecar/requirements.txt', ...BUILD_TOOLS]);
+    await steps.pip(installArgs());
     const v = await steps.verify();
     if (v.missing.length) throw new Error(`Still missing after pip install: ${v.missing.join(', ')}. See the log.`);
     return { action: 'install', version: v.version, reason: plan.reason };
@@ -173,11 +250,11 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
   let python = plan.python;
   if (!python) {
     const brew = await steps.brewPath();
-    if (!brew) throw new Error(noPythonMessage(false));
+    if (!brew) throw new Error(noPythonMessage(false, platform));
     log(`▸ No Python ${RANGE_TEXT} found: brew install ${BREW_FORMULA} (this can take a few minutes)`);
     await steps.brewInstall(brew);
     python = await steps.findPython();
-    if (!python) throw new Error(noPythonMessage(true));
+    if (!python) throw new Error(noPythonMessage(true, platform));
   }
   log(`▸ Using ${python.path} (Python ${python.version})`);
 
@@ -187,7 +264,7 @@ export async function ensurePythonEnv({ steps, root, reinstall = false, log = ()
   try {
     await steps.createVenv(python.path);
     try { await steps.pip(['install', '--upgrade', 'pip']); } catch (e) { log(`pip upgrade skipped: ${e.message.split('\n')[0]}`); }
-    await steps.pip(['install', '-r', 'sidecar/requirements.txt', ...BUILD_TOOLS]);
+    await steps.pip(installArgs());
     const v = await steps.verify();
     if (v.missing.length) throw new Error(`The new environment cannot import ${v.missing.join(', ')}. See the log.`);
     if (!isSupported(v.version)) throw new Error(`The new environment runs Python ${v.version}, outside ${RANGE_TEXT}.`);
@@ -211,7 +288,7 @@ function runCaptured(cmd, args, { cwd, env, emit }) {
   return new Promise((resolve, reject) => {
     emit(`$ ${[cmd, ...args].join(' ')}\n`);
     let out = '';
-    const child = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const take = (b) => { const s = b.toString(); out += s; emit(s); };
     child.stdout.on('data', take); child.stderr.on('data', take);
     child.on('error', (e) => reject(new Error(`${cmd}: ${e.message}`)));
@@ -221,32 +298,41 @@ function runCaptured(cmd, args, { cwd, env, emit }) {
 
 /**
  * The real steps for `root`. Output goes to `logFile` when given, else to the terminal.
- * `pathEnv` is the PATH to search (default process.env.PATH).
+ * `pathEnv` is the PATH to search (default process.env.PATH). `platform` is injectable for tests; every process is
+ * started with an argument array (paths may hold spaces and non-ASCII characters), never through a shell.
  */
-export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH, log = () => {} } = {}) {
+export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH, log = () => {}, platform = process.platform } = {}) {
+  const win = platform === 'win32';
   const venv = join(root, 'venv');
-  const py = join(venv, 'bin', 'python');
+  const py = venvPython(root, platform);
+  const reqRel = requirementsFile(platform);
+  const reqAbs = join(root, ...reqRel.split('/'));
   const emit = (s) => { if (logFile) appendFileSync(logFile, s); else process.stdout.write(s); };
+  const exec = (cmd, args, timeout = 20_000) => execFileSync(cmd, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
   const probe = (path) => {
     if (!existsSync(path)) return null;
     try {
-      const out = execFileSync(path, ['-c', PROBE], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      const out = exec(path, ['-c', PROBE]);
       const [version, machine] = out.split(/\s+/);
-      if (process.platform === 'darwin' && machine !== 'arm64') return null; // MLX needs Apple Silicon
+      if (platform === 'darwin' && machine !== 'arm64') return null; // MLX needs Apple Silicon
+      if (win && !/^(AMD64|x86_64)$/i.test(machine || '')) return null; // the CUDA wheels are 64-bit Intel/AMD only
       return parsePythonVersion(version) ? version : null;
     } catch { return null; }
   };
-  const brewPath = () => BREW_PATHS.find((p) => existsSync(p)) || null;
+  const brewPath = () => (win ? null : BREW_PATHS.find((p) => existsSync(p)) || null);
   const brewPrefix = () => {
     const brew = brewPath();
     if (!brew) return null;
-    try { return execFileSync(brew, ['--prefix'], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+    try { return exec(brew, ['--prefix']) || null; } catch { return null; }
   };
+  const installArgs = () => (existsSync(reqAbs) ? ['-r', reqRel] : win ? WINDOWS_FALLBACK_REQUIREMENTS : ['-r', reqRel]);
   const steps = {
     exists: (p) => existsSync(p),
     rename: (a, b) => renameSync(a, b),
     remove: (p) => rmSync(p, { recursive: true, force: true }),
     brewPath,
+    installArgs,
+    requirementsText: () => { try { return readFileSync(reqAbs, 'utf8'); } catch { return win ? WINDOWS_FALLBACK_REQUIREMENTS.join('\n') : ''; } },
     inspect: async () => {
       if (!existsSync(py)) return { exists: false, version: null, missing: [] };
       const out = probe(py);
@@ -256,14 +342,17 @@ export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH
       return { exists: true, version, missing: await steps.missingImports() };
     },
     missingImports: async () => {
-      let text = '';
-      try { text = readFileSync(join(root, 'sidecar', 'requirements.txt'), 'utf8'); } catch { /* none */ }
+      const text = steps.requirementsText();
       try {
-        const out = execFileSync(py, ['-c', CHECK, ...requiredImports(text)], { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'ignore'] });
+        const out = exec(py, ['-c', CHECK, ...requiredImports(text)], 120_000);
         return out.split(/\s+/).filter(Boolean);
       } catch { return requiredImports(text); }
     },
     findPython: () => {
+      if (win) {
+        const exeOf = ({ cmd, args }) => { try { return exec(cmd, [...args, '-c', 'import sys;print(sys.executable)']) || null; } catch { return null; } };
+        return pickWindowsPython(windowsPythonSpecs(), exeOf, probe);
+      }
       const dirs = String(pathEnv || '').split(delimiter).filter(Boolean);
       return pickPython(candidatePaths({ brewPrefix: brewPrefix(), pathDirs: dirs }), probe);
     },

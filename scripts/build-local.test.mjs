@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runBuild, loadCache, summarizePlan } from './build-local.mjs';
+import { runBuild, loadCache, summarizePlan, builtCore } from './build-local.mjs';
+import { readDeps } from './lib/python-env.mjs';
 import { readInstalled, readPieces } from './lib/components.mjs';
 
 function setup() {
@@ -225,5 +226,89 @@ test('a Python environment that cannot be fixed stops the run before the engine 
   const calls = fakePython(t, { action: 'recreate', python: null });
   await assert.rejects(runBuild({ ...t.opts, force: ['engine'] }), /No Python 3\.10.3\.13 found/);
   assert.ok(!calls.includes('engine'));
+  rmSync(t.root, { recursive: true });
+});
+
+// ── Windows ─────────────────────────────────────────────────────────────────
+
+function winSetup() {
+  const t = setup();
+  rmSync(join(t.root, 'mlx-maltese-whisper-4bit'), { recursive: true }); // no model on Windows
+  t.put('sidecar/requirements-windows.txt', 'faster-whisper\n');
+  const installer = join(t.root, 'src-tauri/target/release/bundle/nsis/Banditur_2.4.0_x64-setup.exe');
+  t.steps.buildEngine = () => { t.calls.push('engine'); mkdirSync(join(t.root, 'sidecar-dist/transcribe-bundle'), { recursive: true }); writeFileSync(join(t.root, 'sidecar-dist/transcribe-bundle/transcribe-bundle.exe'), 'bin'); };
+  t.steps.buildCore = () => { t.calls.push('core'); mkdirSync(join(installer, '..'), { recursive: true }); writeFileSync(installer, 'setup'); };
+  t.steps.installApp = (src, dest) => { t.calls.push(`install ${src === installer} ${dest}`); };
+  t.put('package.json', JSON.stringify({ version: '2.4.0' }));
+  return { ...t, installer, opts: { ...t.opts, platform: 'win32', installApp: false } };
+}
+
+test('Windows: builds interface, engine and core, installs interface and engine, no model, prints the installer path', async () => {
+  const t = winSetup();
+  const r = await runBuild(t.opts);
+  assert.deepEqual(t.calls, ['engine', 'ui', 'core']);
+  assert.deepEqual(readInstalled(t.dir), { engine: 1, ui: '1' });
+  assert.ok(existsSync(join(t.dir, 'engine/1/transcribe-bundle.exe')));
+  assert.ok(!existsSync(join(t.dir, 'model')));
+  assert.equal(r.plan.model.install, false);
+  assert.ok(t.out.some((l) => l.includes(`Installer: ${t.installer}`)));
+  assert.equal(builtCore(t.root, 'win32'), t.installer);
+  const pieces = readPieces(t.dir);
+  assert.ok(pieces.ui && pieces.engine);
+  assert.equal(pieces.core, undefined, 'not installed: no core fingerprint recorded');
+
+  t.calls.length = 0;
+  await runBuild(t.opts);
+  assert.deepEqual(t.calls, [], 'second run does nothing');
+  rmSync(t.root, { recursive: true });
+});
+
+test('Windows: --install runs the installer after the build (and only a changed core builds again)', async () => {
+  const t = winSetup();
+  await runBuild({ ...t.opts, installApp: true });
+  assert.deepEqual(t.calls, ['engine', 'ui', 'core', 'install true null']);
+  assert.equal(readPieces(t.dir).core.length, 64);
+  t.calls.length = 0;
+  await runBuild({ ...t.opts, installApp: true });
+  assert.deepEqual(t.calls, []);
+  t.put('src-tauri/src/lib.rs', 'r2');
+  await runBuild({ ...t.opts, installApp: true });
+  assert.deepEqual(t.calls, ['core', 'install true null']);
+  await assert.rejects(runBuild({ ...t.opts, installApp: true, force: ['core'], steps: { ...t.steps, isAppRunning: () => true } }), /Banditur is running/);
+  rmSync(t.root, { recursive: true });
+});
+
+test('Windows: the engine fingerprint follows requirements-windows.txt, not the Mac requirements', async () => {
+  const t = winSetup();
+  t.put('sidecar/requirements.txt', 'mlx');
+  await runBuild(t.opts);
+  t.calls.length = 0;
+  t.put('sidecar/requirements.txt', 'mlx2');
+  await runBuild(t.opts);
+  assert.deepEqual(t.calls, []);
+  t.put('sidecar/requirements-windows.txt', 'faster-whisper\nnumpy\n');
+  await runBuild(t.opts);
+  assert.deepEqual(t.calls, ['engine']);
+  rmSync(t.root, { recursive: true });
+});
+
+test('a changed requirements file reinstalls with pip once a deps record exists', async () => {
+  const t = winSetup();
+  let text = 'a\n';
+  const calls = [];
+  t.steps.python = {
+    inspect: () => ({ exists: true, version: '3.13.2', missing: [] }), exists: () => false, rename() {}, remove() {},
+    findPython: () => null, brewPath: () => null, requirementsText: () => text,
+    pip: (args) => calls.push(args.join(' ')), verify: () => ({ version: '3.13.2', missing: [] }),
+  };
+  await runBuild({ ...t.opts, force: ['engine'] });
+  assert.deepEqual(calls, [], 'first run: no record, nothing to reinstall');
+  assert.ok(readDeps(t.root, 'win32'));
+  await runBuild({ ...t.opts, force: ['engine'] });
+  assert.deepEqual(calls, [], 'unchanged');
+  text = 'a\nb\n';
+  await runBuild({ ...t.opts, force: ['engine'] });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^install /);
   rmSync(t.root, { recursive: true });
 });

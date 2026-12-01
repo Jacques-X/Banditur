@@ -8,6 +8,7 @@ import { createReadStream, existsSync, readFileSync, readdirSync, statSync } fro
 import { execFileSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { platformKey, venvPython } from './python-env.mjs';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -21,7 +22,10 @@ export const UI_LOADER = true;
 const IGNORE_DIR = new Set(['node_modules', '__pycache__', '.git', '.build-cache', 'target', '.DS_Store']);
 const IGNORE_FILE = /(^\.DS_Store$)|(\.test\.m?js$)|(\.pyc$)/;
 
-/** Each piece's inputs: paths (files or folders) relative to the project root. */
+/** `macos-aarch64` or `windows-x86_64`: the build machine's platform id (the Rust side and the release manifests use the same). */
+export const platformId = platformKey;
+
+/** Each piece's inputs: paths (files or folders) relative to the project root. The ui is the same on every platform. */
 export const INPUTS = {
   ui: {
     paths: ['src', 'index.html', 'vite.config.js', 'package-lock.json', 'public',
@@ -37,9 +41,25 @@ export const INPUTS = {
   },
   engine: {
     paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-transcribe-sidecar.sh'],
+    skip: (rel) => rel === 'sidecar/requirements-windows.txt',
   },
   model: { paths: ['mlx-maltese-whisper-4bit'], statOnly: true },
 };
+
+/** What differs on Windows: the Windows Tauri config instead of the macOS launcher scripts, its own requirements and build script, no model piece. */
+const WINDOWS_INPUTS = {
+  core: {
+    paths: [...INPUTS.core.paths.filter((p) => p !== 'src-tauri/binaries'), 'src-tauri/tauri.windows.conf.json'],
+  },
+  engine: {
+    paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-engine.mjs'],
+    skip: (rel) => rel === 'sidecar/requirements.txt',
+  },
+  model: { paths: [], statOnly: true },
+};
+
+/** The inputs of `piece` on `platform` ('darwin' | 'win32'). */
+export const inputsFor = (piece, platform = process.platform) => (platform === 'win32' && WINDOWS_INPUTS[piece]) || INPUTS[piece];
 
 /** Every file under `rel` (a file or a folder), sorted, as project-relative paths with "/" separators. */
 export function listFiles(root, rel, skip = () => false) {
@@ -100,8 +120,8 @@ export function combine(entries) {
  * version for the engine). statOnly pieces (the 837 MB model) hash name + size
  * instead of reading the content.
  */
-export async function fingerprint(piece, { root = ROOT, extra = [] } = {}) {
-  const spec = INPUTS[piece];
+export async function fingerprint(piece, { root = ROOT, extra = [], platform = process.platform } = {}) {
+  const spec = inputsFor(piece, platform);
   if (!spec) throw new Error(`Unknown piece: ${piece}`);
   const entries = extra.map((e, i) => [`#extra${i}`, e]);
   for (const p of spec.paths) {
@@ -117,20 +137,25 @@ export async function fingerprint(piece, { root = ROOT, extra = [] } = {}) {
 }
 
 /** The venv's Python version ("3.13.5"), or "" when there is no venv. */
-export function pythonVersion(root = ROOT) {
-  const py = join(root, 'venv', 'bin', 'python');
+export function pythonVersion(root = ROOT, platform = process.platform) {
+  const py = venvPython(root, platform);
   if (!existsSync(py)) return '';
   try { return execFileSync(py, ['-c', 'import platform;print(platform.python_version())'], { encoding: 'utf8' }).trim(); }
   catch { return ''; }
 }
 
-/** All pieces' fingerprints. The core also depends on the interface until the interface has its own loader. */
-export async function fingerprintAll({ root = ROOT, python = pythonVersion(root), uiLoader = UI_LOADER } = {}) {
-  const ui = await fingerprint('ui', { root });
-  const core = await fingerprint('core', { root, extra: uiLoader ? [] : [`ui:${ui}`] });
-  const engine = await fingerprint('engine', { root, extra: [`python:${python}`] });
-  const model = await fingerprint('model', { root });
-  return { ui, core, engine, model };
+/**
+ * All pieces' fingerprints. The core also depends on the interface until the interface has its own loader.
+ * The core and the engine are per platform (the platform id is part of the hash, and the inputs differ per OS); the interface is shared.
+ * → { platform, ui, core, engine, model }
+ */
+export async function fingerprintAll({ root = ROOT, python = pythonVersion(root), uiLoader = UI_LOADER, platform = process.platform } = {}) {
+  const id = platformId(platform);
+  const ui = await fingerprint('ui', { root, platform });
+  const core = await fingerprint('core', { root, platform, extra: [`platform:${id}`, ...(uiLoader ? [] : [`ui:${ui}`])] });
+  const engine = await fingerprint('engine', { root, platform, extra: [`platform:${id}`, `python:${python}`] });
+  const model = await fingerprint('model', { root, platform });
+  return { platform: id, ui, core, engine, model };
 }
 
 // ── Plan ────────────────────────────────────────────────────────────────────

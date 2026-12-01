@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import {
   parsePythonVersion, isSupported, minorOf, candidatePaths, pickPython, requiredImports, planEnv, describeEnv,
   explainPipFailure, noPythonMessage, planPythonEnv, ensurePythonEnv, BUILD_TOOLS,
+  platformKey, venvPython, requirementsFile, windowsPythonSpecs, pickWindowsPython, depsStamp, depsChanged, readDeps, writeDeps, realPythonEnv,
+  WINDOWS_FALLBACK_REQUIREMENTS,
 } from './python-env.mjs';
 
 test('parsePythonVersion and isSupported: 3.10 to 3.13 only', () => {
@@ -218,4 +220,85 @@ test('dry run creates, renames and deletes nothing, and reports the plan', async
   const plan = await planPythonEnv({ steps: world({ found: null, brew: '/x/brew' }).steps });
   assert.equal(plan.brew, true);
   done(w);
+});
+
+// ── Windows ─────────────────────────────────────────────────────────────────
+
+test('per platform: venv python, requirements file, platform id', () => {
+  assert.equal(platformKey('win32'), 'windows-x86_64');
+  assert.equal(platformKey('darwin'), 'macos-aarch64');
+  const win = venvPython('C:\\Users\\Xogħoli\\Proġetti Code\\Banditur', 'win32');
+  assert.match(win, /[\\/]venv[\\/]Scripts[\\/]python\.exe$/);
+  assert.ok(win.includes('Proġetti Code'));
+  assert.ok(venvPython('/x/y', 'darwin').endsWith(join('venv', 'bin', 'python')));
+  assert.equal(requirementsFile('win32'), 'sidecar/requirements-windows.txt');
+  assert.equal(requirementsFile('darwin'), 'sidecar/requirements.txt');
+});
+
+test('Windows: py launcher versions first (newest first), then python; an unsupported or duplicate one is skipped', () => {
+  const specs = windowsPythonSpecs();
+  assert.deepEqual(specs[0], { cmd: 'py', args: ['-3.13'] });
+  assert.deepEqual(specs.at(-2), { cmd: 'python', args: [] });
+  const exes = { 'py -3.13': null, 'py -3.12': 'C:\\Py312\\python.exe', 'py -3.11': 'C:\\Py311\\python.exe', 'py -3.10': null, python: 'C:\\Py314\\python.exe' };
+  const versions = { 'C:\\Py312\\python.exe': '3.12.4', 'C:\\Py311\\python.exe': '3.11.9', 'C:\\Py314\\python.exe': '3.14.0' };
+  const asked = [];
+  const got = pickWindowsPython(specs, (s) => exes[[s.cmd, ...s.args].join(' ')] ?? null, (p) => { asked.push(p); return versions[p]; });
+  assert.deepEqual(got, { path: 'C:\\Py312\\python.exe', version: '3.12.4' });
+  assert.deepEqual(asked, ['C:\\Py312\\python.exe']);
+  // only a 3.14 python: nothing
+  assert.equal(pickWindowsPython(specs, (s) => (s.cmd === 'python' ? 'C:\\Py314\\python.exe' : null), (p) => versions[p]), null);
+  // the same interpreter reached through py and python is probed once
+  const n = [];
+  pickWindowsPython(specs, () => 'C:\\Py314\\python.exe', (p) => { n.push(p); return '3.14.0'; });
+  assert.equal(n.length, 1);
+});
+
+test('Windows: message names winget; plan line says so', () => {
+  assert.match(noPythonMessage(false, 'win32'), /winget install Python\.Python\.3\.13/);
+  assert.ok(!/brew/.test(noPythonMessage(false, 'win32')));
+  assert.match(describeEnv({ action: 'create', reason: 'no venv', missingPython: true }, 'win32'), /winget install Python\.Python\.3\.13/);
+});
+
+test('requiredImports: Windows requirements give importable module names', () => {
+  const text = 'faster-whisper>=1.1\nnvidia-cublas-cu12\nnvidia-cudnn-cu12==9.*\nonnxruntime-gpu>=1.20\nimageio-ffmpeg\nnumpy\n';
+  assert.deepEqual(requiredImports(text), ['faster_whisper', 'nvidia.cublas', 'nvidia.cudnn', 'onnxruntime', 'imageio_ffmpeg', 'numpy', 'PyInstaller']);
+  assert.ok(WINDOWS_FALLBACK_REQUIREMENTS.includes('faster-whisper'));
+});
+
+test('ensure on Windows: the Windows requirements are used, and no Python gives the winget message', async () => {
+  const w = world({ found: { path: 'C:\\Py313\\python.exe', version: '3.13.2' } });
+  w.steps.installArgs = () => ['-r', 'sidecar/requirements-windows.txt'];
+  await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'win32' });
+  assert.ok(w.calls.includes(`pip install -r sidecar/requirements-windows.txt ${BUILD_TOOLS.join(' ')}`));
+  done(w);
+  const none = world({ found: null });
+  await assert.rejects(ensurePythonEnv({ steps: none.steps, root: none.root, log: none.log, platform: 'win32' }), /winget install Python\.Python\.3\.13/);
+  done(none);
+});
+
+test('realPythonEnv on win32: requirements file missing → the fallback package list; present → -r', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bt-py-w-'));
+  const s = realPythonEnv(root, { platform: 'win32' });
+  assert.deepEqual(s.installArgs(), WINDOWS_FALLBACK_REQUIREMENTS);
+  assert.equal(s.brewPath(), null);
+  mkdirSync(join(root, 'sidecar'));
+  writeFileSync(join(root, 'sidecar', 'requirements-windows.txt'), 'faster-whisper\n');
+  assert.deepEqual(realPythonEnv(root, { platform: 'win32' }).installArgs(), ['-r', 'sidecar/requirements-windows.txt']);
+  assert.deepEqual(realPythonEnv(root, { platform: 'darwin' }).installArgs(), ['-r', 'sidecar/requirements.txt']);
+  rmSync(root, { recursive: true });
+});
+
+test('deps stamp: per OS record, only a recorded difference triggers a reinstall', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bt-py-d-'));
+  const a = depsStamp('numpy\n', '3.13.5');
+  assert.equal(readDeps(root, 'win32'), null);
+  writeDeps(root, a, 'win32');
+  writeDeps(root, depsStamp('mlx\n', '3.13.5'), 'darwin');
+  assert.deepEqual(readDeps(root, 'win32'), a);
+  assert.notDeepEqual(readDeps(root, 'darwin'), a);
+  assert.equal(depsChanged(null, a), false);
+  assert.equal(depsChanged(a, depsStamp('numpy\n', '3.13.9')), false);
+  assert.equal(depsChanged(a, depsStamp('numpy\nx\n', '3.13.5')), true);
+  assert.equal(depsChanged(a, depsStamp('numpy\n', '3.12.1')), true);
+  rmSync(root, { recursive: true });
 });
