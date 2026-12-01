@@ -144,6 +144,8 @@ pub(crate) async fn scan_photos(
     job_id: Option<String>,
 ) -> Result<(), String> {
     let id = job_id.unwrap_or_else(|| "scan".into());
+    // The grid loads the photos through the asset protocol; the folder may be outside $HOME (D:\ on Windows).
+    crate::platform::allow_dir(&app, Path::new(&input_dir));
     let guard = crate::photo_jobs::begin(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
@@ -255,6 +257,7 @@ fn cull_file(app: &AppHandle, dir: &str) -> Result<PathBuf, String> {
 /// The saved culling choices of a folder (JSON text), or an empty string when there are none.
 #[tauri::command]
 pub(crate) fn cull_load(app: AppHandle, dir: String) -> Result<String, String> {
+    crate::platform::allow_dir(&app, Path::new(&dir));
     match std::fs::read_to_string(cull_file(&app, &dir)?) {
         Ok(s) => Ok(s),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),

@@ -271,7 +271,8 @@ pub(crate) fn read_work_text(path: String) -> Result<String, String> {
     Ok(text)
 }
 #[tauri::command]
-pub(crate) fn list_media_files(path: String) -> Result<Vec<String>, String> {
+pub(crate) fn list_media_files(app: AppHandle, path: String) -> Result<Vec<String>, String> {
+    crate::platform::allow_dir(&app, Path::new(&path));
     const MEDIA: &[&str] = &[
         "jpg", "jpeg", "png", "webp", "mp4", "mov", "arw", "cr2", "cr3", "nef", "orf", "rw2", "dng", "raf",
     ];

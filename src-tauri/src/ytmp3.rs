@@ -41,14 +41,21 @@ pub(crate) struct YtUpdateEvent {
 // ── Tools: yt-dlp, ffmpeg and a JavaScript runtime ───────────────────────────
 //
 // YouTube changes every few weeks and an old yt-dlp stops working, so the app
-// keeps its own copy of yt-dlp (the standalone macOS build, nightly channel) in
-// `<app data>/tools/` and updates it itself, instead of depending on whatever
-// Homebrew or pip left on the Mac. ffmpeg comes from the transcription engine
-// (imageio-ffmpeg), and Deno is downloaded next to yt-dlp when the Mac has no
-// JavaScript runtime. The system copies stay as fallbacks.
+// keeps its own copy of yt-dlp (the standalone macOS / Windows build, nightly channel) in
+// `<app data>/tools/` (`%LOCALAPPDATA%` on Windows) and updates it itself, instead of depending on whatever
+// Homebrew or pip left on the computer. ffmpeg comes from the transcription engine
+// (imageio-ffmpeg), and Deno is downloaded next to yt-dlp when there is no
+// JavaScript runtime. The system copies stay as fallbacks (on the Mac).
 
+#[cfg(not(windows))]
 const YTDLP_URL: &str =
     "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_macos";
+#[cfg(windows)]
+const YTDLP_URL: &str =
+    "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe";
+/// File names of the app's own copies in the tools folder.
+const YTDLP_FILE: &str = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+const DENO_FILE: &str = if cfg!(windows) { "deno.exe" } else { "deno" };
 /// How often the app's own yt-dlp checks for a new version.
 const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
@@ -56,7 +63,9 @@ const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60
 static TOOLS_LOCK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 fn deno_url() -> &'static str {
-    if cfg!(target_arch = "aarch64") {
+    if cfg!(windows) {
+        "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
+    } else if cfg!(target_arch = "aarch64") {
         "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip"
     } else {
         "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip"
@@ -64,8 +73,7 @@ fn deno_url() -> &'static str {
 }
 
 fn tools_dir(app: &AppHandle) -> Option<PathBuf> {
-    use tauri::Manager;
-    let dir = app.path().app_data_dir().ok()?.join("tools");
+    let dir = crate::platform::heavy_data_dir(app).ok()?.join("tools");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }
@@ -86,21 +94,17 @@ fn emit_preparing(app: &AppHandle, id: &str, message: &str) {
     .ok();
 }
 
-/// Download `url` to `dest` with the system curl (always present on macOS), via a
-/// `.part` file so a broken download never replaces a working tool.
+/// Download `url` to `dest` (`platform::download`), via a `.part` file so a broken download never
+/// replaces a working tool.
 async fn fetch(url: &str, dest: &Path) -> Result<(), String> {
-    use tokio::process::Command;
     let part = dest.with_extension("part");
-    let out = Command::new("/usr/bin/curl")
-        .args(["-fsSL", "--retry", "2", "--connect-timeout", "20", "-o"])
-        .arg(&part)
-        .arg(url)
-        .output()
+    let (u, p) = (url.to_string(), part.clone());
+    let got = tauri::async_runtime::spawn_blocking(move || crate::platform::download(&u, &p, 0, &mut |_| {}))
         .await
         .map_err(|e| e.to_string())?;
-    if !out.status.success() {
+    if let Err(e) = got {
         let _ = std::fs::remove_file(&part);
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        return Err(e);
     }
     std::fs::rename(&part, dest).map_err(|e| e.to_string())
 }
@@ -124,27 +128,21 @@ fn check_due(stamp: &Path, every: std::time::Duration) -> bool {
 
 /// Run `yt-dlp -U` on the app's own copy. Failures are ignored: the old copy still works.
 async fn update_ytdlp(exe: &Path, stamp: &Path) {
-    use tokio::process::Command;
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(90),
-        Command::new(exe).arg("-U").output(),
-    )
-    .await;
+    let mut cmd = tokio::process::Command::new(exe);
+    cmd.arg("-U");
+    crate::platform::no_window_async(&mut cmd);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await;
     let _ = std::fs::write(stamp, b"");
 }
 
-/// The yt-dlp found on the Mac (Homebrew, pip, PATH), used only when the app
+/// The yt-dlp found on the computer (PATH; on the Mac also Homebrew and pip), used only when the app
 /// cannot get its own copy.
 async fn find_system_ytdlp() -> Option<String> {
-    use tokio::process::Command;
-    if let Ok(out) = Command::new("which").arg("yt-dlp").output().await {
-        if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout);
-            let first = p.lines().next().unwrap_or("").trim();
-            if !first.is_empty() && Path::new(first).exists() {
-                return Some(first.to_string());
-            }
-        }
+    if let Some(p) = crate::platform::which("yt-dlp") {
+        return Some(p.to_string_lossy().into_owned());
+    }
+    if cfg!(windows) {
+        return None;
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let candidates = [
@@ -182,7 +180,7 @@ struct YtDlp {
 /// otherwise the system one.
 async fn get_ytdlp(app: &AppHandle, id: &str) -> Result<YtDlp, String> {
     if let Some(dir) = tools_dir(app) {
-        let exe = dir.join("yt-dlp");
+        let exe = dir.join(YTDLP_FILE);
         let stamp = dir.join("yt-dlp.checked");
         if !exe.is_file() {
             emit_preparing(app, id, "Qed inniżżel yt-dlp (darba biss)…");
@@ -207,19 +205,34 @@ async fn get_ytdlp(app: &AppHandle, id: &str) -> Result<YtDlp, String> {
     }
 }
 
-/// The ffmpeg inside a folder of imageio-ffmpeg binaries ("ffmpeg-macos-aarch64-v9.0").
-pub(crate) fn ffmpeg_in(dir: &Path) -> Option<PathBuf> {
+/// Whether `name` (a file in imageio-ffmpeg's `binaries` folder) is the ffmpeg itself: "ffmpeg-macos-aarch64-v9.0"
+/// on the Mac, "ffmpeg-win-x86_64-v7.1.exe" on Windows (the folder also holds `__init__.py` and a README).
+fn is_ffmpeg_name(name: &str, windows: bool) -> bool {
+    if !name.starts_with("ffmpeg") {
+        return false;
+    }
+    if windows {
+        name.to_lowercase().ends_with(".exe")
+    } else {
+        !name.ends_with(".py") && !name.ends_with(".md")
+    }
+}
+
+/// The ffmpeg inside a folder of imageio-ffmpeg binaries, named for `windows` or not.
+fn ffmpeg_in_for(dir: &Path, windows: bool) -> Option<PathBuf> {
     let entries = std::fs::read_dir(dir).ok()?;
     let mut found: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            p.is_file() && name.starts_with("ffmpeg") && !name.ends_with(".py") && !name.ends_with(".md")
-        })
+        .filter(|p| p.is_file() && is_ffmpeg_name(p.file_name().and_then(|n| n.to_str()).unwrap_or(""), windows))
         .collect();
     found.sort();
     found.pop()
+}
+
+/// The ffmpeg inside a folder of imageio-ffmpeg binaries of this platform.
+pub(crate) fn ffmpeg_in(dir: &Path) -> Option<PathBuf> {
+    ffmpeg_in_for(dir, cfg!(windows))
 }
 
 /// The ffmpeg that ships with the transcription engine, else a system one.
@@ -227,15 +240,11 @@ async fn find_ffmpeg(app: &AppHandle) -> Option<String> {
     if let Some(p) = crate::components::engine_ffmpeg(app) {
         return Some(p.to_string_lossy().into_owned());
     }
-    use tokio::process::Command;
-    if let Ok(out) = Command::new("which").arg("ffmpeg").output().await {
-        if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout);
-            let first = p.lines().next().unwrap_or("").trim();
-            if !first.is_empty() {
-                return Some(first.to_string());
-            }
-        }
+    if let Some(p) = crate::platform::which("ffmpeg") {
+        return Some(p.to_string_lossy().into_owned());
+    }
+    if cfg!(windows) {
+        return None;
     }
     ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
         .iter()
@@ -244,35 +253,32 @@ async fn find_ffmpeg(app: &AppHandle) -> Option<String> {
 }
 
 /// A JavaScript runtime for yt-dlp's YouTube challenge solver: a Deno already on
-/// the Mac, else the app's own Deno (downloaded once), else a Homebrew Node.
+/// the computer, else the app's own Deno (downloaded once), else (Mac) a Homebrew Node.
 /// yt-dlp only looks on the PATH, and an app started from the Dock has a very
 /// short PATH, so the runtime is always passed explicitly.
 async fn js_runtime(app: &AppHandle, id: &str) -> Option<(&'static str, String)> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    for p in [
-        "/opt/homebrew/bin/deno".to_string(),
-        "/usr/local/bin/deno".to_string(),
-        format!("{home}/.deno/bin/deno"),
-    ] {
+    let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
+    let known: Vec<String> = if cfg!(windows) {
+        vec![PathBuf::from(&home).join(".deno").join("bin").join("deno.exe").to_string_lossy().into_owned()]
+    } else {
+        vec!["/opt/homebrew/bin/deno".to_string(), "/usr/local/bin/deno".to_string(), format!("{home}/.deno/bin/deno")]
+    };
+    for p in known {
         if Path::new(&p).is_file() {
             return Some(("deno", p));
         }
     }
     if let Some(dir) = tools_dir(app) {
-        let deno = dir.join("deno");
+        let deno = dir.join(DENO_FILE);
         if !deno.is_file() {
             emit_preparing(app, id, "Qed inniżżel Deno għal YouTube (darba biss)…");
             let zip = dir.join("deno.zip");
             match fetch(deno_url(), &zip).await {
                 Ok(()) => {
-                    let ok = tokio::process::Command::new("/usr/bin/unzip")
-                        .args(["-o", "-q"])
-                        .arg(&zip)
-                        .arg("-d")
-                        .arg(&dir)
-                        .status()
+                    let (z, d) = (zip.clone(), dir.clone());
+                    let ok = tauri::async_runtime::spawn_blocking(move || crate::platform::unzip(&z, &d))
                         .await
-                        .map(|s| s.success())
+                        .map(|r| r.is_ok())
                         .unwrap_or(false);
                     let _ = std::fs::remove_file(&zip);
                     if ok {
@@ -285,6 +291,9 @@ async fn js_runtime(app: &AppHandle, id: &str) -> Option<(&'static str, String)>
         if deno.is_file() {
             return Some(("deno", deno.to_string_lossy().into_owned()));
         }
+    }
+    if cfg!(windows) {
+        return None;
     }
     ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
         .iter()
@@ -300,7 +309,10 @@ async fn runtime_args(app: &AppHandle, id: &str, ytdlp: &YtDlp) -> Vec<String> {
     let (runtimes, remote) = if ytdlp.managed {
         (true, false)
     } else {
-        match tokio::process::Command::new(&ytdlp.path).arg("--help").output().await {
+        let mut help_cmd = tokio::process::Command::new(&ytdlp.path);
+        help_cmd.arg("--help");
+        crate::platform::no_window_async(&mut help_cmd);
+        match help_cmd.output().await {
             Ok(out) => {
                 let help = String::from_utf8_lossy(&out.stdout);
                 (help.contains("--js-runtimes"), help.contains("--remote-components"))
@@ -405,7 +417,9 @@ async fn run_once(
     use tokio::io::{AsyncBufReadExt, BufReader};
     use tokio::process::Command;
 
-    let mut child = Command::new(ytdlp)
+    let mut command = Command::new(ytdlp);
+    crate::platform::no_window_async(&mut command);
+    let mut child = command
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -541,7 +555,7 @@ pub(crate) async fn yt_download(
             "--print".into(),
             "after_move:filepath".into(),
             "-o".into(),
-            format!("{}/%(title)s.%(ext)s", output_dir),
+            Path::new(&output_dir).join("%(title)s.%(ext)s").to_string_lossy().into_owned(),
         ];
         if format == "mp3" {
             args.extend(["-x", "--audio-format", "mp3", "--audio-quality", "192K"].map(String::from));
@@ -585,7 +599,7 @@ pub(crate) async fn yt_download(
     match result {
         Ok((mut final_path, title)) => {
             if final_path.is_empty() && !title.is_empty() {
-                final_path = format!("{}/{}.{}", output_dir, title, format);
+                final_path = Path::new(&output_dir).join(format!("{title}.{format}")).to_string_lossy().into_owned();
             }
             app.emit(
                 "yt-update",
@@ -675,7 +689,10 @@ pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) 
     let ytdlp = get_ytdlp(&app, id).await?;
     let mut args = runtime_args(&app, id, &ytdlp).await;
     args.extend(["--flat-playlist".to_string(), "-J".to_string(), "--no-warnings".to_string(), format!("ytsearch{limit}:{q}")]);
-    let run = tokio::process::Command::new(&ytdlp.path).args(&args).kill_on_drop(true).output();
+    let mut search = tokio::process::Command::new(&ytdlp.path);
+    search.args(&args).kill_on_drop(true);
+    crate::platform::no_window_async(&mut search);
+    let run = search.output();
     let out = tokio::time::timeout(std::time::Duration::from_secs(45), run)
         .await
         .map_err(|_| "Il-fittxija damet wisq. Iċċekkja l-internet u erġa' pprova.".to_string())?
@@ -718,7 +735,34 @@ mod tests {
         }
         assert_eq!(ffmpeg_in(&d), None);
         std::fs::write(d.join("ffmpeg-macos-aarch64-v9.0"), "").unwrap();
-        assert_eq!(ffmpeg_in(&d), Some(d.join("ffmpeg-macos-aarch64-v9.0")));
+        assert_eq!(ffmpeg_in_for(&d, false), Some(d.join("ffmpeg-macos-aarch64-v9.0")));
+        assert_eq!(ffmpeg_in_for(&d, true), None, "no .exe here");
+        std::fs::write(d.join("ffmpeg-win-x86_64-v7.1.exe"), "").unwrap();
+        assert_eq!(ffmpeg_in_for(&d, true), Some(d.join("ffmpeg-win-x86_64-v7.1.exe")));
+        assert!(ffmpeg_in(&d).is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ffmpeg_names_per_platform() {
+        assert!(is_ffmpeg_name("ffmpeg-macos-aarch64-v9.0", false));
+        assert!(!is_ffmpeg_name("ffmpeg_helper.py", false));
+        assert!(!is_ffmpeg_name("ffmpeg.md", false));
+        assert!(!is_ffmpeg_name("__init__.py", false));
+        assert!(is_ffmpeg_name("ffmpeg-win-x86_64-v7.1.exe", true));
+        assert!(is_ffmpeg_name("ffmpeg.EXE", true));
+        assert!(!is_ffmpeg_name("ffmpeg-win-x86_64-v7.1", true));
+        assert!(!is_ffmpeg_name("README.md", true));
+        assert!(!is_ffmpeg_name("ffprobe.exe", true));
+    }
+
+    #[test]
+    fn tool_urls_and_names() {
+        assert!(YTDLP_URL.starts_with("https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp"));
+        assert!(deno_url().starts_with("https://github.com/denoland/deno/releases/latest/download/deno-"));
+        assert!(deno_url().ends_with(if cfg!(windows) { "deno-x86_64-pc-windows-msvc.zip" } else { ".zip" }));
+        assert_eq!(YTDLP_FILE.ends_with(".exe"), cfg!(windows));
+        assert_eq!(DENO_FILE.ends_with(".exe"), cfg!(windows));
     }
 
     #[test]

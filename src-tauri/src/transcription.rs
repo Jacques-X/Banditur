@@ -242,6 +242,7 @@ pub(crate) async fn process_video(
     {
         return Err("Passaġġ mhux validu.".into());
     }
+    crate::platform::allow_path(&app, std::path::Path::new(&video_path));
     let id = request_id.unwrap_or_else(|| {
         let n = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
