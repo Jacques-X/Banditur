@@ -468,9 +468,12 @@ mod tests {
     #[test]
     fn zero_placeholders_mean_not_published_and_never_crash() {
         let cat = catalogue().unwrap();
-        for id in [MALTESE_CT2, NEMOTRON_ONNX] {
+        // The ONNX Awdjo model has its real sizes and checksums; the CT2 Maltese model waits for its conversion.
+        let onnx = cat.models.iter().find(|m| m.id == NEMOTRON_ONNX).unwrap();
+        assert!(is_published(onnx));
+        for id in [MALTESE_CT2] {
             let m = cat.models.iter().find(|m| m.id == id).unwrap();
-            assert!(!is_published(m), "{id} is a placeholder until models-v2 is uploaded");
+            assert!(!is_published(m), "{id} is a placeholder until it is converted and uploaded");
             assert!(m.files.iter().all(|f| f.bytes == 0 && f.sha256.is_empty()));
             // Nothing on disk: not ready, and asking for the size of nothing is 0.
             let dir = scratch(&format!("placeholder-{id}"));
