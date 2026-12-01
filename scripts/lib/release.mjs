@@ -7,7 +7,7 @@ export const PLATFORMS = ['macos-aarch64', 'windows-x86_64'];
 export const MAC = 'macos-aarch64';
 
 /**
- * The release assets, by platform and piece (windows.md contract 6). The interface is the same asset on every platform;
+ * The release assets, by platform and piece. The interface is the same asset on every platform;
  * the Mac's names and manifest are what Macs already on 2.4.x read, so they never change. The Windows core is the NSIS
  * installer itself (not a zip).
  */

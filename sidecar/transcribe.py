@@ -470,7 +470,7 @@ def main() -> None:
         import asr_backend
         asr_backend.register_cuda_dlls()
     if len(sys.argv) >= 2 and sys.argv[1] == "--capabilities":
-        # One JSON line, no model load: what this engine can do here (contract 3, windows.md).
+        # One JSON line, no model load: what this engine can do here.
         import asr_backend
         with contextlib.redirect_stdout(sys.stderr):  # imports must not print into the protocol
             caps = asr_backend.capabilities()

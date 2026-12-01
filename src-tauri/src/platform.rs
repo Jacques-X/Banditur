@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 // ── Platform id ──────────────────────────────────────────────────────────────
 
-/// `macos-aarch64`, `windows-x86_64` (windows.md, contract 1); anything else is a dev machine.
+/// `macos-aarch64`, `windows-x86_64`; anything else is a dev machine.
 pub(crate) fn platform_id() -> &'static str {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         "macos-aarch64"
@@ -96,7 +96,7 @@ pub(crate) fn no_window_async(cmd: &mut tokio::process::Command) -> &mut tokio::
 
 // ── Where big files live ─────────────────────────────────────────────────────
 
-/// Models and tools are GBs: on Windows they go to `%LOCALAPPDATA%` (never Roaming, contract 7). On macOS
+/// Models and tools are GBs: on Windows they go to `%LOCALAPPDATA%` (never Roaming). On macOS
 /// this is the same folder as `app_data_dir()`.
 pub(crate) fn heavy_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = if cfg!(windows) { app.path().app_local_data_dir() } else { app.path().app_data_dir() };

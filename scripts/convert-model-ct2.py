@@ -22,7 +22,7 @@ the folder with the models release (RELEASE.md -> Models) and put the printed li
       the Mac's own accuracy, no better. Tokenizer, preprocessor and generation config come from openai/whisper-large-v2
       (Hugging Face; or a local copy with --tokenizer-from <dir>).
 
-Output folder (CTranslate2 layout, contract 4 in windows.md): model.bin, config.json, tokenizer.json,
+Output folder (CTranslate2 layout, DECISIONS.md, 2026-12-01 Windows port): model.bin, config.json, tokenizer.json,
 preprocessor_config.json, vocabulary.json. At the end it prints one models.json "files" entry per file
 (name, asset, bytes, sha256).
 

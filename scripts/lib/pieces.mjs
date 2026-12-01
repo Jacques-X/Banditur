@@ -35,7 +35,7 @@ export const INPUTS = {
   core: {
     paths: [
       'src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json',
-      'src-tauri/tauri.local.json', 'src-tauri/capabilities', 'src-tauri/icons', 'src-tauri/banditur-config.json',
+      'src-tauri/tauri.local.json', 'src-tauri/capabilities', 'src-tauri/icons',
       'src-tauri/binaries', 'src-tauri/models.json', 'public/fonts',
     ],
   },

@@ -45,7 +45,7 @@ pub(crate) fn parse_installed(text: &str) -> Installed {
     }
 }
 
-/// The engine executable at the root of the engine folder (windows.md, contract 2).
+/// The engine executable at the root of the engine folder.
 pub(crate) const ENGINE_EXE: &str = if cfg!(windows) { "transcribe-bundle.exe" } else { "transcribe-bundle" };
 
 /// The file that holds the model weights: MLX safetensors on the Mac, CTranslate2's `model.bin` on Windows.
@@ -70,7 +70,7 @@ pub(crate) fn model_dir(base: &Path, i: &Installed) -> Option<PathBuf> {
 
 /// `<app data>/components` for `os` ("macos", "windows", anything else is XDG), from the environment values.
 /// On Windows it is `%LOCALAPPDATA%\<identifier>\components`: the engine and its CUDA libraries are GBs, so never
-/// Roaming (windows.md, contract 7). `home` is `$HOME` (`USERPROFILE` on Windows).
+/// Roaming. `home` is `$HOME` (`USERPROFILE` on Windows).
 pub(crate) fn base_for_os(
     os: &str,
     identifier: &str,
@@ -277,7 +277,7 @@ pub(crate) fn sidecar_command(app: &AppHandle) -> Result<tauri_plugin_shell::pro
     Ok(cmd)
 }
 
-// ── Engine capabilities (windows.md, contract 3) ─────────────────────────────
+// ── Engine capabilities ─────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

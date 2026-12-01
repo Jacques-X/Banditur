@@ -43,7 +43,6 @@ jobs:
         with:
           workspaces: src-tauri
       - run: brew install cmake
-      - run: cp src-tauri/banditur-config.example.json src-tauri/banditur-config.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22

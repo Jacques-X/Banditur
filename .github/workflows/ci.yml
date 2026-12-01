@@ -65,7 +65,6 @@ jobs:
           cmake --version
 
       - run: npm ci
-      - run: cp src-tauri/banditur-config.example.json src-tauri/banditur-config.json
       - run: npm test
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 

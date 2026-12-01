@@ -454,7 +454,7 @@ BANDITUR_MODEL_PATH=mlx-community/whisper-large-v3-mlx npm run tauri dev
 
 ### Secrets & Sensitive Config
 
-The app holds no keys and no config file is compiled in (`get_config` and the `include_str!` of `banditur-config.json` are gone; a leftover gitignored `src-tauri/banditur-config.json` is ignored by the app, but `scripts/lib/pieces.mjs` still hashes it into the core fingerprint when present). Older installs may still have the previous connection settings in `localStorage` (`banditur_config`, with the API key): the app removes that key at start-up.
+The app holds no keys and no config file is compiled in (`get_config` and the `include_str!` of `banditur-config.json` are gone; a leftover gitignored `src-tauri/banditur-config.json` is ignored by the app and by the fingerprints). Older installs may still have the previous connection settings in `localStorage` (`banditur_config`, with the API key): the app removes that key at start-up.
 
 ---
 
