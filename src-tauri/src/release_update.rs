@@ -1,8 +1,9 @@
-//! In-app updates from GitHub releases (Settings → Aġġornamenti). Works on any Mac: no clone, no toolchain.
+//! In-app updates from GitHub releases (Settings → Aġġornamenti). Works on any Mac or Windows PC: no clone, no toolchain.
 //!
-//! A tag `vX.Y.Z` makes `.github/workflows/release.yml` build and publish four assets: `ui.zip`, `engine.zip`,
-//! `Banditur.app.zip` and `manifest.json` (version, notes, and per piece a fingerprint, asset name, size and
-//! SHA-256; see `scripts/release-pack.mjs`). This module reads the manifest of the latest release, compares it
+//! A tag `vX.Y.Z` makes `.github/workflows/release.yml` build and publish the assets: `ui.zip` (shared), for the Mac
+//! `engine.zip`, `Banditur.app.zip` and `manifest.json`, for Windows `engine-windows-x86_64.zip`,
+//! `Banditur-setup-windows-x86_64.exe` and `manifest-windows-x86_64.json` (version, notes, and per piece a fingerprint,
+//! asset name, size and SHA-256; see `scripts/release-pack.mjs`). The manifest is chosen by `platform::platform_id()`. This module reads the manifest of the latest release, compares it
 //! with `<components>/pieces.json` (the fingerprints of what is installed here; `build:local` writes it too),
 //! and downloads only the pieces that differ:
 //!   * engine and interface are extracted into `<components>/{engine,ui}/<n>/` and switched on through
@@ -10,6 +11,9 @@
 //!   * the app core is staged in `<components>/staged-app/` together with `pieces.next.json`; `update_restart`
 //!     then starts a small detached shell script that waits for this process, swaps the bundle, writes the
 //!     result and reopens the app. Until then the running app is untouched, so a failed download changes nothing.
+//!     On Windows the core is the NSIS installer, staged as `staged-app/Banditur-setup.exe` (+ its size and
+//!     checksum); the detached PowerShell helper waits for this process, runs it with `/S` (per-user, silent),
+//!     writes the same result file and starts the app again.
 //! Integrity is the SHA-256 in the manifest (it protects against a damaged download, not against someone who
 //! can publish releases). See README → Build internals → In-app updates and DECISIONS.md (2026-12-01).
 use crate::models;
@@ -22,7 +26,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 const REPO: &str = "Jacques-X/Banditur";
-const MANIFEST_URL: &str = "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest.json";
+const LATEST_DOWNLOAD: &str = "https://github.com/Jacques-X/Banditur/releases/latest/download";
 const SUPPORTED_SCHEMA: u32 = 1;
 /// The running app's version (Cargo.toml, kept equal to tauri.conf.json and package.json).
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -34,6 +38,7 @@ const NEWER_SCHEMA: &str = "Dan l-aġġornament jeħtieġ verżjoni aktar ġdida
 const BUSY: &str = "Aġġornament ieħor diġà għaddej.";
 const UP_TO_DATE: &str = "Diġà imġedded.";
 const NOT_BUNDLE: &str = "L-app mhix qed taħdem minn Banditur.app, għalhekk ma tistax taġġorna ruħha hawn.";
+const NOT_INSTALLED: &str = "L-app mhix qed taħdem minn verżjoni installata, għalhekk ma tistax taġġorna ruħha hawn.";
 const NOTHING_STAGED: &str = "M'hemm ebda app ġdida lesta biex tinbidel. Agħfas Aġġorna mill-ġdid.";
 const BAD_PIECE: &str = "Il-fajl imniżżel ma fihx dak li kien mistenni. Erġa' pprova.";
 const UNZIP_FAILED: &str = "Ma stajtx niftaħ il-fajl imniżżel. Erġa' pprova.";
@@ -42,6 +47,9 @@ const STAGED: &str = "staged-app";
 const PIECES: &str = "pieces.json";
 const PIECES_NEXT: &str = "pieces.next.json";
 const RESULT: &str = "update-result.json";
+/// Windows: the staged installer and, beside it, `{ sha256, bytes }` of what was downloaded.
+const INSTALLER: &str = "Banditur-setup.exe";
+const INSTALLER_META: &str = "Banditur-setup.exe.json";
 
 /// An install is running (one at a time).
 static INSTALLING: AtomicBool = AtomicBool::new(false);
@@ -97,7 +105,7 @@ pub(crate) struct Changed {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Status {
-    /// The app runs from a .app bundle, so it can replace itself (false in `tauri dev`).
+    /// The app runs from a .app bundle (Mac) or an installed location (Windows), so it can replace itself (false in `tauri dev`).
     configured: bool,
     current: String,
     latest: Option<String>,
@@ -238,6 +246,54 @@ pub(crate) fn bundle_from_exe(exe: &Path) -> Option<PathBuf> {
         .map(|p| p.to_path_buf())
 }
 
+/// The manifest of the latest release for `platform` (a platform id): the Mac's name is the one Macs on 2.4.x read.
+pub(crate) fn manifest_url(platform: &str) -> String {
+    let name = if platform == "windows-x86_64" { "manifest-windows-x86_64.json" } else { "manifest.json" };
+    format!("{LATEST_DOWNLOAD}/{name}")
+}
+
+/// Can this exe replace itself? Mac: it runs from a `.app`. Windows: it is not a build of a development checkout
+/// (`...\target\debug\...` or `...\target\release\...`; the NSIS install is under `%LOCALAPPDATA%`).
+pub(crate) fn installed_location(exe: &Path, windows: bool) -> bool {
+    if !windows {
+        return bundle_from_exe(exe).is_some();
+    }
+    let text = exe.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let parts: Vec<&str> = text.split('/').filter(|p| !p.is_empty()).collect();
+    let dev = parts.windows(2).any(|w| w[0] == "target" && (w[1] == "debug" || w[1] == "release"));
+    !dev && text.ends_with(".exe")
+}
+
+/// What is written beside the staged installer.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct StagedMeta {
+    sha256: String,
+    bytes: u64,
+}
+
+/// The staged installer is usable: its record is well formed and the file has the recorded size (`file_len`; None = no
+/// file). The checksum itself is verified again right before the helper starts.
+pub(crate) fn staged_meta_ok(meta_text: &str, file_len: Option<u64>) -> bool {
+    let Ok(m) = serde_json::from_str::<StagedMeta>(meta_text) else { return false };
+    m.bytes > 0 && m.sha256.len() == 64 && m.sha256.chars().all(|c| c.is_ascii_hexdigit()) && file_len == Some(m.bytes)
+}
+
+/// `'text'` for PowerShell: single quotes inside are doubled, so nothing in `s` can end the string.
+pub(crate) fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// Where Windows PowerShell lives (`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`), else the bare name.
+pub(crate) fn powershell_path(system_root: Option<&std::ffi::OsStr>) -> PathBuf {
+    match system_root {
+        Some(root) if !root.is_empty() => {
+            Path::new(root).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+        }
+        _ => PathBuf::from("powershell.exe"),
+    }
+}
+
 // ── Files ─────────────────────────────────────────────────────────────────────
 
 fn base_of(app: &AppHandle) -> Result<PathBuf, String> {
@@ -264,9 +320,20 @@ fn write_recorded(path: &Path, rec: &Recorded) -> Result<(), String> {
     write_json_atomic(path, &serde_json::to_value(rec).map_err(|e| e.to_string())?)
 }
 
-/// A staged app is there: `staged-app/Banditur.app/Contents/MacOS`.
+/// A staged app is there. Mac: `staged-app/Banditur.app/Contents/MacOS`. Windows: the installer with its record.
 fn staged_ok(base: &Path) -> bool {
-    base.join(STAGED).join("Banditur.app").join("Contents").join("MacOS").is_dir()
+    if cfg!(windows) {
+        staged_installer_ok(base)
+    } else {
+        base.join(STAGED).join("Banditur.app").join("Contents").join("MacOS").is_dir()
+    }
+}
+
+/// Windows: `staged-app/Banditur-setup.exe` exists and has the size and checksum recorded when it was downloaded.
+fn staged_installer_ok(base: &Path) -> bool {
+    let dir = base.join(STAGED);
+    let meta = std::fs::read_to_string(dir.join(INSTALLER_META)).unwrap_or_default();
+    staged_meta_ok(&meta, std::fs::metadata(dir.join(INSTALLER)).ok().filter(|m| m.is_file()).map(|m| m.len()))
 }
 
 fn read_last_result(base: &Path) -> Option<serde_json::Value> {
@@ -299,10 +366,12 @@ fn value_as_text(v: Option<&serde_json::Value>) -> Option<String> {
     }
 }
 
-/// Unpack a zip with ditto (keeps permissions and symlinks). `dest` is emptied first.
+/// Unpack a zip: on the Mac with ditto (keeps permissions and the symlinks of a .app), elsewhere with
+/// `platform::unzip`. `dest` is emptied first.
 fn extract(zip: &Path, dest: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(dest);
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
     let ok = Command::new("/usr/bin/ditto")
         .args(["-x", "-k"])
         .arg(zip)
@@ -313,6 +382,8 @@ fn extract(zip: &Path, dest: &Path) -> Result<(), String> {
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
+    #[cfg(not(target_os = "macos"))]
+    let ok = crate::platform::unzip(zip, dest).is_ok();
     if !ok {
         let _ = std::fs::remove_dir_all(dest);
         return Err(UNZIP_FAILED.to_string());
@@ -332,7 +403,7 @@ fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u3
     let partial = parent.join(format!("{n}.partial"));
 
     extract(zip, &partial)?;
-    let marker = if kind == "engine" { "transcribe-bundle" } else { "index.html" };
+    let marker = if kind == "engine" { crate::components::ENGINE_EXE } else { "index.html" };
     if !partial.join(marker).is_file() {
         let _ = std::fs::remove_dir_all(&partial);
         return Err(BAD_PIECE.to_string());
@@ -369,11 +440,38 @@ fn stage_app(base: &Path, zip: &Path) -> Result<(), String> {
     std::fs::rename(&partial, &staged).map_err(|e| e.to_string())
 }
 
+/// Windows: move the downloaded installer into `staged-app/` as `Banditur-setup.exe`, with its record, replacing an
+/// older stage. `part` is already verified (size and checksum) against `info`.
+fn stage_installer(base: &Path, part: &Path, info: &PieceInfo) -> Result<(), String> {
+    use std::io::Read as _;
+    let mut head = [0u8; 2];
+    let is_exe = std::fs::File::open(part).and_then(|mut f| f.read_exact(&mut head)).is_ok() && &head == b"MZ";
+    if !is_exe {
+        return Err(BAD_PIECE.to_string());
+    }
+    let partial = base.join(format!("{STAGED}.partial"));
+    let _ = std::fs::remove_dir_all(&partial);
+    std::fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    let staged = (|| -> Result<(), String> {
+        std::fs::rename(part, partial.join(INSTALLER)).map_err(|e| e.to_string())?;
+        let meta = serde_json::to_string(&StagedMeta { sha256: info.sha256.to_ascii_lowercase(), bytes: info.bytes })
+            .map_err(|e| e.to_string())?;
+        std::fs::write(partial.join(INSTALLER_META), format!("{meta}\n")).map_err(|e| e.to_string())?;
+        let dest = base.join(STAGED);
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::rename(&partial, &dest).map_err(|e| e.to_string())
+    })();
+    if staged.is_err() {
+        let _ = std::fs::remove_dir_all(&partial);
+    }
+    staged
+}
+
 // ── The manifest ──────────────────────────────────────────────────────────────
 
 fn fetch_manifest() -> Result<Manifest, String> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
-    let resp = match agent.get(MANIFEST_URL).set("User-Agent", "Banditur").call() {
+    let resp = match agent.get(&manifest_url(crate::platform::platform_id())).set("User-Agent", "Banditur").call() {
         Ok(r) => r,
         Err(ureq::Error::Status(404, _)) => return Err(NO_RELEASE.to_string()),
         Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub wieġeb {code}.")),
@@ -425,7 +523,7 @@ fn status_blocking(base: &Path, configured: bool) -> Status {
 #[tauri::command]
 pub(crate) async fn update_status(app: AppHandle) -> Result<Status, String> {
     let base = base_of(&app)?;
-    let configured = std::env::current_exe().ok().and_then(|e| bundle_from_exe(&e)).is_some();
+    let configured = std::env::current_exe().map(|e| installed_location(&e, cfg!(windows))).unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || status_blocking(&base, configured))
         .await
         .map_err(|e| e.to_string())
@@ -499,8 +597,12 @@ fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
             install_piece_dir(base, "ui", &zip, Some(m.core_api))?;
         }
         if ch.core {
-            let zip = fetch_piece(app, &m, "core", &m.pieces.core, &downloads)?;
-            stage_app(base, &zip)?;
+            let file = fetch_piece(app, &m, "core", &m.pieces.core, &downloads)?;
+            if cfg!(windows) {
+                stage_installer(base, &file, &m.pieces.core)?;
+            } else {
+                stage_app(base, &file)?;
+            }
         }
         Ok(())
     })();
@@ -610,21 +712,159 @@ fn spawn_helper(base: &Path, staged: &Path, target: &Path, pid: u32, version: &s
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Windows helper, written to `<components>/update-helper.ps1` and run detached and hidden. Static text apart from the
+/// Maltese messages (`ps_quote`d); the pid, installer, checksum, components folder, exe and version arrive as
+/// **arguments** (positional, in that order), never inside the script. Result file, log and pieces.next.json →
+/// pieces.json work as in `HELPER`.
+const HELPER_PS1: &str = r#"param(
+  [int]$ProcId,
+  [string]$Installer,
+  [string]$Sha256,
+  [string]$Base,
+  [string]$Exe,
+  [string]$Version
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$ErrTimeout = @@ERR_TIMEOUT@@
+$ErrBadFile = @@ERR_BAD_FILE@@
+$ErrInstallerPre = @@ERR_INSTALLER_PRE@@
+$ErrInstallerPost = @@ERR_INSTALLER_POST@@
+$ErrGeneric = @@ERR_GENERIC@@
+$log = Join-Path $Base 'update.log'
+function Now { (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+function Say([string]$m) { try { Add-Content -LiteralPath $log -Value ((Now) + ' ' + $m) -Encoding UTF8 } catch { } }
+function Result([bool]$ok, [string]$err) {
+  $o = [ordered]@{ ok = $ok }
+  if ($ok) { $o['version'] = $Version } else { $o['error'] = $err }
+  $o['at'] = Now
+  $tmp = Join-Path $Base 'update-result.json.tmp'
+  [System.IO.File]::WriteAllText($tmp, (($o | ConvertTo-Json -Compress) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+  Move-Item -LiteralPath $tmp -Destination (Join-Path $Base 'update-result.json') -Force
+}
+function Reopen { try { Start-Process -FilePath $Exe } catch { Say ('could not reopen the app: ' + $_) } }
+Say ('helper started for ' + $Version)
+try {
+  $i = 0
+  while ((Get-Process -Id $ProcId -ErrorAction SilentlyContinue) -and $i -lt 120) { Start-Sleep -Milliseconds 500; $i++ }
+  if (Get-Process -Id $ProcId -ErrorAction SilentlyContinue) {
+    Say 'the app did not quit in time; nothing was changed'
+    Result $false $ErrTimeout
+    Reopen
+    exit 0
+  }
+  if ((Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash -ne $Sha256) {
+    Say 'the staged installer does not match its checksum; nothing was changed'
+    Result $false $ErrBadFile
+    Reopen
+    exit 0
+  }
+  Say 'running the installer'
+  $proc = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru
+  if ($proc.ExitCode -ne 0) {
+    Say ('the installer failed with exit code ' + $proc.ExitCode)
+    Result $false ($ErrInstallerPre + $proc.ExitCode + $ErrInstallerPost)
+    Reopen
+    exit 0
+  }
+  Move-Item -LiteralPath (Join-Path $Base 'pieces.next.json') -Destination (Join-Path $Base 'pieces.json') -Force
+  Remove-Item -LiteralPath (Join-Path $Base 'staged-app') -Recurse -Force -ErrorAction SilentlyContinue
+  Say ('updated to ' + $Version)
+  Result $true ''
+} catch {
+  Say ('error: ' + $_)
+  try { Result $false $ErrGeneric } catch { }
+}
+Reopen
+"#;
+
+const HELPER_ERR_TIMEOUT: &str = "Banditur ma ngħalaqx fil-ħin. L-app ma nbidlitx.";
+const HELPER_ERR_INSTALLER_PRE: &str = "L-installer ma lestiex (kodiċi ";
+const HELPER_ERR_INSTALLER_POST: &str = "). Erġa' pprova aktar tard.";
+const HELPER_ERR_GENERIC: &str = "L-aġġornament falla. Ara update.log fil-folder tal-komponenti.";
+
+/// The PowerShell helper's text with its messages filled in.
+pub(crate) fn helper_ps1() -> String {
+    HELPER_PS1
+        .replace("@@ERR_TIMEOUT@@", &ps_quote(HELPER_ERR_TIMEOUT))
+        .replace("@@ERR_BAD_FILE@@", &ps_quote(BAD_PIECE))
+        .replace("@@ERR_INSTALLER_PRE@@", &ps_quote(HELPER_ERR_INSTALLER_PRE))
+        .replace("@@ERR_INSTALLER_POST@@", &ps_quote(HELPER_ERR_INSTALLER_POST))
+        .replace("@@ERR_GENERIC@@", &ps_quote(HELPER_ERR_GENERIC))
+}
+
+/// The file's bytes: UTF-8 with a BOM, because Windows PowerShell 5.1 reads a script without one as ANSI (the Maltese
+/// letters would break).
+pub(crate) fn helper_ps1_bytes() -> Vec<u8> {
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(helper_ps1().as_bytes());
+    bytes
+}
+
+/// Windows: start the PowerShell helper detached and without a window. Every value is a separate argument.
+fn spawn_helper_windows(base: &Path, installer: &Path, sha256: &str, exe: &Path, pid: u32, version: &str) -> Result<(), String> {
+    let script = base.join("update-helper.ps1");
+    std::fs::write(&script, helper_ps1_bytes()).map_err(|e| e.to_string())?;
+    let version = if version.is_empty() { "0" } else { version }; // an empty argument can get lost on the way
+    let mut cmd = Command::new(powershell_path(std::env::var_os("SystemRoot").as_deref()));
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
+        .arg(&script)
+        .arg(pid.to_string())
+        .arg(installer)
+        .arg(sha256)
+        .arg(base)
+        .arg(exe)
+        .arg(version)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // No console window, and its own process group so it outlives this app. (DETACHED_PROCESS would make
+        // PowerShell open a console of its own, and CREATE_NO_WINDOW is ignored together with it.)
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Swap in the staged app: start the helper, then quit. The helper reopens the app.
 #[tauri::command]
 pub(crate) async fn update_restart(app: AppHandle) -> Result<(), String> {
     let base = base_of(&app)?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let target = bundle_from_exe(&exe).ok_or_else(|| NOT_BUNDLE.to_string())?;
-        if !staged_ok(&base) {
-            return Err(NOTHING_STAGED.to_string());
+        if cfg!(windows) {
+            if !installed_location(&exe, true) {
+                return Err(NOT_INSTALLED.to_string());
+            }
+            if !staged_installer_ok(&base) {
+                return Err(NOTHING_STAGED.to_string());
+            }
+            let installer = base.join(STAGED).join(INSTALLER);
+            let meta: StagedMeta = std::fs::read_to_string(base.join(STAGED).join(INSTALLER_META))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default();
+            // The whole file is checked once more right before the helper takes over.
+            models::verify_file(&installer, meta.bytes, &meta.sha256).map_err(|_| BAD_PIECE.to_string())?;
+            let next = read_recorded(&base.join(PIECES_NEXT));
+            let version = sanitize_version(&next.version);
+            let _ = std::fs::remove_file(base.join(RESULT));
+            spawn_helper_windows(&base, &installer, &meta.sha256, &exe, std::process::id(), &version)?;
+        } else {
+            let target = bundle_from_exe(&exe).ok_or_else(|| NOT_BUNDLE.to_string())?;
+            if !staged_ok(&base) {
+                return Err(NOTHING_STAGED.to_string());
+            }
+            let staged = base.join(STAGED).join("Banditur.app");
+            let next = read_recorded(&base.join(PIECES_NEXT));
+            let version = sanitize_version(&next.version);
+            let _ = std::fs::remove_file(base.join(RESULT));
+            spawn_helper(&base, &staged, &target, std::process::id(), &version)?;
         }
-        let staged = base.join(STAGED).join("Banditur.app");
-        let next = read_recorded(&base.join(PIECES_NEXT));
-        let version = sanitize_version(&next.version);
-        let _ = std::fs::remove_file(base.join(RESULT));
-        spawn_helper(&base, &staged, &target, std::process::id(), &version)?;
         // Let the answer reach the interface, then quit so the helper can go on.
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(600));
@@ -909,5 +1149,146 @@ mod tests {
         // Paths and values are arguments: nothing is formatted into the script.
         assert!(!HELPER.contains("{}") && !HELPER.contains("{0}"));
         assert!(HELPER.starts_with("#!/bin/sh"));
+    }
+
+    // ── Windows ──
+
+    #[test]
+    fn each_platform_reads_its_own_manifest() {
+        assert_eq!(
+            manifest_url("macos-aarch64"),
+            "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest.json",
+            "the URL Macs on 2.4.x use"
+        );
+        assert_eq!(
+            manifest_url("windows-x86_64"),
+            "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest-windows-x86_64.json"
+        );
+        assert_eq!(manifest_url("linux-x86_64"), manifest_url("macos-aarch64"), "a dev machine reads the Mac's");
+    }
+
+    #[test]
+    fn a_windows_manifest_parses_with_its_own_asset_names() {
+        let text = manifest_json("2.5.0")
+            .replace("Banditur.app.zip", "Banditur-setup-windows-x86_64.exe")
+            .replace("engine.zip", "engine-windows-x86_64.zip");
+        let m = parse_manifest(&text).unwrap();
+        assert_eq!(m.pieces.core.asset, "Banditur-setup-windows-x86_64.exe");
+        assert_eq!(m.pieces.engine.asset, "engine-windows-x86_64.zip");
+        assert_eq!(m.pieces.ui.asset, "ui.zip");
+        assert_eq!(
+            models::asset_url(REPO, &m.tag, &m.pieces.core.asset),
+            "https://github.com/Jacques-X/Banditur/releases/download/v2.5.0/Banditur-setup-windows-x86_64.exe"
+        );
+    }
+
+    #[test]
+    fn the_app_can_update_itself_only_from_an_installed_location() {
+        // Mac
+        assert!(installed_location(Path::new("/Applications/Banditur.app/Contents/MacOS/banditur"), false));
+        assert!(!installed_location(Path::new("/Users/x/Banditur/src-tauri/target/debug/banditur"), false));
+        // Windows
+        assert!(installed_location(Path::new(r"C:\Users\Jacques\AppData\Local\Banditur\banditur.exe"), true));
+        assert!(installed_location(Path::new(r"C:\Users\Jacques\AppData\Local\Programs\Banditur\Banditur.exe"), true));
+        assert!(installed_location(Path::new(r"D:\Target Files\Banditur\banditur.exe"), true), "a folder merely called target files");
+        assert!(!installed_location(Path::new(r"C:\dev\Banditur\src-tauri\target\debug\banditur.exe"), true));
+        assert!(!installed_location(Path::new(r"C:\dev\Banditur\src-tauri\TARGET\Release\banditur.exe"), true));
+        assert!(!installed_location(Path::new("C:/dev/Banditur/src-tauri/target/release/banditur.exe"), true));
+        assert!(!installed_location(Path::new(r"C:\Banditur\banditur"), true), "not an exe");
+    }
+
+    #[test]
+    fn a_staged_installer_needs_its_record_and_the_recorded_size() {
+        let meta = format!(r#"{{"sha256":"{}","bytes":5}}"#, sha('a'));
+        assert!(staged_meta_ok(&meta, Some(5)));
+        assert!(!staged_meta_ok(&meta, Some(4)), "truncated");
+        assert!(!staged_meta_ok(&meta, None), "no file");
+        assert!(!staged_meta_ok("", Some(5)));
+        assert!(!staged_meta_ok("{oops", Some(5)));
+        assert!(!staged_meta_ok(r#"{"sha256":"abc","bytes":5}"#, Some(5)), "not a SHA-256");
+        assert!(!staged_meta_ok(&format!(r#"{{"sha256":"{}","bytes":0}}"#, sha('a')), Some(0)));
+    }
+
+    #[test]
+    fn the_installer_is_staged_with_its_record_and_is_then_pending() {
+        let base = scratch("stage-installer");
+        let part = base.join("downloads").join("Banditur-setup-windows-x86_64.exe.part");
+        std::fs::create_dir_all(part.parent().unwrap()).unwrap();
+        std::fs::write(&part, b"MZ-installer").unwrap();
+        let info = PieceInfo { asset: "Banditur-setup-windows-x86_64.exe".into(), bytes: 12, sha256: sha('A'), fingerprint: "fc".into() };
+        assert!(!staged_installer_ok(&base));
+        stage_installer(&base, &part, &info).unwrap();
+        assert!(staged_installer_ok(&base));
+        assert_eq!(std::fs::read(base.join(STAGED).join(INSTALLER)).unwrap(), b"MZ-installer");
+        let meta: StagedMeta = serde_json::from_str(&std::fs::read_to_string(base.join(STAGED).join(INSTALLER_META)).unwrap()).unwrap();
+        assert_eq!(meta, StagedMeta { sha256: sha('a'), bytes: 12 });
+        assert!(!base.join(format!("{STAGED}.partial")).exists());
+        let next = Recorded { version: "2.5.0".into(), ..Default::default() };
+        assert!(is_pending(&next, staged_installer_ok(&base), "2.4.1"));
+        assert!(!is_pending(&next, staged_installer_ok(&base), "2.5.0"));
+        // A damaged stage is not pending.
+        std::fs::write(base.join(STAGED).join(INSTALLER), b"MZ-short").unwrap();
+        assert!(!is_pending(&next, staged_installer_ok(&base), "2.4.1"));
+        // Something that is not a Windows program is refused.
+        std::fs::write(&part, b"<html>404").unwrap();
+        assert_eq!(stage_installer(&base, &part, &info).unwrap_err(), BAD_PIECE);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_engine_marker_is_the_platforms_executable() {
+        assert_eq!(crate::components::ENGINE_EXE, if cfg!(windows) { "transcribe-bundle.exe" } else { "transcribe-bundle" });
+    }
+
+    #[test]
+    fn powershell_text_is_quoted_so_it_cannot_end_the_string() {
+        assert_eq!(ps_quote("abc"), "'abc'");
+        assert_eq!(ps_quote("L-app l'antika"), "'L-app l''antika'");
+        assert_eq!(ps_quote("'; Remove-Item C:\\ ; '"), "'''; Remove-Item C:\\ ; '''");
+        assert_eq!(ps_quote(""), "''");
+    }
+
+    #[test]
+    fn the_powershell_helper_is_static_text_with_arguments() {
+        let text = helper_ps1();
+        assert!(!text.contains("@@"), "every placeholder is filled");
+        // Arguments in the order spawn_helper_windows passes them.
+        let params = text.find("param(").unwrap();
+        let order = ["$ProcId", "$Installer", "$Sha256", "$Base", "$Exe", "$Version"].map(|n| text[params..].find(n).unwrap());
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+        // What the helper does.
+        assert!(text.contains("'/S'"), "silent NSIS install");
+        assert!(text.contains("-Algorithm SHA256"));
+        assert!(text.contains("pieces.next.json") && text.contains("'pieces.json'") && text.contains("'staged-app'"));
+        assert!(text.contains("update-result.json") && text.contains("update.log"));
+        assert!(text.contains("-lt 120"), "waits 60 s (120 x 500 ms)");
+        assert!(text.contains("Start-Process -FilePath $Exe"), "reopens the app");
+        // The timeout message is the Mac helper's.
+        assert!(text.contains(&ps_quote("Banditur ma ngħalaqx fil-ħin. L-app ma nbidlitx.")));
+        assert!(HELPER.contains("Banditur ma ngħalaqx fil-ħin. L-app ma nbidlitx."));
+        // An apostrophe in a message is doubled.
+        assert!(HELPER_ERR_INSTALLER_POST.contains('\'') && text.contains("Erġa'' pprova"));
+        // No path or value of this machine is part of the script.
+        assert!(!text.contains("AppData") && !text.contains("C:\\"));
+        // Same result shape as the Mac's: ok, version | error, at.
+        assert!(text.contains("$o = [ordered]@{ ok = $ok }"));
+        assert!(text.find("$o['version']").unwrap() < text.find("$o['at']").unwrap());
+    }
+
+    #[test]
+    fn the_helper_file_has_a_bom_so_windows_powershell_reads_the_maltese_letters() {
+        let bytes = helper_ps1_bytes();
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+        assert!(String::from_utf8(bytes[3..].to_vec()).unwrap().contains('ħ'));
+    }
+
+    #[test]
+    fn powershell_is_found_by_its_full_path() {
+        assert_eq!(
+            powershell_path(Some(std::ffi::OsStr::new("/win"))),
+            PathBuf::from("/win").join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+        );
+        assert_eq!(powershell_path(None), PathBuf::from("powershell.exe"));
+        assert_eq!(powershell_path(Some(std::ffi::OsStr::new(""))), PathBuf::from("powershell.exe"));
     }
 }
