@@ -1,5 +1,5 @@
 """
-Awdjo: clean the speech in a video's sound with NVIDIA NemotronLabs RE-USE (MLX), for Banditur.
+Awdjo: clean the speech in a video's sound with NVIDIA NemotronLabs RE-USE (MLX on macOS, ONNX Runtime elsewhere), for Banditur.
 
 Invoked through the transcription sidecar (one process per file, no Whisper model):
   transcribe --awdjo <job.json>
@@ -98,6 +98,42 @@ def mux_args(ffmpeg, src, raw, rate, channels, out_tmp, ext, has_video, offset=0
 
 class Stop(Exception):
     pass
+
+
+def awdjo_backend():
+    """'mlx' (macOS) or 'onnx' (Windows / Linux, ONNX Runtime with CUDA when present); BANDITUR_AWDJO=mlx|onnx overrides."""
+    choice = os.environ.get("BANDITUR_AWDJO", "").strip().lower()
+    if choice in ("mlx", "onnx"):
+        return choice
+    return "mlx" if sys.platform == "darwin" else "onnx"
+
+
+# the weights file each backend needs next to config.json (the ONNX model folder also holds NVIDIA's LICENSE)
+MODEL_FILE = {"mlx": "model.safetensors", "onnx": "model.onnx"}
+
+
+def model_installed(model_dir, backend=None):
+    backend = backend or awdjo_backend()
+    return os.path.isfile(os.path.join(model_dir or "", MODEL_FILE[backend])) and os.path.isfile(os.path.join(model_dir or "", "config.json"))
+
+
+def load_enhancer(model_dir, backend=None):
+    """The enhancer object (`.enhance_chunk(clip, rate)` numpy in / numpy out) for the backend."""
+    backend = backend or awdjo_backend()
+    if backend == "onnx":
+        try:
+            from reuse_onnx import load_model as load_onnx
+        except ImportError:
+            raise RuntimeError("L-engine ma jinkludix onnxruntime. Aġġorna l-engine (Settings → Components).")
+        _status("Qed intella' l-model…")
+        return load_onnx(model_dir)
+    try:
+        import mlx.core as mx
+        from reuse_mlx import load_model
+    except ImportError:
+        raise RuntimeError("L-engine ma jinkludix MLX. Aġġorna l-engine (Settings → Components).")
+    _status("Qed intella' l-model…")
+    return MlxEnhancer(load_model(model_dir), mx)
 
 
 class MlxEnhancer:
@@ -224,15 +260,9 @@ def process(job_data, find_ffmpeg, job, model=None, workdir=None):
 
     if model is None:
         model_dir = job_data.get("model_dir") or ""
-        if not (os.path.isfile(os.path.join(model_dir, "model.safetensors")) and os.path.isfile(os.path.join(model_dir, "config.json"))):
+        if not model_installed(model_dir):
             raise RuntimeError(NO_MODEL)
-        try:
-            import mlx.core as mx
-            from reuse_mlx import load_model
-        except ImportError:
-            raise RuntimeError("L-engine ma jinkludix MLX. Aġġorna l-engine (Settings → Components).")
-        _status("Qed intella' l-model…")
-        model = MlxEnhancer(load_model(model_dir), mx)
+        model = load_enhancer(model_dir)
 
     def enhance_one(clip):
         return model.enhance_chunk(clip, rate)
