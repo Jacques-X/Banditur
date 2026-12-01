@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, readFileSync, chmodSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fingerprint, fingerprintAll, makePlan, describePlan, listFiles, treeHash } from './pieces.mjs';
-import { installPiece, readInstalled, writeInstalled, prune, readPieces, writePieces } from './components.mjs';
+import { fingerprint, fingerprintAll, makePlan, describePlan, listFiles, treeHash, platformId, inputsFor } from './pieces.mjs';
+import { componentsDir, engineExeName, installPiece, readInstalled, writeInstalled, prune, readPieces, writePieces } from './components.mjs';
 
 function project() {
   const root = mkdtempSync(join(tmpdir(), 'bt-pieces-'));
@@ -195,4 +195,59 @@ test('a version bump alone does not change a fingerprint', async () => {
   assert.equal(withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.0')), withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.1')));
   assert.match(withoutVersion('src-tauri/Cargo.lock', lockfile('2.4.0')), /name = "zip"\nversion = "4\.0\.0"/);
   assert.equal(withoutVersion('src/main.js', 'version = "2"'), 'version = "2"', 'other files are untouched');
+});
+
+test('fingerprints are per platform for core and engine; the interface is shared', async () => {
+  const { root } = project();
+  const mac = await fingerprintAll({ root, python: '3.13', uiLoader: true, platform: 'darwin' });
+  const win = await fingerprintAll({ root, python: '3.13', uiLoader: true, platform: 'win32' });
+  assert.equal(mac.platform, 'macos-aarch64');
+  assert.equal(win.platform, 'windows-x86_64');
+  assert.equal(platformId('win32'), 'windows-x86_64');
+  assert.equal(mac.ui, win.ui);
+  assert.notEqual(mac.core, win.core);
+  assert.notEqual(mac.engine, win.engine);
+  rmSync(root, { recursive: true });
+});
+
+test('Windows inputs: its own requirements, build script and Tauri config; the other OS\'s files do not move it', async () => {
+  const { root, put } = project();
+  put('sidecar/requirements-windows.txt', 'faster-whisper'); put('scripts/build-engine.mjs', 'e1');
+  put('src-tauri/tauri.windows.conf.json', '{}'); put('scripts/build-transcribe-sidecar.sh', 'sh1');
+  const f = (platform) => fingerprintAll({ root, python: '3.13', uiLoader: true, platform });
+  const [mac0, win0] = [await f('darwin'), await f('win32')];
+
+  put('sidecar/requirements-windows.txt', 'faster-whisper\nnumpy');
+  assert.equal((await f('darwin')).engine, mac0.engine, 'a Windows requirement does not rebuild the Mac engine');
+  assert.notEqual((await f('win32')).engine, win0.engine);
+
+  put('sidecar/requirements.txt', 'mlx2');
+  assert.notEqual((await f('darwin')).engine, mac0.engine);
+  const win1 = await f('win32');
+  put('sidecar/requirements.txt', 'mlx3');
+  assert.equal((await f('win32')).engine, win1.engine, 'a Mac requirement does not rebuild the Windows engine');
+
+  put('scripts/build-engine.mjs', 'e2');
+  assert.notEqual((await f('win32')).engine, win1.engine);
+  put('scripts/build-transcribe-sidecar.sh', 'sh2');
+  const win2 = await f('win32');
+  put('scripts/build-transcribe-sidecar.sh', 'sh3');
+  assert.equal((await f('win32')).engine, win2.engine);
+
+  const winCore = (await f('win32')).core;
+  put('src-tauri/tauri.windows.conf.json', '{"a":1}');
+  assert.notEqual((await f('win32')).core, winCore);
+  assert.equal((await f('darwin')).core, (await f('darwin')).core);
+  assert.deepEqual(inputsFor('model', 'win32').paths, []);
+  assert.ok(!inputsFor('core', 'win32').paths.includes('src-tauri/binaries'));
+  rmSync(root, { recursive: true });
+});
+
+test('components folder per platform; BANDITUR_COMPONENTS_DIR overrides; engine executable name', () => {
+  assert.match(componentsDir({ LOCALAPPDATA: 'C:\\Users\\Jacques\\AppData\\Local' }, 'win32', 'C:\\Users\\Jacques'), /^C:\\Users\\Jacques\\AppData\\Local[\\/]app\.banditur\.desktop[\\/]components$/);
+  assert.match(componentsDir({}, 'win32', '/h'), /[\\/]h[\\/]AppData[\\/]Local[\\/]app\.banditur\.desktop[\\/]components$/);
+  assert.equal(componentsDir({}, 'darwin', '/Users/j'), '/Users/j/Library/Application Support/app.banditur.desktop/components');
+  assert.equal(componentsDir({ BANDITUR_COMPONENTS_DIR: '/x' }, 'win32', '/h'), '/x');
+  assert.equal(engineExeName('win32'), 'transcribe-bundle.exe');
+  assert.equal(engineExeName('darwin'), 'transcribe-bundle');
 });

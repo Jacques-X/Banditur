@@ -12,9 +12,19 @@ import { treeHash } from './pieces.mjs';
 
 export const APP_ID = 'app.banditur.desktop';
 
-export function componentsDir(env = process.env) {
-  return env.BANDITUR_COMPONENTS_DIR || join(homedir(), 'Library', 'Application Support', APP_ID, 'components');
+/**
+ * macOS: ~/Library/Application Support/app.banditur.desktop/components
+ * Windows: %LOCALAPPDATA%\\app.banditur.desktop\\components (the engine and CUDA libraries are gigabytes: never Roaming).
+ * Both equal the Rust side (components.rs). BANDITUR_COMPONENTS_DIR overrides.
+ */
+export function componentsDir(env = process.env, platform = process.platform, home = homedir()) {
+  if (env.BANDITUR_COMPONENTS_DIR) return env.BANDITUR_COMPONENTS_DIR;
+  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), APP_ID, 'components');
+  return join(home, 'Library', 'Application Support', APP_ID, 'components');
 }
+
+/** The engine's executable at the root of the engine folder. */
+export const engineExeName = (platform = process.platform) => (platform === 'win32' ? 'transcribe-bundle.exe' : 'transcribe-bundle');
 
 /** installed.json → { ui?: string, engine?: number, model?: number }; missing or unreadable → {}. */
 export function readInstalled(dir) {

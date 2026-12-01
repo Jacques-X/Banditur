@@ -1,0 +1,102 @@
+name: CI
+
+# Every push and pull request: tests and a build on macOS and Windows. The Windows job also builds the engine and the
+# NSIS installer and keeps both as workflow artifacts (Actions → the run → Artifacts) so a test build can be downloaded.
+# No CUDA on the runners: the Python tests skip their GPU parts. Releases are made by release.yml, not here.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-14
+            venv_python: venv/bin/python
+            requirements: sidecar/requirements.txt
+          - name: Windows
+            os: windows-latest
+            venv_python: venv/Scripts/python.exe
+            requirements: sidecar/requirements-windows.txt
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: sidecar/requirements*.txt
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # cmake and NASM build mozjpeg. The Windows runner has cmake; NASM is installed and put on PATH.
+      - name: cmake (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake
+      - name: NASM (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          cmake --version
+
+      - run: npm ci
+      - run: cp src-tauri/banditur-config.example.json src-tauri/banditur-config.json
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Python environment (the engine's requirements for this OS, plus PyInstaller)
+        run: |
+          python -m venv venv
+          "${{ matrix.venv_python }}" -m pip install --upgrade pip
+          "${{ matrix.venv_python }}" -m pip install -r "${{ matrix.requirements }}" pyinstaller
+      # scripts/run-py-tests.mjs uses the venv's Python by itself.
+      - run: npm run test:py
+      - run: npm run build
+
+      - name: Engine (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:transcribe
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        run: npm run tauri -- build --bundles nsis --config src-tauri/tauri.local.json
+
+      - name: Upload the installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: banditur-windows-installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the engine
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: banditur-windows-engine
+          path: sidecar-dist/transcribe-bundle
+          if-no-files-found: error
+          compression-level: 3
+          retention-days: 14

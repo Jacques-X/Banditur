@@ -9,22 +9,41 @@
 //   npm run build:local -- --no-app     leave the installed app alone
 //   npm run build:local -- --dry-run --json   print one JSON line { work, core, ui, engine, model } (log goes to stderr)
 //
+// On Windows (x64): the same flow, no /Applications and no `open`. The app core is built as an NSIS installer
+// (`tauri build --bundles nsis`, its path is printed); `--install` runs it silently (per user) after the build. The
+// engine is built by scripts/build-engine.mjs; the interface and engine go into %LOCALAPPDATA%\\app.banditur.desktop\\components.
+// There is no model piece on Windows (the Maltese model is downloaded by the app).
+//   npm run build:local -- --install    Windows: run the installer it just built
+//
 // Pieces: see scripts/lib/pieces.mjs. The engine and model are copied into the
 // app's components folder (scripts/lib/components.mjs), and so is the interface
 // (the app serves the newest installed one; a screen change needs no new app).
 // The app core is built with `tauri build --bundles app` and replaces the installed app.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { ROOT, UI_LOADER, fingerprintAll, makePlan, describePlan } from './lib/pieces.mjs';
-import { describeEnv, ensurePythonEnv, planPythonEnv, realPythonEnv } from './lib/python-env.mjs';
-import { componentsDir, copyTree, inlineScriptProblems, installPiece, readCoreApi, readInstalled, writePieces } from './lib/components.mjs';
+import { depsChanged, depsStamp, describeEnv, ensurePythonEnv, planEnv, planPythonEnv, readDeps, realPythonEnv, writeDeps } from './lib/python-env.mjs';
+import { componentsDir, copyTree, engineExeName, inlineScriptProblems, installPiece, readCoreApi, readInstalled, readPieces, writePieces } from './lib/components.mjs';
+import { buildEngine } from './build-engine.mjs';
 
 const BUILT_APP = (root) => join(root, 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Banditur.app');
 export const DEFAULT_APP = '/Applications/Banditur.app';
+
+/** Where `tauri build --bundles nsis` leaves the installer (Banditur_<version>_x64-setup.exe): the newest one, or null. */
+export function builtInstaller(root) {
+  const dir = join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
+  if (!existsSync(dir)) return null;
+  const files = readdirSync(dir).filter((n) => /-setup\.exe$/i.test(n)).map((n) => join(dir, n));
+  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  return files[0] ?? null;
+}
+
+/** What the core build produces: the .app on macOS, the NSIS installer on Windows (null when there is none). */
+export const builtCore = (root, platform = process.platform) => (platform === 'win32' ? builtInstaller(root) : (existsSync(BUILT_APP(root)) ? BUILT_APP(root) : null));
 
 export const loadCache = (root) => {
   try { return JSON.parse(readFileSync(join(root, '.build-cache', 'manifest.json'), 'utf8')); } catch { return {}; }
@@ -37,24 +56,44 @@ export function saveCache(root, cache) {
 }
 
 /** The real build steps. Tests pass fakes. */
-export function realSteps(root) {
+export function realSteps(root, platform = process.platform) {
+  const win = platform === 'win32';
   const sh = (cmd, args) => {
     console.log(`$ ${[cmd, ...args].join(' ')}`);
     const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
     if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (exit ${r.status}).`);
   };
-  const python = realPythonEnv(root);
+  // npm is npm.cmd on Windows, which Node only starts through a shell: the string holds fixed words only (the project
+  // folder is `cwd`, never part of it).
+  const npm = (words) => {
+    if (!win) return sh('npm', words);
+    const line = ['npm', ...words].join(' ');
+    console.log(`$ ${line}`);
+    const r = spawnSync(line, { cwd: root, stdio: 'inherit', shell: true });
+    if (r.status !== 0) throw new Error(`${line} failed (exit ${r.status}).`);
+  };
+  const python = realPythonEnv(root, { platform });
   return {
     python,
-    buildEngine: () => sh('bash', ['scripts/build-transcribe-sidecar.sh']),
-    buildUi: () => sh('npm', ['run', 'build']),
+    buildEngine: win ? () => buildEngine({ root, platform }) : () => sh('bash', ['scripts/build-transcribe-sidecar.sh']),
+    buildUi: () => npm(['run', 'build']),
     buildCore: () => {
-      sh('npm', ['run', 'tauri', '--', 'build', '--bundles', 'app', '--config', 'src-tauri/tauri.local.json']);
+      if (win) npm(['run', 'tauri', '--', 'build', '--bundles', 'nsis', '--config', 'src-tauri/tauri.local.json']);
+      else npm(['run', 'tauri', '--', 'build', '--bundles', 'app', '--config', 'src-tauri/tauri.local.json']);
     },
     isAppRunning: () => {
+      if (win) {
+        try { return /banditur\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGENAME eq banditur.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' })); } catch { return false; }
+      }
       try { execFileSync('pgrep', ['-f', 'Banditur.app/Contents/MacOS/']); return true; } catch { return false; }
     },
+    // macOS: replace the .app. Windows: `src` is the NSIS installer; run it silently (current user), `dest` is unused.
     installApp: (src, dest) => {
+      if (win) {
+        const r = spawnSync(src, ['/S'], { cwd: root, stdio: 'inherit' });
+        if (r.status !== 0) throw new Error(`The installer ${src} failed (exit ${r.status}).`);
+        return;
+      }
       const staged = `${dest}.new`;
       mkdirSync(dirname(dest), { recursive: true });
       rmSync(staged, { recursive: true, force: true });
@@ -79,32 +118,45 @@ const nextVersion = (...seen) => Math.max(0, ...seen.filter(Number.isInteger)) +
 export async function runBuild({
   root = ROOT, dir = componentsDir(), appPath = DEFAULT_APP, installApp = true,
   dryRun = false, force = [], log = console.log, confirm = async () => true,
-  steps = realSteps(root), uiLoader = UI_LOADER, python,
+  platform = process.platform, steps = realSteps(root, platform), uiLoader = UI_LOADER, python,
 } = {}) {
-  let current = await fingerprintAll({ root, ...(python !== undefined ? { python } : {}), uiLoader });
+  const win = platform === 'win32';
+  const exeName = engineExeName(platform);
+  let current = await fingerprintAll({ root, ...(python !== undefined ? { python } : {}), uiLoader, platform });
   const cache = loadCache(root);
   const installed = readInstalled(dir);
   const exists = (...p) => existsSync(join(...p));
   const have = {
-    engineBuilt: exists(root, 'sidecar-dist', 'transcribe-bundle', 'transcribe-bundle'),
+    engineBuilt: exists(root, 'sidecar-dist', 'transcribe-bundle', exeName),
     modelPresent: exists(root, 'mlx-maltese-whisper-4bit', 'config.json') && exists(root, 'mlx-maltese-whisper-4bit', 'weights.safetensors'),
-    engineInstalled: !!installed.engine && exists(dir, 'engine', String(installed.engine), 'transcribe-bundle'),
+    engineInstalled: !!installed.engine && exists(dir, 'engine', String(installed.engine), exeName),
     modelInstalled: !!installed.model && exists(dir, 'model', String(installed.model), 'weights.safetensors'),
     uiBuilt: exists(root, 'dist', 'index.html'),
     uiInstalled: !!installed.ui && exists(dir, 'ui', installed.ui, 'index.html'),
-    appBuilt: exists(BUILT_APP(root)),
-    appInstalled: !installApp || existsSync(appPath),
+    appBuilt: !!builtCore(root, platform),
+    // macOS: the app is in appPath. Windows has no fixed place: the installer ran when pieces.json holds this core's fingerprint.
+    appInstalled: !installApp || (win ? readPieces(dir).core === current.core : existsSync(appPath)),
   };
   const plan = makePlan({ current, cache, installed, have, force, uiLoader });
   if (!installApp) plan.core.install = false;
+  // Windows has no model piece: the app downloads its model.
+  if (win) { plan.model.install = false; plan.model.reason = ''; }
 
   log('Banditur — what will happen:');
   log(describePlan(plan, { uiLoader }));
   // The engine is built with venv/bin/python: say what state that is in (only when the engine is about to be built).
   let envPlan = null;
+  let reinstall = false;
+  const depsNow = (version) => (steps.python?.requirementsText ? depsStamp(steps.python.requirementsText(), version) : null);
   if (plan.engine.build && steps.python) {
     envPlan = await planPythonEnv({ steps: steps.python });
-    log(`  ${describeEnv(envPlan)}`);
+    // A changed requirements file or Python minor version (compared with .build-cache/deps.json) means: pip install again.
+    const stamp = envPlan.action === 'none' ? depsNow(envPlan.info?.version) : null;
+    if (stamp && depsChanged(readDeps(root, platform), stamp)) {
+      reinstall = true;
+      envPlan = { ...envPlan, ...planEnv({ info: envPlan.info, reinstall }) };
+    }
+    log(`  ${describeEnv(envPlan, platform)}`);
   }
   const { work } = summarizePlan(plan);
   // pieces.json tells the in-app update what this Mac has (a local build counts as installed).
@@ -131,9 +183,14 @@ export async function runBuild({
   if (plan.engine.build) {
     if (steps.python && envPlan && envPlan.action !== 'none') {
       log('\n▸ Preparing the Python environment…');
-      await ensurePythonEnv({ steps: steps.python, root, log });
+      const env = await ensurePythonEnv({ steps: steps.python, root, log, reinstall, platform });
+      const stamp = depsNow(env.version);
+      if (stamp) writeDeps(root, stamp, platform);
       // A new venv may run another Python, which is part of the engine's fingerprint.
-      current = { ...current, engine: (await fingerprintAll({ root, ...(python !== undefined ? { python } : {}), uiLoader })).engine };
+      current = { ...current, engine: (await fingerprintAll({ root, ...(python !== undefined ? { python } : {}), uiLoader, platform })).engine };
+    } else if (envPlan) {
+      const stamp = depsNow(envPlan.info?.version);
+      if (stamp && !readDeps(root, platform)) writeDeps(root, stamp, platform);
     }
     log('\n▸ Building the transcription engine…');
     steps.buildEngine();
@@ -190,18 +247,31 @@ export async function runBuild({
     saveCache(root, next);
     done.push('app core');
   }
+  if (win && plan.core.build) {
+    const installer = builtCore(root, platform);
+    if (installer) log(`\nInstaller: ${installer}`);
+  }
   if (plan.core.install && installApp) {
-    log(`\n▸ Replacing ${appPath}…`);
-    if (steps.isAppRunning()) throw new Error('Banditur is running. Quit it first, then run this again.');
-    steps.installApp(BUILT_APP(root), appPath);
-    done.push(`installed ${appPath}`);
+    if (win) {
+      const installer = builtCore(root, platform);
+      if (!installer) throw new Error('The NSIS installer was not found under src-tauri/target/release/bundle/nsis.');
+      log(`\n▸ Running the installer (silent, current user)…`);
+      if (steps.isAppRunning()) throw new Error('Banditur is running. Quit it first, then run this again.');
+      steps.installApp(installer, null);
+      done.push('installed the app');
+    } else {
+      log(`\n▸ Replacing ${appPath}…`);
+      if (steps.isAppRunning()) throw new Error('Banditur is running. Quit it first, then run this again.');
+      steps.installApp(BUILT_APP(root), appPath);
+      done.push(`installed ${appPath}`);
+    }
   }
   if (!uiLoader && !plan.core.build) { next.ui = { fingerprint: current.ui }; saveCache(root, next); }
 
   recordPieces();
   const now = readInstalled(dir);
   log(`\nDone: ${done.join(', ') || 'nothing'}.`);
-  log(`Installed pieces: interface ${now.ui ?? '—'}, engine ${now.engine ?? '—'}, model ${now.model ?? '—'}.`);
+  log(`Installed pieces: interface ${now.ui ?? '—'}, engine ${now.engine ?? '—'}${win ? '' : `, model ${now.model ?? '—'}`}.`);
   if (plan.ui.install && !plan.core.install) log('The new interface shows the next time Banditur starts (or Settings → Updates → Reload the interface).');
   return { plan, done };
 }
@@ -215,10 +285,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const bad = force.filter((p) => !['ui', 'core', 'engine', 'model'].includes(p));
   if (bad.length) { console.error(`Unknown piece to force: ${bad.join(', ')} (use ui, core, engine, model)`); process.exit(1); }
   const yes = a.includes('--yes') || !process.stdin.isTTY;
+  const win = process.platform === 'win32';
   const json = a.includes('--json');
   try {
     const result = await runBuild({
-      dryRun: a.includes('--dry-run'), force, log: json ? console.error : console.log, installApp: !a.includes('--no-app'),
+      dryRun: a.includes('--dry-run'), force, log: json ? console.error : console.log, installApp: win ? a.includes('--install') : !a.includes('--no-app'),
       appPath: untilde(val('--app')) || DEFAULT_APP,
       confirm: async () => {
         if (yes) return true;
