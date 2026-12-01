@@ -198,15 +198,22 @@ def ensure_model(model_dir, emit=_emit, cancelled=None, url=MODEL_URL, sha=MODEL
     return dest
 
 
+def execution_providers(available) -> list:
+    """CUDA first when this onnxruntime build has it (Windows, onnxruntime-gpu); the CPU stays as the fallback."""
+    if "CUDAExecutionProvider" in available:
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    return ["CPUExecutionProvider"]
+
+
 class Segmenter:
-    """u2net_human_seg through onnxruntime (CPU)."""
+    """u2net_human_seg through onnxruntime (CUDA when available, else CPU)."""
 
     def __init__(self, model_path):
         import onnxruntime as ort
 
         so = ort.SessionOptions()
         so.log_severity_level = 3
-        self.session = ort.InferenceSession(model_path, so, providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(model_path, so, providers=execution_providers(ort.get_available_providers()))
         self.name = self.session.get_inputs()[0].name
 
     def __call__(self, frames):
