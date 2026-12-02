@@ -567,18 +567,22 @@ mod tests {
     #[test]
     fn zero_placeholders_mean_not_published_and_never_crash() {
         let cat = catalogue().unwrap();
-        // The ONNX Awdjo model has its real sizes and checksums; the CT2 Maltese model waits for its conversion.
-        let onnx = cat.models.iter().find(|m| m.id == NEMOTRON_ONNX).unwrap();
-        assert!(is_published(onnx));
-        for id in [MALTESE_CT2] {
+        // Every model in the catalogue is uploaded (models-v1 for the Mac, models-v2 for Windows).
+        for id in [MALTESE, NEMOTRON, MALTESE_CT2, NEMOTRON_ONNX] {
             let m = cat.models.iter().find(|m| m.id == id).unwrap();
-            assert!(!is_published(m), "{id} is a placeholder until it is converted and uploaded");
-            assert!(m.files.iter().all(|f| f.bytes == 0 && f.sha256.is_empty()));
-            // Nothing on disk: not ready, and asking for the size of nothing is 0.
-            let dir = scratch(&format!("placeholder-{id}"));
-            assert!(!files_ready(&dir, m));
-            assert_eq!(installed_bytes(&dir, m), 0);
+            assert!(is_published(m), "{id} has real sizes and checksums");
         }
+        // A model whose files are all placeholders: not published; nothing on disk is not ready, and
+        // asking for the size of nothing is 0.
+        let mut m = cat.models.iter().find(|m| m.id == MALTESE_CT2).unwrap().clone();
+        for f in &mut m.files {
+            f.bytes = 0;
+            f.sha256 = String::new();
+        }
+        assert!(!is_published(&m));
+        let dir = scratch("placeholder-all");
+        assert!(!files_ready(&dir, &m));
+        assert_eq!(installed_bytes(&dir, &m), 0);
         // One placeholder file among real ones is enough to make the model unavailable.
         let mut m = cat.models[0].clone();
         m.files[0].bytes = 0;

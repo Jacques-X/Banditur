@@ -1080,6 +1080,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // runs the Mac helper (update-helper.sh) through /bin/sh
     fn the_helper_swaps_the_app_and_reports() {
         let base = scratch("helper-ok");
         let apps = scratch("helper-ok-apps");
@@ -1116,6 +1117,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // runs the Mac helper (update-helper.sh) through /bin/sh
     fn the_helper_puts_the_old_app_back_when_the_new_one_is_missing() {
         let base = scratch("helper-bad");
         let apps = scratch("helper-bad-apps");
