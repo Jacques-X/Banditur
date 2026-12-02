@@ -303,7 +303,7 @@ def run_thumbs(job_path, find_ffmpeg):
             subprocess.run(
                 [ffmpeg, "-y", "-v", "error", "-ss", f"{max(0.0, float(t)):.3f}", "-i", path, "-frames:v", "1",
                  "-vf", vf, "-q:v", "4", dest],
-                stdin=subprocess.DEVNULL, capture_output=True,
+                stdin=subprocess.DEVNULL, capture_output=True, cwd=work,  # the LUT is named relative to work
             )
             files.append(dest if os.path.isfile(dest) else None)
             _emit({"type": "progress", "value": int((i + 1) / max(1, len(times)) * 100)})

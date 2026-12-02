@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -97,14 +98,14 @@ class ModelTests(unittest.TestCase):
             open(src, "wb").write(b"model bytes")
             good = matte._sha256(src)
             ev = []
-            p = matte.ensure_model(os.path.join(d, "m"), ev.append, None, url="file://" + src, sha=good)
+            p = matte.ensure_model(os.path.join(d, "m"), ev.append, None, url=pathlib.Path(src).as_uri(), sha=good)
             self.assertEqual(open(p, "rb").read(), b"model bytes")
             self.assertTrue(any(e["type"] == "status" for e in ev))
             again = []
             matte.ensure_model(os.path.join(d, "m"), again.append, None, url="file:///nonexistent", sha=good)
             self.assertEqual(again, [], "an installed model is not fetched again")
             with self.assertRaises(RuntimeError):
-                matte.ensure_model(os.path.join(d, "m2"), ev.append, None, url="file://" + src, sha="0" * 64)
+                matte.ensure_model(os.path.join(d, "m2"), ev.append, None, url=pathlib.Path(src).as_uri(), sha="0" * 64)
             self.assertFalse(os.path.exists(os.path.join(d, "m2", matte.MODEL_FILE)))
         finally:
             shutil.rmtree(d)

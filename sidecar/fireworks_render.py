@@ -158,8 +158,9 @@ def _run(cmd, total, base, span, cancelled_box, workdir):
     """Run ffmpeg, emitting progress base..base+span (percent). Returns (returncode, was_cancelled)."""
     log_path = os.path.join(workdir, "ffmpeg.log")
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
+        # cwd: the staged LUT is named relative to the work folder (lut.py).
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log,
-                                text=True, errors="replace")
+                                text=True, errors="replace", cwd=workdir)
         cancelled_box["proc"] = proc
         if cancelled_box.get("cancel"):
             proc.terminate()

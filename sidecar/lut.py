@@ -2,8 +2,9 @@
 LUT (.cube) support for the Murtali export and thumbnails.
 
 A job may carry  "lut": {"path": "/x/S-Log3 to 709.cube", "strength": 0.0-1.0}.
-The file is copied to a temp folder with a plain name first, so no path ever needs escaping
-inside an ffmpeg filter graph (user paths have spaces, Maltese letters and quotes).
+The file is copied into the job's work folder as `lut.cube` and the filter graph names it by that
+relative name, with ffmpeg run in the work folder (`cwd`), so no path ever needs escaping inside an
+ffmpeg filter graph (user paths have spaces, Maltese letters and quotes; Windows paths have `C:` and `\`).
 
   strength 1   → lut3d (tetrahedral)
   strength 0-1 → the graded picture blended over the original at that opacity, in 16-bit RGB
@@ -13,7 +14,6 @@ inside an ffmpeg filter graph (user paths have spaces, Maltese letters and quote
 import os
 import re
 import shutil
-import tempfile
 
 SAFE = re.compile(r"^[A-Za-z0-9_./-]+$")
 MAX_BYTES = 64 * 1024 * 1024
@@ -54,18 +54,22 @@ def strength_of(lut):
     return max(0.0, min(1.0, s))
 
 
+STAGED_NAME = "lut.cube"
+
+
 def stage(lut, workdir):
-    """Copy the job's LUT next to the work files; returns (safe_path, strength) or None."""
+    """Copy the job's LUT into `workdir` as lut.cube; returns (relative name, strength) or None.
+    ffmpeg must run with cwd=workdir."""
     if not lut or not lut.get("path"):
         return None
     s = strength_of(lut)
     if s < 0.005:
         return None
     check_cube(lut["path"])
-    base = workdir if workdir and SAFE.match(workdir) else tempfile.mkdtemp(prefix="banditur-lut-", dir="/tmp")
-    dest = os.path.join(base, "lut.cube")
-    shutil.copyfile(lut["path"], dest)
-    return dest, s
+    if not workdir or not os.path.isdir(workdir):
+        raise RuntimeError("Folder tax-xogħol tal-LUT ma nstabx.")
+    shutil.copyfile(lut["path"], os.path.join(workdir, STAGED_NAME))
+    return STAGED_NAME, s
 
 
 def chain(staged, tag=""):

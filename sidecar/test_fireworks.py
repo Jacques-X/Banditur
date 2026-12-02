@@ -394,6 +394,8 @@ class LutTests(unittest.TestCase):
         try:
             st = lutmod.stage({"path": odd, "strength": 1}, work)
             self.assertTrue(lutmod.SAFE.match(st[0]))
+            self.assertEqual(st[0], "lut.cube", "a plain name relative to the work folder")
+            self.assertTrue(os.path.isfile(os.path.join(work, st[0])))
             self.assertEqual(lutmod.chain(st, 1), f"lut3d=file={st[0]}:interp=tetrahedral")
             half = lutmod.stage({"path": odd, "strength": 0.4}, work)
             c = lutmod.chain(half, 2)
