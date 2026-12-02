@@ -81,9 +81,10 @@ export function listFiles(root, rel, skip = () => false) {
   return out;
 }
 
+// Resolves on 'close', not 'end': until the handle is closed Windows refuses to rename the folder holding the file.
 const hashFile = (path) => new Promise((ok, fail) => {
   const h = createHash('sha256');
-  createReadStream(path).on('data', (c) => h.update(c)).on('error', fail).on('end', () => ok(h.digest('hex')));
+  createReadStream(path).on('data', (c) => h.update(c)).on('error', fail).on('close', () => ok(h.digest('hex')));
 });
 
 /**

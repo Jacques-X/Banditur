@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { treeHash } from './pieces.mjs';
 
 export const APP_ID = 'app.banditur.desktop';
@@ -19,8 +19,9 @@ export const APP_ID = 'app.banditur.desktop';
  */
 export function componentsDir(env = process.env, platform = process.platform, home = homedir()) {
   if (env.BANDITUR_COMPONENTS_DIR) return env.BANDITUR_COMPONENTS_DIR;
-  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), APP_ID, 'components');
-  return join(home, 'Library', 'Application Support', APP_ID, 'components');
+  // Joined with the target platform's separator, not the one this script runs on.
+  if (platform === 'win32') return win32.join(env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local'), APP_ID, 'components');
+  return posix.join(home, 'Library', 'Application Support', APP_ID, 'components');
 }
 
 /** The engine's executable at the root of the engine folder. */

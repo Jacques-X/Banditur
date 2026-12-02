@@ -147,7 +147,7 @@ export const minorOf = (version) => { const v = parsePythonVersion(version); ret
  * PATH), which is only used when its version is in range. Absolute paths only; no duplicates.
  */
 export function candidatePaths({ brewPrefix = null, pathDirs = [] } = {}) {
-  const brewDirs = [...HOMEBREW_BINS, ...(brewPrefix ? [join(brewPrefix, 'bin')] : [])];
+  const brewDirs = [...HOMEBREW_BINS, ...(brewPrefix ? [`${brewPrefix}/bin`] : [])]; // Mac-only paths: always '/'
   const out = [];
   const add = (dir, name) => { const p = `${dir}/${name}`; if (!out.includes(p)) out.push(p); };
   for (const name of CANDIDATE_NAMES) for (const d of brewDirs) add(d, name);

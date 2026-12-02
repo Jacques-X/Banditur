@@ -124,7 +124,7 @@ test('installPiece: copies, verifies, switches, records last, keeps the previous
   await installPiece({ dir, kind: 'engine', version: 3, srcDir: src });
   assert.deepEqual(readInstalled(dir), { engine: 3 });
   assert.ok(existsSync(join(dir, 'engine', '3', '_internal', 'a.bin')));
-  assert.ok(statSync(join(dir, 'engine', '3', 'transcribe-bundle')).mode & 0o111, 'keeps the executable bit');
+  if (process.platform !== 'win32') assert.ok(statSync(join(dir, 'engine', '3', 'transcribe-bundle')).mode & 0o111, 'keeps the executable bit'); // no such bit on Windows
   assert.equal(await treeHash(join(dir, 'engine', '3')), await treeHash(src));
 
   writeFileSync(join(src, '_internal', 'a.bin'), 'bin2');
