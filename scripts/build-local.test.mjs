@@ -26,7 +26,7 @@ function setup() {
     installApp: (src, dest) => { calls.push('installApp'); mkdirSync(dest, { recursive: true }); writeFileSync(join(dest, 'x'), readFileSync(join(src, 'x'))); },
   };
   const out = [];
-  const opts = { root, dir, appPath, steps, python: '3.13', log: (m) => out.push(m) };
+  const opts = { root, dir, appPath, steps, python: '3.13', platform: 'darwin', log: (m) => out.push(m) };
   return { root, dir, appPath, calls, steps, out, opts, put };
 }
 

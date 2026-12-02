@@ -65,11 +65,11 @@ test('planEnv: ok venv does nothing; missing, broken and unsupported ones are re
 });
 
 test('describeEnv and messages are plain', () => {
-  assert.equal(describeEnv({ action: 'recreate', reason: 'Python 3.15.0 unsupported', python: { path: '/opt/homebrew/bin/python3.13', version: '3.13.2' } }),
+  assert.equal(describeEnv({ action: 'recreate', reason: 'Python 3.15.0 unsupported', python: { path: '/opt/homebrew/bin/python3.13', version: '3.13.2' } }, 'darwin'),
     'Python environment: recreate (Python 3.15.0 unsupported)  → uses /opt/homebrew/bin/python3.13 (3.13.2)');
-  assert.match(describeEnv({ action: 'create', reason: 'no venv', brew: true }), /installs python@3\.13 with Homebrew/);
-  assert.match(describeEnv({ action: 'none', reason: 'Python 3.13.2' }), /^Python environment: ok \(Python 3\.13\.2\)$/);
-  assert.match(noPythonMessage(false), /No Python 3\.10–3\.13 found\. Install one: brew install python@3\.13/);
+  assert.match(describeEnv({ action: 'create', reason: 'no venv', brew: true }, 'darwin'), /installs python@3\.13 with Homebrew/);
+  assert.match(describeEnv({ action: 'none', reason: 'Python 3.13.2' }, 'darwin'), /^Python environment: ok \(Python 3\.13\.2\)$/);
+  assert.match(noPythonMessage(false, 'darwin'), /No Python 3\.10–3\.13 found\. Install one: brew install python@3\.13/);
   assert.match(explainPipFailure('ERROR: No matching distribution found for onnxruntime>=1.18', '3.15.0'), /^pip could not install onnxruntime for Python 3\.15\.0/);
   assert.match(explainPipFailure('boom', null), /pip install failed/);
 });
@@ -108,7 +108,7 @@ const done = (w) => rmSync(w.root, { recursive: true, force: true });
 
 test('ensure: a good venv is left alone', async () => {
   const w = world({ venv: { version: '3.13.2' } });
-  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log });
+  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' });
   assert.deepEqual([r.action, r.version], ['none', '3.13.2']);
   assert.deepEqual(w.calls, []);
   assert.equal(w.marker(), 'old');
@@ -117,7 +117,7 @@ test('ensure: a good venv is left alone', async () => {
 
 test('ensure: a missing venv is created with the best Python and pyinstaller is installed with the requirements', async () => {
   const w = world();
-  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log });
+  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' });
   assert.deepEqual([r.action, r.version], ['create', '3.13.2']);
   assert.ok(w.calls.includes('create /opt/homebrew/bin/python3.13'));
   assert.ok(w.calls.includes(`pip install -r sidecar/requirements.txt ${BUILD_TOOLS.join(' ')}`));
@@ -128,7 +128,7 @@ test('ensure: a missing venv is created with the best Python and pyinstaller is 
 
 test('ensure: an unsupported venv is replaced, and venv.old is gone afterwards', async () => {
   const w = world({ venv: { version: '3.15.0' } });
-  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log });
+  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' });
   assert.equal(r.action, 'recreate');
   assert.equal(w.marker(), 'new');
   assert.ok(!existsSync(join(w.root, 'venv.old')));
@@ -138,23 +138,23 @@ test('ensure: an unsupported venv is replaced, and venv.old is gone afterwards',
 
 test('ensure: a failed pip keeps the old venv and leaves no temporary folder', async () => {
   const w = world({ venv: { version: '3.15.0' }, pipFails: 'pip could not install onnxruntime for Python 3.13.2' });
-  await assert.rejects(ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log }), /pip could not install onnxruntime/);
+  await assert.rejects(ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' }), /pip could not install onnxruntime/);
   assert.equal(w.marker(), 'old', 'the previous venv is back');
   assert.ok(!existsSync(join(w.root, 'venv.old')) && !existsSync(join(w.root, 'venv.new')));
   done(w);
 
   const w2 = world({ pipFails: 'nope' }); // no old venv: nothing is left behind
-  await assert.rejects(ensurePythonEnv({ steps: w2.steps, root: w2.root, log: w2.log }), /nope/);
+  await assert.rejects(ensurePythonEnv({ steps: w2.steps, root: w2.root, log: w2.log, platform: 'darwin' }), /nope/);
   assert.ok(!existsSync(join(w2.root, 'venv')));
   done(w2);
 
   const w3 = world({ venv: { version: '3.15.0' }, createFails: true });
-  await assert.rejects(ensurePythonEnv({ steps: w3.steps, root: w3.root, log: w3.log }), /venv failed/);
+  await assert.rejects(ensurePythonEnv({ steps: w3.steps, root: w3.root, log: w3.log, platform: 'darwin' }), /venv failed/);
   assert.equal(w3.marker(), 'old');
   done(w3);
 
   const w4 = world({ venv: { version: '3.15.0' }, verifyMissing: ['onnxruntime'] });
-  await assert.rejects(ensurePythonEnv({ steps: w4.steps, root: w4.root, log: w4.log }), /cannot import onnxruntime/);
+  await assert.rejects(ensurePythonEnv({ steps: w4.steps, root: w4.root, log: w4.log, platform: 'darwin' }), /cannot import onnxruntime/);
   assert.equal(w4.marker(), 'old');
   done(w4);
 });
@@ -163,31 +163,31 @@ test('ensure: pip upgrade failing is not fatal', async () => {
   const w = world();
   const orig = w.steps.pip;
   w.steps.pip = (args) => { if (args.includes('--upgrade')) throw new Error('offline'); return orig(args); };
-  assert.equal((await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log })).action, 'create');
+  assert.equal((await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' })).action, 'create');
   assert.ok(w.lines.some((l) => /pip upgrade skipped/.test(l)));
   done(w);
 });
 
 test('ensure: Homebrew only when no Python was found; none at all gives the plain message', async () => {
   const withPython = world({ brew: '/opt/homebrew/bin/brew' });
-  await ensurePythonEnv({ steps: withPython.steps, root: withPython.root, log: withPython.log });
+  await ensurePythonEnv({ steps: withPython.steps, root: withPython.root, log: withPython.log, platform: 'darwin' });
   assert.ok(!withPython.calls.includes('brew install'));
   done(withPython);
 
   const viaBrew = world({ found: null, brew: '/opt/homebrew/bin/brew', afterBrew: { path: '/opt/homebrew/bin/python3.13', version: '3.13.2' } });
-  const r = await ensurePythonEnv({ steps: viaBrew.steps, root: viaBrew.root, log: viaBrew.log });
+  const r = await ensurePythonEnv({ steps: viaBrew.steps, root: viaBrew.root, log: viaBrew.log, platform: 'darwin' });
   assert.equal(r.version, '3.13.2');
   assert.ok(viaBrew.calls.indexOf('brew install') < viaBrew.calls.findIndex((c) => c.startsWith('create')));
   done(viaBrew);
 
   const noBrew = world({ found: null, venv: { version: '3.15.0' } });
-  await assert.rejects(ensurePythonEnv({ steps: noBrew.steps, root: noBrew.root, log: noBrew.log }), /No Python 3\.10–3\.13 found\. Install one: brew install python@3\.13/);
+  await assert.rejects(ensurePythonEnv({ steps: noBrew.steps, root: noBrew.root, log: noBrew.log, platform: 'darwin' }), /No Python 3\.10–3\.13 found\. Install one: brew install python@3\.13/);
   assert.equal(noBrew.marker(), 'old', 'nothing was touched');
   assert.ok(!noBrew.calls.includes('rename'));
   done(noBrew);
 
   const brewFails = world({ found: null, brew: '/opt/homebrew/bin/brew', afterBrew: null, venv: { version: '3.15.0' } });
-  await assert.rejects(ensurePythonEnv({ steps: brewFails.steps, root: brewFails.root, log: brewFails.log }), /Homebrew did not produce one/);
+  await assert.rejects(ensurePythonEnv({ steps: brewFails.steps, root: brewFails.root, log: brewFails.log, platform: 'darwin' }), /Homebrew did not produce one/);
   assert.equal(brewFails.marker(), 'old');
   done(brewFails);
 });
@@ -195,7 +195,7 @@ test('ensure: Homebrew only when no Python was found; none at all gives the plai
 test('ensure: a venv with missing packages is repaired in place, with pip only', async () => {
   const w = world({ venv: { version: '3.13.2', missing: ['PyInstaller'] } });
   w.steps.verify = () => ({ version: '3.13.2', missing: [] });
-  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log });
+  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' });
   assert.equal(r.action, 'install');
   assert.deepEqual(w.calls, [`pip install -r sidecar/requirements.txt ${BUILD_TOOLS.join(' ')}`]);
   done(w);
@@ -204,7 +204,7 @@ test('ensure: a venv with missing packages is repaired in place, with pip only',
 test('ensure: a killed rebuild is recovered (venv.old is put back when venv is gone)', async () => {
   const w = world({ venv: { version: '3.13.2' } });
   renameSync(join(w.root, 'venv'), join(w.root, 'venv.old'));
-  await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log });
+  await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, platform: 'darwin' });
   assert.equal(w.marker(), 'old');
   assert.ok(!existsSync(join(w.root, 'venv.old')));
   done(w);
@@ -212,7 +212,7 @@ test('ensure: a killed rebuild is recovered (venv.old is put back when venv is g
 
 test('dry run creates, renames and deletes nothing, and reports the plan', async () => {
   const w = world({ venv: { version: '3.15.0' } });
-  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, dryRun: true });
+  const r = await ensurePythonEnv({ steps: w.steps, root: w.root, log: w.log, dryRun: true, platform: 'darwin' });
   assert.equal(r.action, 'recreate');
   assert.deepEqual(w.calls.filter((c) => c !== 'find'), []);
   assert.equal(w.marker(), 'old');
