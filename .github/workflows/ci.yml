@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-14
+            os: macos-latest  # Apple Silicon; macos-14 is no longer offered
             venv_python: venv/bin/python
             requirements: sidecar/requirements.txt
           - name: Windows
