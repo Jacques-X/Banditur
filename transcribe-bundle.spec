@@ -16,6 +16,9 @@ datas = []
 binaries = []
 hiddenimports = []
 
+# The one built-in Murtali LUT (sidecar/lut.py finds it next to the modules, i.e. in the bundle's data root).
+datas += [('sidecar/murtali.cube', '.')]
+
 
 def add_all(package):
     global datas, binaries, hiddenimports
@@ -81,7 +84,16 @@ else:
     excludes += ['tokenizers']
 
 engine_modules = ['subtitle_render', 'maltese', 'peaks', 'fireworks', 'fireworks_render', 'lut', 'matte', 'asr_backend',
-                  'awdjo', 'awdjo_chunks']
+                  'awdjo', 'awdjo_chunks', 'ytdlp_run']
+# yt-dlp itself is not bundled: the app downloads it as a plain-Python file (ytdlp_run.py) that imports these standard-library
+# modules, which PyInstaller cannot see from here.
+engine_modules += ['http.cookiejar', 'http.cookies', 'http.server', 'html.parser', 'xml.etree.ElementTree', 'xml.dom.minidom',
+                   'sqlite3', 'ctypes', 'ssl', 'secrets', 'hmac', 'mimetypes', 'netrc', 'optparse', 'getpass', 'shlex',
+                   'email.utils', 'email.message', 'urllib.request', 'urllib.parse', 'urllib.error', 'socketserver', 'sched',
+                   'zlib', 'gzip', 'bz2', 'lzma', 'zipfile', 'zipimport', 'unicodedata', 'calendar', 'locale', 'platform',
+                   'uuid', 'tempfile', 'queue', 'struct', 'codecs', 'encodings.idna', 'base64', 'binascii', 'difflib',
+                   'fractions', 'gettext', 'importlib.resources', 'importlib.metadata', 'json', 'random', 'subprocess',
+                   'threading', 'traceback', 'xml.sax', 'http.client', 'inspect', 'concurrent.futures']
 if not WINDOWS:
     engine_modules += ['reuse_mlx', 'reuse_mlx.model', 'reuse_mlx.config', 'reuse_mlx.mamba', 'reuse_mlx.network', 'reuse_mlx.dsp']
 

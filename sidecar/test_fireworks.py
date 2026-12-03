@@ -386,24 +386,31 @@ class LutTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             lutmod.check_cube(os.path.join(self.dir, "missing.cube"))
 
+    def test_builtin_lut_is_a_valid_3d_cube_and_ships_with_the_engine(self):
+        self.assertGreaterEqual(lutmod.check_cube(lutmod.builtin_path()), 2)
+        spec = os.path.join(os.path.dirname(__file__), "..", "transcribe-bundle.spec")
+        with open(spec, encoding="utf-8") as f:
+            self.assertIn("sidecar/murtali.cube", f.read())
+
     def test_stage_copies_to_a_plain_name_and_chain(self):
-        odd = os.path.join(self.dir, "Proġetti Code", "S-Log3 'to' 709.cube")
-        os.makedirs(os.path.dirname(odd))
-        write_cube(odd, 5)
         work = tempfile.mkdtemp(prefix="fw-work-")
         try:
-            st = lutmod.stage({"path": odd, "strength": 1}, work)
+            st = lutmod.stage(work)
             self.assertTrue(lutmod.SAFE.match(st[0]))
-            self.assertEqual(st[0], "lut.cube", "a plain name relative to the work folder")
+            self.assertEqual(st, ("lut.cube", 1.0), "a plain name relative to the work folder, always full strength")
             self.assertTrue(os.path.isfile(os.path.join(work, st[0])))
             self.assertEqual(lutmod.chain(st, 1), f"lut3d=file={st[0]}:interp=tetrahedral")
-            half = lutmod.stage({"path": odd, "strength": 0.4}, work)
-            c = lutmod.chain(half, 2)
-            self.assertIn("all_opacity=0.400", c)
-            self.assertIn("[lo2]", c)
-            self.assertIsNone(lutmod.stage({"path": odd, "strength": 0}, work))
-            self.assertIsNone(lutmod.stage(None, work))
             self.assertEqual(lutmod.chain(None), "")
+            odd = os.path.join(self.dir, "Proġetti Code", "S-Log3 'to' 709.cube")
+            os.makedirs(os.path.dirname(odd))
+            write_cube(odd, 5)
+            lutmod.stage(work, source=odd)
+            with open(os.path.join(work, "lut.cube"), encoding="utf-8") as f:
+                self.assertIn("LUT_3D_SIZE 5", f.read())
+            bad = os.path.join(self.dir, "flat.cube")
+            write_cube(bad, 5, header="LUT_1D_SIZE")
+            with self.assertRaisesRegex(RuntimeError, "1D"):
+                lutmod.stage(work, source=bad)
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -437,40 +444,48 @@ class LutRenderTests(unittest.TestCase):
         a = np.frombuffer(r.stdout, dtype=np.uint8).reshape(-1, 3).astype(float)
         return a.mean(axis=0)
 
-    def thumb(self, lut):
+    def use_cube(self, path):
+        """Swap the built-in LUT for `path` for one test."""
+        orig = lutmod.builtin_path
+        lutmod.builtin_path = lambda: path
+        self.addCleanup(setattr, lutmod, "builtin_path", orig)
+
+    def thumb(self):
         out = os.path.join(self.dir, f"th-{len(os.listdir(self.dir))}")
         job = os.path.join(self.dir, "tjob.json")
         with open(job, "w") as f:
-            json.dump({"path": self.clip, "times": [1.0], "dir": out, "lut": lut}, f)
+            json.dump({"path": self.clip, "times": [1.0], "dir": out}, f)
         ev = run_cap(fireworks.run_thumbs, job, lambda: FFMPEG)
         self.assertEqual(ev[-1]["type"], "done", ev)
         return self.mean_rgb(ev[-1]["files"][0], 0)
 
-    def test_thumbs_follow_lut_and_strength(self):
-        plain = self.thumb(None)
-        full = self.thumb({"path": self.cube, "strength": 1})
-        half = self.thumb({"path": self.cube, "strength": 0.5})
-        self.assertGreater(full[0] - full[2], 40)            # warm: red well above blue
-        self.assertLess(abs(plain[0] - plain[2]), 8)         # grey stays grey
-        self.assertTrue(plain[0] < half[0] < full[0])        # half strength sits between
+    def test_thumbs_carry_the_builtin_lut_without_any_job_field(self):
+        ident = os.path.join(self.dir, "identity.cube")
+        write_cube(ident, 5, warm=False)
+        self.use_cube(ident)
+        plain = self.thumb()
+        self.assertLess(abs(plain[0] - plain[2]), 8)        # grey stays grey
+        self.use_cube(self.cube)
+        warm = self.thumb()
+        self.assertGreater(warm[0] - warm[2], 40)           # warm: red well above blue
 
-    def test_render_with_lut(self):
+    def test_render_applies_the_builtin_lut_without_any_job_field(self):
+        self.use_cube(self.cube)
         out = os.path.join(self.dir, "reel lut.mp4")
-        job = {"kind": "full", "output": out, "lut": {"path": self.cube, "strength": 0.6},
+        job = {"kind": "full", "output": out, "items": [{"path": self.clip, "start": 0.5, "end": 3.0}]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(fr.render(job, lambda: FFMPEG))
+        m = self.mean_rgb(out, 1.0)
+        self.assertGreater(m[0] - m[2], 40)
+
+    def test_a_job_lut_field_is_ignored(self):
+        out = os.path.join(self.dir, "ignored.mp4")
+        job = {"kind": "full", "output": out, "lut": {"path": self.cube, "strength": 1},
                "items": [{"path": self.clip, "start": 0.5, "end": 3.0}]}
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(fr.render(job, lambda: FFMPEG))
         m = self.mean_rgb(out, 1.0)
-        self.assertGreater(m[0] - m[2], 20)
-
-    def test_bad_lut_is_a_clear_error(self):
-        bad = os.path.join(self.dir, "flat.cube")
-        write_cube(bad, 5, header="LUT_1D_SIZE")
-        job = {"kind": "full", "output": os.path.join(self.dir, "x.mp4"), "lut": {"path": bad, "strength": 1},
-               "items": [{"path": self.clip, "start": 0.5, "end": 2.0}]}
-        with contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(RuntimeError, "1D"):
-                fr.render(job, lambda: FFMPEG)
+        self.assertLess(abs(m[0] - m[2]), 8)
 
 
 if __name__ == "__main__":

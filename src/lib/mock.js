@@ -48,7 +48,7 @@ async function invoke(cmd, args) {
       if (mockQuery.has('nocaps')) throw new Error('Ma hemmx engine installat');
       return { asr: mockWin ? 'ct2' : 'mlx', device: mockWin ? (mockQuery.get('device') || 'cuda') : 'metal', awdjo: !mockQuery.has('noawdjo'), matte: !mockQuery.has('nomatte') };
     case 'allow_folder': console.info('[mock] allow_folder', args?.path); return null;
-    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 12, ui: '5', uiBad: [] };
+    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 13, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();
@@ -72,7 +72,6 @@ async function invoke(cmd, args) {
     case 'render_fireworks': fakeFireworksRender(args); return null;
     case 'cancel_fireworks': return null;
     case 'make_matte': fakeMatte(args); return null;
-    case 'read_lut': return mockCube();
     case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(unwp(p)));
     case 'awdjo_run': fakeAwdjo(args); return null;
     case 'cancel_awdjo': mockAwdjo.cancel = true; return null;
@@ -268,15 +267,6 @@ function fwCurves(duration = 360) {
   for (const t0 of [44, 120, 200, 270]) for (let j = 0; j < 20; j++) { transient[t0 * 10 + j] = 200 + Math.round(rnd() * 55); low[t0 * 10 + j] = 220; rms[t0 * 10 + j] = 200; }
   const peaks = Array.from({ length: duration * 50 }, (_, i) => Math.min(255, Math.round(rms[Math.min(n - 1, i / 5 | 0)] * (0.4 + 0.6 * rnd()))));
   return { rms, transient, low, light, peaks };
-}
-// A small warm "log → Rec.709"-like LUT for clicking through the LUT controls.
-function mockCube(n = 9) {
-  let out = 'TITLE "Mock S-Log3 to 709"\nLUT_3D_SIZE ' + n + '\n';
-  for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
-    const c = (v) => Math.min(1, Math.max(0, (v / (n - 1) - 0.1) * 1.35));
-    out += `${c(r).toFixed(5)} ${c(g).toFixed(5)} ${(c(b) * 0.9).toFixed(5)}\n`;
-  }
-  return out;
 }
 async function fakeAnalyse(id) {
   emit('fireworks-update', { type: 'status', message: 'Qed naqra l-ħoss…', id });

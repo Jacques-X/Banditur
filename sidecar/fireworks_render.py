@@ -5,10 +5,10 @@ Invoked through the transcription sidecar:  transcribe --fireworks-render <job.j
 
 job.json:
   {"kind": "full" | "reel", "output": "/out.mp4", "size": "auto" | "1080p",
-   "items": [{"path": "/clip.mp4", "start": 12.0, "end": 31.5, "crop": {"x": 0.5} | null}, ...],
-   "lut": {"path": "/x.cube", "strength": 0.0-1.0} | null}
+   "items": [{"path": "/clip.mp4", "start": 12.0, "end": 31.5, "crop": {"x": 0.5} | null}, ...]}
 
-  lut  → applied to every item's picture first (on the source pixels, before crop/scale); see lut.py.
+  The built-in Murtali LUT is applied to every item's picture first (on the source pixels, before crop/scale);
+  there is no job field for it, see lut.py.
 
   full → every item in the order given, 16:9 (1920x1080, or 3840x2160 for a 4K first source
          unless size is "1080p"). A 16:9 source is only cut; any other shape is fitted inside
@@ -230,7 +230,7 @@ def render(job, find_ffmpeg, box=None, workdir=None):
     own = workdir is None
     work = workdir or tempfile.mkdtemp(prefix="banditur-fireworks-")
     try:
-        staged = lutmod.stage(job.get("lut"), work)
+        staged = lutmod.stage(work)
         if staged:
             job = {**job, "_lut": staged}
         if len(items) <= CHUNK:

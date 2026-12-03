@@ -1,7 +1,6 @@
 // Murtali: the 6-7 item Reel, the 9:16 window, the export jobs and the checks before an export. Pure.
 
 import { FW } from '../../strings.js';
-import { lutJob } from './lut.js';
 
 export const REEL_MAX = 7;
 export const MAX_FPS = 60;
@@ -52,11 +51,11 @@ export function clock(sec) {
 }
 
 /** The job for the `render_fireworks` command. `project` = { sources: [{ path }], items, reel }. */
-export function exportJob(kind, project, { output, size = 'auto', lut = null } = {}) {
+export function exportJob(kind, project, { output, size = 'auto' } = {}) {
   const sources = project.sources;
   const pick = kind === 'reel' ? reelItems(project) : inTimeOrder(project.items.filter((i) => i.keep !== false));
   return {
-    kind, output, size, lut: lutJob(lut),
+    kind, output, size,
     items: pick.map((i) => ({ path: sources[i.source].path, start: i.start, end: i.end, crop: kind === 'reel' ? (i.crop ?? null) : null })),
   };
 }

@@ -526,19 +526,6 @@ export const FW = {
   open:           'Iftaħ',
   saveFailed:     'Ma stajtx insejvja l-proġett.',
   jobName:        (n) => `Murtali · ${n}`,
-  lutAdd:         'LUT…',
-  lutAddTip:      'Żid LUT .cube (eż. log tal-kamera → kulur normali). Japplika għall-preview, il-video sħiħ u r-Reel.',
-  lutLabel:       (n) => `LUT: ${n}`,
-  lutChange:      'Ibdel il-LUT',
-  lutStrength:    'Saħħa tal-LUT',
-  lutRemove:      'Neħħi l-LUT',
-  lutBefore:      'Oriġinali',
-  lutAfter:       'Bil-LUT',
-  lutCompareTip:  'Qabbel mal-oriġinali (preview biss)',
-  lutBad:         'Dan il-file mhux LUT 3D .cube validu.',
-  lut1d:          'Dan huwa LUT 1D; għandu jkun LUT 3D (.cube).',
-  lutMissing:     'Il-LUT ma nstabx. Agħżlu mill-ġdid jew neħħih.',
-  get lutPreviewOff() { return `Il-preview ma jistax juri l-LUT fuq ${computer()}; l-esportazzjoni xorta tużah.`; },
 };
 
 // ── Awdjo (Video → Awdjo): speech cleaned by NVIDIA RE-USE, a new file next to the original ─────

@@ -1,19 +1,18 @@
 """
-LUT (.cube) support for the Murtali export and thumbnails.
+The Murtali LUT: ONE fixed LUT built into the engine (`murtali.cube` next to this file; bundled by
+transcribe-bundle.spec) and applied automatically to every Murtali export and thumbnail. There is no
+choice and no user file. To change the look, replace `sidecar/murtali.cube` (any 3D .cube).
 
-A job may carry  "lut": {"path": "/x/S-Log3 to 709.cube", "strength": 0.0-1.0}.
 The file is copied into the job's work folder as `lut.cube` and the filter graph names it by that
 relative name, with ffmpeg run in the work folder (`cwd`), so no path ever needs escaping inside an
-ffmpeg filter graph (user paths have spaces, Maltese letters and quotes; Windows paths have `C:` and `\`).
-
-  strength 1   → lut3d (tetrahedral)
-  strength 0-1 → the graded picture blended over the original at that opacity, in 16-bit RGB
-  strength 0 / no lut → nothing
+ffmpeg filter graph (Windows paths have `C:` and `\`) and it works the same on the Mac and Windows.
+It is applied with lut3d (tetrahedral).
 """
 
 import os
 import re
 import shutil
+import sys
 
 SAFE = re.compile(r"^[A-Za-z0-9_./-]+$")
 MAX_BYTES = 64 * 1024 * 1024
@@ -46,30 +45,28 @@ def check_cube(path):
     raise RuntimeError("Dan il-file mhux LUT 3D .cube validu.")
 
 
-def strength_of(lut):
-    try:
-        s = float((lut or {}).get("strength", 1.0))
-    except (TypeError, ValueError):
-        s = 1.0
-    return max(0.0, min(1.0, s))
-
-
 STAGED_NAME = "lut.cube"
+BUILTIN_NAME = "murtali.cube"
 
 
-def stage(lut, workdir):
-    """Copy the job's LUT into `workdir` as lut.cube; returns (relative name, strength) or None.
+def builtin_path():
+    """The built-in LUT: next to this module in a checkout, in the bundle's data folder (PyInstaller) when frozen."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (getattr(sys, "_MEIPASS", None), here):
+        if base and os.path.isfile(os.path.join(base, BUILTIN_NAME)):
+            return os.path.join(base, BUILTIN_NAME)
+    raise RuntimeError("Il-LUT tal-Murtali ma nstabx fl-engine. Aġġorna l-engine.")
+
+
+def stage(workdir, source=None):
+    """Copy the built-in LUT (or `source`, for tests) into `workdir` as lut.cube; returns (relative name, 1.0).
     ffmpeg must run with cwd=workdir."""
-    if not lut or not lut.get("path"):
-        return None
-    s = strength_of(lut)
-    if s < 0.005:
-        return None
-    check_cube(lut["path"])
+    path = source or builtin_path()
+    check_cube(path)
     if not workdir or not os.path.isdir(workdir):
         raise RuntimeError("Folder tax-xogħol tal-LUT ma nstabx.")
-    shutil.copyfile(lut["path"], os.path.join(workdir, STAGED_NAME))
-    return STAGED_NAME, s
+    shutil.copyfile(path, os.path.join(workdir, STAGED_NAME))
+    return STAGED_NAME, 1.0
 
 
 def chain(staged, tag=""):
