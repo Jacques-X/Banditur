@@ -188,7 +188,6 @@ pub fn run() {
             fireworks::render_fireworks,
             fireworks::cancel_fireworks,
             fireworks::make_matte,
-            fireworks::read_lut,
             awdjo::awdjo_taken,
             awdjo::awdjo_run,
             awdjo::cancel_awdjo,

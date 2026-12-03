@@ -294,7 +294,7 @@ def run_thumbs(job_path, find_ffmpeg):
         ffmpeg = find_ffmpeg()
         import lut as lutmod
         work = tempfile.mkdtemp(prefix="banditur-thumbs-")
-        staged = lutmod.stage(job.get("lut"), work)
+        staged = lutmod.stage(work)
         pre = lutmod.chain(staged, "t")
         vf = (pre + "," if pre else "") + "scale=480:-2"
         files = []

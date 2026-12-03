@@ -75,9 +75,7 @@ test('clock and summary', () => {
   assert.match(R.summary(p), /^5 murtali · 0:44 minn 2:30 · Reel: 2 · 0:20$/);
 });
 
-test('exportJob carries the LUT only when it is on', () => {
+test('exportJob never names a LUT: the engine applies its built-in one', () => {
   const p = { sources: [{ path: '/a.mp4' }], items: [{ id: 'a', source: 0, start: 1, end: 3 }], reel: ['a'] };
-  assert.equal(R.exportJob('full', p, { output: '/o.mp4' }).lut, null);
-  assert.equal(R.exportJob('full', p, { output: '/o.mp4', lut: { path: '/l.cube', strength: 0 } }).lut, null);
-  assert.deepEqual(R.exportJob('reel', p, { output: '/o.mp4', lut: { path: '/l.cube', name: 'L', strength: 0.7 } }).lut, { path: '/l.cube', strength: 0.7 });
+  assert.equal('lut' in R.exportJob('full', p, { output: '/o.mp4', lut: { path: '/l.cube', strength: 1 } }), false);
 });

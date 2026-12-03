@@ -2,13 +2,13 @@
   // Murtali (Video → Murtali): drop a fireworks video → the sound alone says where each display is
   // (sidecar measures, views/murtali/segments.js decides) → review them as separate items → export one
   // full 16:9 video, or a 9:16 Reel from 6-7 picked items. The clip's own sound is always kept.
-  import { onMount, untrack, tick } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { modKey, keys } from '../lib/platform.js';
   import MenuButton from '../components/MenuButton.svelte';
   import VideoTabs from '../components/VideoTabs.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
-  import { app, toast, ls } from '../lib/app.svelte.js';
+  import { app, toast } from '../lib/app.svelte.js';
   import { projects, saveProject, removeProject } from '../lib/projects.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify, allowFolder } from '../lib/tauri.js';
@@ -23,8 +23,6 @@
   import { jumpTarget } from './murtali/timeline.js';
   import ReelStrip from './murtali/ReelStrip.svelte';
   import CropWindow from './murtali/CropWindow.svelte';
-  import LutPreview from './murtali/LutPreview.svelte';
-  import { parseCube, lutName, lutJob } from './murtali/lut.js';
 
   let { active } = $props();
   const EXT = ['mp4', 'mov', 'm4v'];
@@ -34,9 +32,7 @@
   // ── state ────────────────────────────────────────────────────────────────
   let phase = $state('drop');                 // drop | analysing | edit
   let project = $state.raw(null);             // { id, name, status, sources: [{ path, duration, w, h, fps, fingerprint, curves }] }
-  // The LUT is per project; a new project starts with the last one chosen (same camera, same log).
-  const lastLut = () => { const l = ls.object('banditur_fw_lut'); return l?.path ? { path: l.path, name: l.name || lutName(l.path), strength: Number(l.strength ?? 1) } : null; };
-  const defaults = () => ({ sensitivity: 0.5, distance: 'medju', useLight: true, size1080: false, lut: lastLut() });
+  const defaults = () => ({ sensitivity: 0.5, distance: 'medju', useLight: true, size1080: false });
   const settings = $state(defaults());
   const hist = new History(I.emptyDoc());
   let doc = $state.raw(hist.present);         // { items, reel }: always hist.present
@@ -168,58 +164,8 @@
   function onDistance(e) { settings.distance = e.currentTarget.value; edit(detectInto); }
   function onUseLight(e) { settings.useLight = e.currentTarget.checked; edit(detectInto); }
 
-  // ── LUT (camera log → normal colour): one per project, live on the preview, in both exports ──
-  let lutData = $state.raw(null);             // parsed .cube for the preview (views/murtali/lut.js)
-  let lutView = $state(true);                 // false = compare with the original (preview only)
-  let lutPreviewOff = $state(false);          // WebGL2 missing or the frame can't be read
-  let corsOff = $state(false);                // the video wouldn't load with crossorigin: plain video, no preview
-  const lutOn = $derived(!!settings.lut && (settings.lut.strength ?? 1) > 0.005);
-  const lutSig = $derived(lutOn ? `${settings.lut.path}|${(+settings.lut.strength).toFixed(2)}` : '');
-  const rememberLut = () => ls.set('banditur_fw_lut', JSON.stringify(settings.lut ?? {}));
-  async function readLut(path) {
-    try { return parseCube(await invoke('read_lut', { path })); }
-    catch (e) {
-      const m = String(e?.message || e);
-      toast(m === 'lut-1d' ? FW.lut1d : /lut-invalid/.test(m) ? FW.lutBad : `${FW.lutMissing} ${friendlyError(m)}`, 'error');
-      return null;
-    }
-  }
-  async function pickLut() {
-    const p = await openDialog({ multiple: false, filters: [{ name: 'LUT', extensions: ['cube'] }] });
-    const path = Array.isArray(p) ? p[0] : p;
-    if (!path) return;
-    const data = await readLut(path);
-    if (!data) return;
-    lutData = data;
-    settings.lut = { path, name: data.title || lutName(path), strength: settings.lut?.strength ?? 1 };
-    lutView = true;
-    rememberLut();
-  }
-  function clearLut() { settings.lut = null; lutData = null; rememberLut(); }
-  function setStrength(v) { if (settings.lut) settings.lut = { ...settings.lut, strength: Math.max(0, Math.min(1, v)) }; }
-  // (re)load the parsed LUT whenever the project's LUT file changes
-  let lutPathLoaded = '';
-  $effect(() => {
-    const path = phase === 'edit' ? settings.lut?.path || '' : '';
-    if (path === lutPathLoaded) return;
-    lutPathLoaded = path;
-    if (!path) { lutData = null; return; }
-    untrack(async () => {
-      const data = await readLut(path);
-      if (lutPathLoaded !== path) return;
-      lutData = data;
-    });
-  });
+  // The Murtali LUT is built into the engine and applied by itself in both exports and the thumbnails (sidecar/lut.py).
   async function videoError() {
-    // A video that can't be read with crossorigin (needed for the WebGL preview) is retried without it.
-    if (!corsOff && video?.getAttribute('crossorigin') != null && !isMock()) {
-      corsOff = true; lutPreviewOff = true;
-      const at = video.currentTime || 0;
-      await tick();
-      video.load();
-      video.currentTime = at;
-      return;
-    }
     if (!isMock() && phase === 'edit') missing = true;
   }
 
@@ -331,8 +277,7 @@
   const wantT = (it) => round1(Math.max(it.start, Math.min(it.end - 0.1, (it.peakAt ?? it.start) - (DISTANCE[settings.distance] ?? 3))));
   $effect(() => {
     if (phase !== 'edit' || !src) return;
-    const sig = lutSig;
-    const need = doc.items.filter((i) => doc.reel.includes(i.id)).map((i) => ({ id: i.id, t: wantT(i), k: `${wantT(i)}|${sig}` })).filter((x) => thumbs[x.id]?.k !== x.k);
+    const need = doc.items.filter((i) => doc.reel.includes(i.id)).map((i) => ({ id: i.id, t: wantT(i), k: `${wantT(i)}` })).filter((x) => thumbs[x.id]?.k !== x.k);
     if (!need.length) return;
     const h = setTimeout(() => untrack(() => requestThumbs(need)), 500);
     return () => clearTimeout(h);
@@ -342,7 +287,7 @@
     const id = uuid();
     thumbReqs.set(id, need);
     thumbs = { ...thumbs, ...Object.fromEntries(need.map((n) => [n.id, { t: n.t, k: n.k, file: thumbs[n.id]?.file ?? null }])) };
-    invoke('fireworks_thumbs', { path: src.path, times: need.map((n) => n.t), lut: lutJob(settings.lut), requestId: id }).catch(() => thumbReqs.delete(id));
+    invoke('fireworks_thumbs', { path: src.path, times: need.map((n) => n.t), requestId: id }).catch(() => thumbReqs.delete(id));
   }
   function thumbsEvent(d) {
     if (d.type === 'progress' || d.type === 'status') return;
@@ -362,7 +307,7 @@
   }
   $effect(() => {
     if (phase !== 'edit' || !project) return;
-    doc; project; settings.sensitivity; settings.distance; settings.useLight; settings.size1080; settings.lut?.path; settings.lut?.strength;
+    doc; project; settings.sensitivity; settings.distance; settings.useLight; settings.size1080;
     const h = setTimeout(() => untrack(save), 700);
     return () => clearTimeout(h);
   });
@@ -372,7 +317,6 @@
     await save();
     video?.pause();
     project = null; hist.reset(I.emptyDoc()); sync(); phase = 'drop'; selectedId = null; thumbs = {}; lastExport = null; missing = false; t = 0;
-    corsOff = false; lutPreviewOff = false; lutView = true;
   }
 
   // ── export ───────────────────────────────────────────────────────────────
@@ -383,7 +327,7 @@
     let out = await saveDialog({ defaultPath: `${project.name}-${kind === 'reel' ? 'reel' : '16x9'}.mp4`, filters: [{ name: 'MP4', extensions: ['mp4'] }] });
     if (!out) return;
     if (!out.toLowerCase().endsWith('.mp4')) out += '.mp4';
-    const payload = exportJob(kind, { sources: project.sources, items: doc.items, reel: doc.reel }, { output: out, size: settings.size1080 ? '1080p' : 'auto', lut: settings.lut });
+    const payload = exportJob(kind, { sources: project.sources, items: doc.items, reel: doc.reel }, { output: out, size: settings.size1080 ? '1080p' : 'auto' });
     reqId = uuid();
     job = { kind, pct: 0, status: FW.exporting };
     lastExport = null;
@@ -539,7 +483,6 @@
 
     <div class="body scroll">
       {#if missing}<div class="notice warn">{FW.missingFile}<button class="btn sm" type="button" onclick={locate}>{FW.findFile}</button></div>{/if}
-      {#if lutOn && lutPreviewOff}<div class="notice small">{FW.lutPreviewOff}</div>{/if}
 
       <div class="cols">
         <div class="main">
@@ -547,12 +490,9 @@
         <div class="pv" bind:clientWidth={boxW} bind:clientHeight={boxH}>
           <div class="stage" style="width:{stage.w}px;height:{stage.h}px">
             <!-- svelte-ignore a11y_media_has_caption -->
-            <video bind:this={video} src={src ? fileSrc(src.path) : undefined} preload="metadata" crossorigin={corsOff ? undefined : 'anonymous'}
+            <video bind:this={video} src={src ? fileSrc(src.path) : undefined} preload="metadata"
                    onplay={startLoop} onpause={stopLoop} onseeked={() => (t = video.currentTime)} onended={() => { stopLoop(); reachedEnd(); }}
                    onerror={videoError}></video>
-            {#if lutOn && lutData && lutView && !lutPreviewOff && video}
-              <LutPreview {video} lut={lutData} strength={settings.lut.strength ?? 1} width={stage.w} height={stage.h} onfail={() => (lutPreviewOff = true)} />
-            {/if}
             {#if previewItem && reelOf[previewItem.id] && src}
               <CropWindow x={previewItem.crop?.x ?? null} srcW={src.w} srcH={src.h} onstart={begin} onchange={(x) => live((d) => I.setCrop(d, previewItem.id, x))} onend={end} />
             {/if}
@@ -612,18 +552,6 @@
               </select></label>
             <label class="small ctl" title={lightOk ? FW.lightTip : FW.lightNone}>
               <input type="checkbox" checked={settings.useLight !== false && lightOk} onchange={onUseLight} disabled={busy || !lightOk} /> {FW.light}</label>
-            <span class="ctl lutc">
-              {#if settings.lut}
-                <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title="{FW.lutChange} · {settings.lut.path}"><span class="truncate lutn">{FW.lutLabel(settings.lut.name)}</span></button>
-                <input type="range" min="0" max="1" step="0.01" value={settings.lut.strength} aria-label={FW.lutStrength} title={FW.lutStrength}
-                       oninput={(e) => setStrength(+e.currentTarget.value)} onchange={(e) => { rememberLut(); e.currentTarget.blur(); }} disabled={busy} />
-                <span class="small muted pct">{Math.round((settings.lut.strength ?? 1) * 100)}%</span>
-                {#if !lutPreviewOff}<button class="btn ghost sm" type="button" aria-pressed={!lutView} title={FW.lutCompareTip} onclick={() => (lutView = !lutView)}>{lutView ? FW.lutBefore : FW.lutAfter}</button>{/if}
-                <button class="btn ghost sm" type="button" aria-label={FW.lutRemove} title={FW.lutRemove} onclick={clearLut} disabled={busy}>✕</button>
-              {:else}
-                <button class="btn sm" type="button" onclick={pickLut} disabled={busy} title={FW.lutAddTip}>{FW.lutAdd}</button>
-              {/if}
-            </span>
             <label class="small ctl"><input type="checkbox" bind:checked={settings.size1080} />{FW.size1080}</label>
           </section>
         </aside>
@@ -671,7 +599,4 @@
   .side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .summary { flex-shrink: 0; }
   .done { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .lutc input[type='range'] { width: 90px; }
-  .lutn { display: inline-block; max-width: 160px; vertical-align: bottom; }
-  .pct { min-width: 3ch; text-align: right; }
 </style>

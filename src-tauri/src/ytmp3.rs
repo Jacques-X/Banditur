@@ -41,20 +41,20 @@ pub(crate) struct YtUpdateEvent {
 // ── Tools: yt-dlp, ffmpeg and a JavaScript runtime ───────────────────────────
 //
 // YouTube changes every few weeks and an old yt-dlp stops working, so the app
-// keeps its own copy of yt-dlp (the standalone macOS / Windows build, nightly channel) in
-// `<app data>/tools/` (`%LOCALAPPDATA%` on Windows) and updates it itself, instead of depending on whatever
-// Homebrew or pip left on the computer. ffmpeg comes from the transcription engine
+// keeps its own copy of yt-dlp (its plain-Python file, nightly channel) in
+// `<app data>/tools/` (`%LOCALAPPDATA%` on Windows) and downloads it again every day, instead of depending on whatever
+// Homebrew or pip left on the computer. It is not run as a program: the standalone `yt-dlp.exe` unpacks itself into
+// %TEMP% and Windows blocks that (ucrtbase.dll error), so the transcription engine (already Python) imports the file
+// and runs it (`transcribe-bundle --ytdlp <file> <args>`, sidecar/ytdlp_run.py). ffmpeg comes from the transcription engine
 // (imageio-ffmpeg), and Deno is downloaded next to yt-dlp when there is no
 // JavaScript runtime. The system copies stay as fallbacks (on the Mac).
 
-#[cfg(not(windows))]
-const YTDLP_URL: &str =
-    "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_macos";
-#[cfg(windows)]
-const YTDLP_URL: &str =
-    "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe";
-/// File names of the app's own copies in the tools folder.
-const YTDLP_FILE: &str = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+/// yt-dlp's plain-Python file (a zip the engine imports); the same file on both platforms.
+const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp";
+/// File names of the app's own copies in the tools folder. The old standalone programs (`yt-dlp`, `yt-dlp.exe`)
+/// are deleted when seen: nothing runs them any more.
+const YTDLP_FILE: &str = "yt-dlp.pyz";
+const YTDLP_LEGACY_FILES: [&str; 2] = ["yt-dlp", "yt-dlp.exe"];
 const DENO_FILE: &str = if cfg!(windows) { "deno.exe" } else { "deno" };
 /// How often the app's own yt-dlp checks for a new version.
 const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
@@ -126,12 +126,9 @@ fn check_due(stamp: &Path, every: std::time::Duration) -> bool {
         .map_or(true, |age| age >= every)
 }
 
-/// Run `yt-dlp -U` on the app's own copy. Failures are ignored: the old copy still works.
-async fn update_ytdlp(exe: &Path, stamp: &Path) {
-    let mut cmd = tokio::process::Command::new(exe);
-    cmd.arg("-U");
-    crate::platform::no_window_async(&mut cmd);
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await;
+/// Download yt-dlp's file again (`fetch` keeps the old one if this fails). Failures are ignored: the old copy still works.
+async fn update_ytdlp(file: &Path, stamp: &Path) {
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(90), fetch(YTDLP_URL, file)).await;
     let _ = std::fs::write(stamp, b"");
 }
 
@@ -171,32 +168,49 @@ async fn find_system_ytdlp() -> Option<String> {
 }
 
 struct YtDlp {
+    /// The app's own copy: yt-dlp's Python file, run by the engine. Otherwise the system program.
     path: String,
     /// The app's own copy (always current, knows every option we pass).
     managed: bool,
 }
 
-/// The app's own yt-dlp, downloaded on first use and updated once a day;
-/// otherwise the system one.
+/// The process that runs yt-dlp: the transcription engine in `--ytdlp` mode for the app's own copy, the system
+/// program otherwise. Both print yt-dlp's own lines.
+fn ytdlp_command(app: &AppHandle, ytdlp: &YtDlp) -> Result<tokio::process::Command, String> {
+    if ytdlp.managed {
+        let engine: std::process::Command = crate::components::sidecar_command(app)?
+            .args(["--ytdlp".to_string(), ytdlp.path.clone()])
+            .into();
+        Ok(tokio::process::Command::from(engine))
+    } else {
+        Ok(tokio::process::Command::new(&ytdlp.path))
+    }
+}
+
+/// The app's own yt-dlp, downloaded on first use and again once a day; the system one when the app cannot
+/// have its own (no internet, or no engine installed to run it).
 async fn get_ytdlp(app: &AppHandle, id: &str) -> Result<YtDlp, String> {
-    if let Some(dir) = tools_dir(app) {
-        let exe = dir.join(YTDLP_FILE);
+    let engine_ok = crate::components::sidecar_command(app).is_ok();
+    if let (true, Some(dir)) = (engine_ok, tools_dir(app)) {
+        for old in YTDLP_LEGACY_FILES {
+            let _ = std::fs::remove_file(dir.join(old));
+        }
+        let file = dir.join(YTDLP_FILE);
         let stamp = dir.join("yt-dlp.checked");
-        if !exe.is_file() {
+        if !file.is_file() {
             emit_preparing(app, id, "Qed inniżżel yt-dlp (darba biss)…");
-            match fetch(YTDLP_URL, &exe).await {
+            match fetch(YTDLP_URL, &file).await {
                 Ok(()) => {
-                    make_executable(&exe);
                     let _ = std::fs::write(&stamp, b"");
                 }
                 Err(e) => eprintln!("[yt] yt-dlp download failed: {e}"),
             }
         } else if check_due(&stamp, UPDATE_EVERY) {
             emit_preparing(app, id, "Qed niċċekkja għal aġġornament ta' yt-dlp…");
-            update_ytdlp(&exe, &stamp).await;
+            update_ytdlp(&file, &stamp).await;
         }
-        if exe.is_file() {
-            return Ok(YtDlp { path: exe.to_string_lossy().into_owned(), managed: true });
+        if file.is_file() {
+            return Ok(YtDlp { path: file.to_string_lossy().into_owned(), managed: true });
         }
     }
     match find_system_ytdlp().await {
@@ -407,7 +421,7 @@ fn emit(app: &AppHandle, id: &str, format: &str, kind: &str, value: Option<f64>)
 /// One yt-dlp run, streaming progress. Ok((path, title)) on success.
 async fn run_once(
     app: &AppHandle,
-    ytdlp: &str,
+    ytdlp: &YtDlp,
     args: &[String],
     id: &str,
     format: &str,
@@ -415,9 +429,8 @@ async fn run_once(
 ) -> Result<(String, String), RunError> {
     use std::process::Stdio;
     use tokio::io::{AsyncBufReadExt, BufReader};
-    use tokio::process::Command;
 
-    let mut command = Command::new(ytdlp);
+    let mut command = ytdlp_command(app, ytdlp).map_err(RunError::Failed)?;
     crate::platform::no_window_async(&mut command);
     let mut child = command
         .args(args)
@@ -583,7 +596,7 @@ pub(crate) async fn yt_download(
     args.push("--".into());
     args.push(url.clone());
 
-    let mut result = run_once(&app, &ytdlp.path, &args, &id, &format, &cancel).await;
+    let mut result = run_once(&app, &ytdlp, &args, &id, &format, &cancel).await;
     // YouTube broke this version: update the app's copy now (not tomorrow) and try once more.
     if let Err(RunError::Failed(err)) = &result {
         if ytdlp.managed && looks_outdated(err) {
@@ -591,7 +604,7 @@ pub(crate) async fn yt_download(
                 emit_preparing(&app, &id, "Qed naġġorna yt-dlp u nerġa' nipprova…");
                 let _tools = TOOLS_LOCK.lock().await;
                 update_ytdlp(Path::new(&ytdlp.path), &dir.join("yt-dlp.checked")).await;
-                result = run_once(&app, &ytdlp.path, &args, &id, &format, &cancel).await;
+                result = run_once(&app, &ytdlp, &args, &id, &format, &cancel).await;
             }
         }
     }
@@ -689,7 +702,7 @@ pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) 
     let ytdlp = get_ytdlp(&app, id).await?;
     let mut args = runtime_args(&app, id, &ytdlp).await;
     args.extend(["--flat-playlist".to_string(), "-J".to_string(), "--no-warnings".to_string(), format!("ytsearch{limit}:{q}")]);
-    let mut search = tokio::process::Command::new(&ytdlp.path);
+    let mut search = ytdlp_command(&app, &ytdlp)?;
     search.args(&args).kill_on_drop(true);
     crate::platform::no_window_async(&mut search);
     let run = search.output();
@@ -761,7 +774,8 @@ mod tests {
         assert!(YTDLP_URL.starts_with("https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp"));
         assert!(deno_url().starts_with("https://github.com/denoland/deno/releases/latest/download/deno-"));
         assert!(deno_url().ends_with(if cfg!(windows) { "deno-x86_64-pc-windows-msvc.zip" } else { ".zip" }));
-        assert_eq!(YTDLP_FILE.ends_with(".exe"), cfg!(windows));
+        assert!(YTDLP_URL.ends_with("/yt-dlp"), "the plain-Python file, not yt-dlp.exe or yt-dlp_macos");
+        assert!(!YTDLP_FILE.ends_with(".exe") && !YTDLP_LEGACY_FILES.contains(&YTDLP_FILE));
         assert_eq!(DENO_FILE.ends_with(".exe"), cfg!(windows));
     }
 

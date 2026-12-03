@@ -221,43 +221,6 @@ fn fingerprint_of(path: &str) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "size": meta.len(), "mtimeMs": mtime_ms }))
 }
 
-const MAX_LUT_BYTES: u64 = 64 * 1024 * 1024;
-
-fn check_lut_path(path: &str) -> Result<u64, String> {
-    if !path.to_lowercase().ends_with(".cube") {
-        return Err("Il-LUT irid ikun file .cube.".into());
-    }
-    let meta = std::fs::metadata(path).map_err(|_| "Il-LUT ma nstabx.".to_string())?;
-    if !meta.is_file() || meta.len() > MAX_LUT_BYTES {
-        return Err("Il-LUT irid ikun file .cube (sa 64 MB).".into());
-    }
-    Ok(meta.len())
-}
-
-/// A job's optional `lut` (`{ path, strength }`), checked: `None` when absent or at strength 0.
-fn clean_lut(v: &serde_json::Value) -> Result<Option<serde_json::Value>, String> {
-    let Some(path) = v.get("path").and_then(|p| p.as_str()) else {
-        return Ok(None);
-    };
-    let strength = v
-        .get("strength")
-        .and_then(|s| s.as_f64())
-        .unwrap_or(1.0)
-        .clamp(0.0, 1.0);
-    if strength < 0.005 {
-        return Ok(None);
-    }
-    check_lut_path(path)?;
-    Ok(Some(serde_json::json!({ "path": path, "strength": strength })))
-}
-
-/// The text of a `.cube` LUT, for the live preview (parsed in `views/murtali/lut.js`).
-#[tauri::command]
-pub(crate) fn read_lut(path: String) -> Result<String, String> {
-    check_lut_path(&path)?;
-    std::fs::read_to_string(&path).map_err(|_| "Il-LUT ma setax jinqara (mhux test?).".to_string())
-}
-
 /// Size and modification time of a file, to tell whether a saved analysis still fits it.
 #[tauri::command]
 pub(crate) fn fireworks_fingerprint(path: String) -> Result<serde_json::Value, String> {
@@ -271,14 +234,9 @@ pub(crate) async fn fireworks_thumbs(
     app: AppHandle,
     path: String,
     times: Vec<f64>,
-    lut: Option<serde_json::Value>,
     request_id: String,
 ) -> Result<(), String> {
     check_source(&path)?;
-    let lut = match lut {
-        Some(v) => clean_lut(&v)?,
-        None => None,
-    };
     if times.is_empty() || times.len() > 500 {
         return Err("Lista ta' kwadri mhux valida.".into());
     }
@@ -289,13 +247,8 @@ pub(crate) async fn fireworks_thumbs(
     for t in &times {
         t.to_bits().hash(&mut hasher);
     }
-    // A different LUT, LUT file or strength gives different pictures.
-    if let Some(l) = &lut {
-        let lp = l["path"].as_str().unwrap_or("");
-        lp.hash(&mut hasher);
-        fingerprint_of(lp)?.to_string().hash(&mut hasher);
-        ((l["strength"].as_f64().unwrap_or(1.0) * 1000.0).round() as i64).hash(&mut hasher);
-    }
+    // The pictures carry the built-in LUT (sidecar/murtali.cube): a new LUT gives new pictures.
+    include_str!("../../sidecar/murtali.cube").hash(&mut hasher);
     let dir = app
         .path()
         .app_cache_dir()
@@ -312,7 +265,7 @@ pub(crate) async fn fireworks_thumbs(
     spawn_job(
         &app,
         "--fireworks-thumbs",
-        serde_json::json!({ "path": path, "times": times, "dir": dir.to_string_lossy(), "lut": lut }),
+        serde_json::json!({ "path": path, "times": times, "dir": dir.to_string_lossy() }),
         request_id,
         false,
     )
@@ -363,13 +316,11 @@ pub(crate) async fn render_fireworks(
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
     let size = if job["size"].as_str() == Some("1080p") { "1080p" } else { "auto" };
-    let lut = clean_lut(&job["lut"])?;
     let clean_job = serde_json::json!({
         "kind": kind,
         "output": output,
         "size": size,
         "items": clean,
-        "lut": lut,
     });
     spawn_job(&app, "--fireworks-render", clean_job, request_id, true)
 }
