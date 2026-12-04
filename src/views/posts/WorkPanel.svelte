@@ -70,7 +70,7 @@
     const texts = structuredClone(s.texts);
     const placement = s.photo ? structuredClone(s.photo.state) : undefined;
     const id = projectId, eventId = projectEventId, recState = projectState, profileId = ownerProfile, capt = captionText;
-    photoPath = s.photo ? s.photo.path || '' : photoPath;
+    photoPath = s.photo?.path || '';
     let photo = '';
     if (s.photo && !photoPath) {
       const c = document.createElement('canvas');
@@ -207,8 +207,7 @@
     if (!paths) return;
     invalidateBatch();
     await Promise.all((Array.isArray(paths) ? paths : [paths]).map(allowFolder));
-    batchFiles = await Promise.all((Array.isArray(paths) ? paths : [paths]).map(async p =>
-      new File([await (await fetch(fileSrc(p))).blob()], baseName(p), { type: 'image/jpeg' })));
+    batchFiles = Array.isArray(paths) ? paths : [paths];
     batchNote = `${batchFiles.length} ritratti magħżula`;
   });
   const importCsv = () => safe(async () => {
@@ -306,7 +305,7 @@
   <div class="pm-field"><label class="form-label" for="pm-work-names">Batch · isem wieħed kull linja, fl-ordni tar-ritratti</label><textarea id="pm-work-names" class="form-input" disabled={busy} bind:value={names} oninput={invalidateBatch}></textarea><div class="pm-row"><button class="btn sm" type="button" disabled={busy} onclick={pickBatch}>Agħżel ritratti…</button><button class="btn sm" type="button" disabled={busy} onclick={importCsv}>Importa CSV…</button><button class="btn sm" type="button" disabled={busy} onclick={review}>Ivverifika</button></div><div role="status">
       {#if batchRows.length}
         {#each batchRows as r, i}
-          <div class="pm-batch-item"><img src={r.preview} alt="Preview" /><button class="btn sm" type="button" disabled={busy} onclick={() => editRow(i)}>{i + 1}. {r.name} · {r.file.name}{r.bad ? ' · IT-TEST MA JIDĦOLX' : r.soft ? ' · Riżoluzzjoni baxxa' : ' · ✓'}</button></div>
+          <div class="pm-batch-item"><img src={r.preview} alt="Preview" /><button class="btn sm" type="button" disabled={busy} onclick={() => editRow(i)}>{i + 1}. {r.name} · {baseName(r.file)}{r.bad ? ' · IT-TEST MA JIDĦOLX' : r.soft ? ' · Riżoluzzjoni baxxa' : ' · ✓'}</button></div>
         {/each}
       {:else}{batchNote}{/if}
     </div><div class="pm-row"><button class="btn sm" type="button" disabled={busy || !batchRows.length || batchBad} onclick={runBatch}>Export batch…</button><button class="btn sm" type="button" hidden={!running} onclick={() => (cancelled = true)}>Ikkanċella</button></div></div>

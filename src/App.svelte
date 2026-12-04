@@ -20,7 +20,7 @@
 
   // Home is the first screen, so it is part of the main bundle. Every other screen is
   // its own chunk (FullCalendar and the subtitle editor are the big ones), loaded the
-  // first time it is opened and fetched ahead when the app is idle.
+  // first time it is opened; the two main planning screens are fetched ahead when idle.
   import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
@@ -64,16 +64,17 @@
   });
   const retry = (k) => ensure(k);
 
-  // After the first paint, fetch the other screens one at a time while idle.
+  // After first paint, warm the two main planning screens; other tools load on demand.
   $effect(() => {
     if (!ready) return;
     let stop = false;
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 800));
+    const likely = ['kalendarju', 'xoghol'];
     const next = (i) => {
-      if (stop || i >= SCREENS.length) return;
+      if (stop || i >= likely.length) return;
       idle(async () => {
         if (stop) return;
-        await untrack(() => ensure(SCREENS[i].key, false));
+        await untrack(() => ensure(likely[i], false));
         next(i + 1);
       });
     };

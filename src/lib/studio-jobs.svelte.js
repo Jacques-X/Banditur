@@ -6,10 +6,32 @@ export const studioJobs = $state(
     .list('banditur_studio_jobs')
     .map((j) => ({ ...j, state: ['running', 'queued'].includes(j.state) ? 'interrupted' : j.state })),
 );
-export function updateStudioJob(id, patch) {
-  let j = studioJobs.find((j) => j.id === id);
-  if (j) Object.assign(j, patch);
-  else studioJobs.unshift({ id, at: Date.now(), eventId: eventWork.id, ...patch });
-  studioJobs.splice(40);
+let saveTimer = 0;
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
   ls.set('banditur_studio_jobs', JSON.stringify(studioJobs));
 }
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+
+// State transitions are durable immediately; progress-only updates are coalesced.
+export function updateStudioJobs(updates) {
+  let changed = false, urgent = false;
+  for (const [id, patch] of updates) {
+    let j = studioJobs.find((entry) => entry.id === id);
+    if (!j) {
+      studioJobs.unshift({ id, at: Date.now(), eventId: eventWork.id, ...patch });
+      changed = urgent = true;
+    } else {
+      if (!Object.entries(patch).some(([key, value]) => j[key] !== value)) continue;
+      if (patch.state !== undefined && patch.state !== j.state) urgent = true;
+      Object.assign(j, patch);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  studioJobs.splice(40);
+  if (urgent) saveNow();
+  else if (!saveTimer) saveTimer = setTimeout(saveNow, 1000);
+}
+export function updateStudioJob(id, patch) { updateStudioJobs([[id, patch]]); }

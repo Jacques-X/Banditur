@@ -1,5 +1,6 @@
 import { projects, saveProject, removeProject, eventWork } from '../lib/projects.svelte.js';
 import { replacePassage } from './import.js';
+import { createAutosave } from './autosave.js';
 // Traskrittura subtitle editor: cue list, timeline, keyboard editing, styles,
 // names / articles, re-splitting and export. Tauri APIs are injected so the
 // module also runs in a plain browser (see the test harness notes in AGENTS.md).
@@ -59,9 +60,14 @@ const unpackPeaks = p => {
 /** Saved editing session for a media file, if any (cues, look, split settings). */
 export function loadSavedSession(videoPath) {
   const native=projects.items.find(p=>p.kind==='subtitles' && p.mediaPath===videoPath);
-  if(native) return {...native.data,...(native.data.logo && native.logoPath ? {logo:{...native.data.logo,path:native.logoPath}} : {}),projectId:native.id,eventId:native.eventId,projectState:native.status};
-  const s = store.get(SESSION_PREFIX + videoPath);
-  return s && Array.isArray(s.cues) && s.cues.length ? s : null;
+  const legacy = store.get(SESSION_PREFIX + videoPath);
+  const validLegacy = legacy && Array.isArray(legacy.cues) && legacy.cues.length;
+  if (native) {
+    // A newer recovery copy may be the only copy of an edit whose native write failed.
+    const data = validLegacy && (legacy.savedAt || 0) > (native.savedAt || 0) ? legacy : native.data;
+    return {...data,...(data.logo && native.logoPath && data === native.data ? {logo:{...data.logo,path:native.logoPath}} : {}),projectId:native.id,eventId:native.eventId,projectState:data.projectState || native.status};
+  }
+  return validLegacy ? legacy : null;
 }
 
 /** Forget the saved edits (and waveform) for one file. The video itself is untouched. */
@@ -139,7 +145,8 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   let activeIdx = -1;
   let activeWord = -1;
   let raf = 0;
-  let saveTimer = 0;
+  let visible = true;
+  let loadGeneration = 0;
   let projectId=null, projectState='working', projectEventId='';
   let exporting = false;
   let exportUnlisten = null;
@@ -177,6 +184,10 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   }
 
   async function load({ words, cues, videoPath: vp, srtPath: sp, session, peaks: pk }) {
+    autosave.flush();
+    const generation = ++loadGeneration;
+    const size = cues ? null : await videoSize();
+    if (generation !== loadGeneration) return;
     projectState=session?.projectState || 'working';
     projectEventId=session?.eventId ?? eventWork.id;
     projectId=session?.projectId || projects.items.find(p=>p.kind==='subtitles' && p.mediaPath===vp)?.id || crypto.randomUUID();
@@ -190,7 +201,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     let initial;
     if (cues) initial = migrateCueStyles(clone(cues));   // captions with a removed preset (Deheb) keep its animation as their own look
     else {
-      const { w, h } = await videoSize();
+      const { w, h } = size;
       initial = buildCues(wordsFromSidecar(words), { maxWords: split.maxWords, maxPause: split.maxPause, maxChars: 999, ...fitOpts(w, h) });
     }
     if (split.keepArticles) mergeArticlesInCues(initial);
@@ -235,7 +246,8 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   }
 
   function clear() {
-    persist();
+    autosave.flush();
+    loadGeneration++;
     open = false;
     cancelAnimationFrame(raf);
     raf = 0;
@@ -266,15 +278,21 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   }
 
   function snapshot() {return {v:2,projectState,savedAt:Date.now(),lang:getLang(),cues:clone(doc.cues),look:clone(look),split:clone(split),logo:logo ? clone(logo):null,endCard:clone(endCard),matte:matte?clone(matte):null,peaks:packPeaks(peaks)};}
+  const autosave = createAutosave({
+    capture() {
+      if (!videoPath || !doc.cues.length) return null;
+      const path = videoPath, data = snapshot();
+      return { path, data, record: { id: projectId, version: 1, kind: 'subtitles', status: projectState,
+        name: baseName(path), mediaPath: path, eventId: projectEventId, logoPath: logo?.path || '', data } };
+    },
+    write({ path, data, record }) {
+      // Retain a readable local recovery copy even if the native write fails.
+      store.set(SESSION_PREFIX + path, data);
+      saveProject(record).catch(e => toast(`Ma ġiex issejvjat: ${e.message}`, 'error'));
+    },
+  });
   function persist() {
-    if(!videoPath || !doc.cues.length) return;
-    clearTimeout(saveTimer);
-    const path=videoPath, data=snapshot(), id=projectId;
-    saveTimer=setTimeout(()=> {
-      // Keep the old autosave readable until the durable write has succeeded.
-      store.set(SESSION_PREFIX+path,data);
-      saveProject({id,version:1,kind:'subtitles',status:projectState,name:baseName(path),mediaPath:path,eventId:projectEventId,logoPath:logo?.path || '',data}).catch(e=>toast(`Ma ġiex issejvjat: ${e.message}`,'error'));
-    },400);
+    if (videoPath && doc.cues.length) autosave.request();
   }
 
   // ── Cue list (one line per cue) ───────────────────────────────────────────
@@ -867,7 +885,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     $$('.sub-dpanel').forEach(p => { p.hidden = p.dataset.dpanel !== name; });
     store.set(TAB_KEY, name);
     if (name === 'check') renderNames();
-    if (name === 'style') { tiles?.start(); if (!quiet) showSomeCaption(); } else { tiles?.stop(); preview.setTempLook(null); }
+    if (name === 'style') { if (visible && open) tiles?.start(); if (!quiet) showSomeCaption(); } else { tiles?.stop(); preview.setTempLook(null); }
     if (name === 'text') rowEl(sel.i)?.scrollIntoView({ block: 'nearest' });
     if (focus) {
       const pane = $(`.sub-dpanel[data-dpanel="${name}"]`);
@@ -1665,6 +1683,22 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   return {
     load,
     clear,
+    flushSave: () => autosave.flush(),
+    setActive(active) {
+      visible = !!active;
+      if (!visible) {
+        video.pause();
+        tiles?.stop();
+        cancelAnimationFrame(raf);
+        raf = 0;
+        autosave.flush();
+      } else if (open) {
+        if (activeTab() === 'style') tiles?.start();
+        preview.redraw();
+        highlightPlayback(true);
+        syncTransport();
+      }
+    },
     saveSrt,
     get lastExportPath() {return lastExportPath?.endsWith('.mp4') ? lastExportPath : null;},
     getProject:()=>({id:projectId,version:1,kind:'subtitles',status:projectState,name:baseName(videoPath),mediaPath:videoPath,eventId:projectEventId,logoPath:logo?.path || '',data:snapshot()}),
@@ -1687,7 +1721,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     },
     seekCue(i) {select(i,-1,{seek:true,scroll:true});},
     isOpen: () => open,
-    destroy: () => timeline.destroy(),
+    destroy: () => { autosave.flush(); timeline.destroy(); preview.destroy(); tiles?.stop(); },
     // for tests
     get doc() { return doc; },
     get look() { return look; },

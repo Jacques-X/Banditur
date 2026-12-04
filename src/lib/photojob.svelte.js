@@ -2,7 +2,7 @@
 // RAW → JPG) share the same Rust events (log, progress, done / raw-done), so only one runs at a
 // time. A task can carry `next` steps (RAW → JPG, then the watermark) that start when it ends well.
 
-import { updateStudioJob } from './studio-jobs.svelte.js';
+import { updateStudioJobs } from './studio-jobs.svelte.js';
 import { app, toast, ls } from './app.svelte.js';
 import { invoke, listen, baseName, notify } from './tauri.js';
 import { ERR, TOOLS as T } from '../strings.js';
@@ -25,14 +25,13 @@ function persistTasks() {
   clearTimeout(saveTimer);
   saveTimer = 0;
   lastSave = Date.now();
-  for (const t of photoTasks)
-    updateStudioJob(t.id, {
+  updateStudioJobs(photoTasks.map((t) => [t.id, {
       kind: t.kind,
       name: t.name,
       state: t.state,
       path: t.outputDir || '',
       error: t.error || '',
-    });
+    }]));
   ls.set('banditur_photo_tasks', JSON.stringify(photoTasks.slice(0, 30)));
 }
 /**

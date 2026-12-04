@@ -5,7 +5,7 @@ Invoked through the transcription sidecar (one process per file, no Whisper mode
   transcribe --awdjo <job.json>
   job: {"path": "/in.mov", "output": "/in (nadif).mov", "model_dir": "/…/models/nemotron-reuse", "strength": 0.0-1.0}
 
-What it does: reads the FIRST audio stream with ffmpeg (one channel at a time, at the file's own rate when the
+What it does: reads the FIRST audio stream with ffmpeg (at the file's own rate when the
 model supports it, else 48 kHz), enhances each channel in overlapping chunks (awdjo_chunks.py), blends with the
 original by `strength` (1 = fully enhanced), and writes a NEW file: the picture is copied untouched (-c:v copy),
 the sound is replaced (MOV/MXF/WAV → PCM 24-bit, MP4/M4V → AAC 320 kbps). The original is never touched, an
@@ -188,21 +188,62 @@ class Job:
             raise Stop()
 
 
-def decode_channel(ffmpeg, path, index, channels, rate, job):
-    """One channel of the first audio stream as float32 at `rate`."""
-    cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn", "-sn", "-dn"]
-    if channels > 1:
-        cmd += ["-af", f"pan=mono|c0=c{index}"]
-    cmd += ["-ac", "1", "-ar", str(rate), "-f", "f32le", "pipe:1"]
-    job.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    out, err = job.proc.communicate()
-    code = job.proc.returncode
-    job.proc = None
+def decode_interleaved(ffmpeg, path, channels, rate, job, raw_path):
+    """Decode the first stream once to a disk-backed interleaved float file."""
+    cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn", "-sn", "-dn",
+           "-ac", str(channels), "-ar", str(rate), "-f", "f32le", "pipe:1"]
+    with open(raw_path, "wb") as raw:
+        job.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=raw, stderr=subprocess.PIPE)
+        _, err = job.proc.communicate()
+        code = job.proc.returncode
+        job.proc = None
     job.check()
-    if code != 0 or not out:
+    size = os.path.getsize(raw_path)
+    if code != 0 or size == 0 or size % (4 * channels):
         tail = err.decode(errors="replace").strip().splitlines()
         raise RuntimeError("Ma stajtx naqra l-ħoss: " + (tail[-1] if tail else "ffmpeg"))
-    return np.frombuffer(out[: len(out) // 4 * 4], dtype="<f4").astype(np.float32, copy=True)
+    return size // (4 * channels)
+
+
+def enhance_to_file(dry, output, rate, enhance_one, strength, on_chunk, cancelled):
+    """Overlap-add with at most one chunk of working memory, flushing settled samples."""
+    length = len(dry)
+    chunk, starts = ch.plan_chunks(length, rate)
+    if len(starts) == 1:
+        if cancelled():
+            raise Stop()
+        wet = np.asarray(enhance_one(np.asarray(dry, dtype=np.float32)), dtype=np.float32)
+        if len(wet) != length or not np.isfinite(wet).all():
+            raise RuntimeError("Il-model tal-Awdjo ta riżultat invalidu.")
+        output[:] = ch.mix(dry, wet, strength)
+        on_chunk(1, 1)
+        return
+    window = ch.chunk_window(chunk)
+    accum = np.zeros(chunk, dtype=np.float32)
+    weights = np.zeros(chunk, dtype=np.float32)
+    base = 0
+    for i, start in enumerate(starts):
+        if cancelled():
+            raise Stop()
+        if start > base:
+            count = start - base
+            wet = accum[:count] / np.maximum(weights[:count], 1e-12)
+            if not np.isfinite(wet).all():
+                raise RuntimeError("Il-model tal-Awdjo ta riżultat invalidu.")
+            output[base:start] = ch.mix(dry[base:start], wet, strength)
+            accum[:-count] = accum[count:]
+            weights[:-count] = weights[count:]
+            accum[-count:] = 0
+            weights[-count:] = 0
+            base = start
+        wet = np.asarray(enhance_one(np.asarray(dry[start:start + chunk], dtype=np.float32)), dtype=np.float32)
+        if len(wet) != chunk or not np.isfinite(wet).all():
+            raise RuntimeError("Il-model tal-Awdjo ta riżultat invalidu.")
+        accum += wet * window
+        weights += window
+        on_chunk(i + 1, len(starts))
+    wet = accum / np.maximum(weights, 1e-12)
+    output[base:length] = ch.mix(dry[base:length], wet, strength)
 
 
 def run_mux(cmd, total_seconds, job, lo=90, hi=99):
@@ -270,38 +311,32 @@ def process(job_data, find_ffmpeg, job, model=None, workdir=None):
     own = workdir is None
     work = workdir or tempfile.mkdtemp(prefix="banditur-awdjo-")
     tmp_out = output + ".partial"
+    raw = decoded = None
     try:
         raw_path = os.path.join(work, "clean.f32")
-        raw = None
-        n = None
+        _status("Qed naqra l-ħoss…")
+        decoded_path = os.path.join(work, "decoded.f32")
+        n = decode_interleaved(ffmpeg, path, channels, rate, job, decoded_path)
+        decoded = np.memmap(decoded_path, dtype="<f4", mode="r", shape=(n, channels))
+        raw = np.memmap(raw_path, dtype="<f4", mode="w+", shape=(n, channels))
         done_chunks = 0
-        total_chunks = None
+        total_chunks = ch.chunk_count(n, rate, channels)
         for c in range(channels):
             job.check()
-            _status("Qed naqra l-ħoss…" if channels == 1 else f"Qed naqra l-ħoss (kanal {c + 1}/{channels})…")
-            dry = decode_channel(ffmpeg, path, c, channels, rate, job)
-            if n is None:
-                n = len(dry)
-                if n == 0:
-                    raise RuntimeError(NO_AUDIO)
-                total_chunks = ch.chunk_count(n, rate, channels)
-                raw = np.memmap(raw_path, dtype="<f4", mode="w+", shape=(n, channels))
-            dry = ch.fit_length(dry, n)
             _status("Qed innaddaf il-ħoss…" if channels == 1 else f"Qed innaddaf il-ħoss (kanal {c + 1}/{channels})…")
 
             def on_chunk(i, k, base=done_chunks):
                 _progress(5 + 85 * (base + i) / max(1, total_chunks))
 
-            wet = ch.enhance_channel(dry, rate, enhance_one, on_chunk=on_chunk, cancelled=job.cancel.is_set)
-            if wet is None:
-                raise Stop()
-            if not np.isfinite(wet).all():
-                raise RuntimeError("Il-model tal-Awdjo ta riżultat invalidu.")
+            enhance_to_file(decoded[:, c], raw[:, c], rate, enhance_one, strength, on_chunk, job.cancel.is_set)
             done_chunks += len(ch.plan_chunks(n, rate)[1])
-            raw[:, c] = ch.mix(dry, ch.fit_length(wet, n), strength)
-            del dry, wet
+        decoded._mmap.close()
+        decoded = None
+        if own:
+            os.remove(decoded_path)
         raw.flush()
-        del raw
+        raw._mmap.close()
+        raw = None
         job.check()
         _status("Qed nikteb il-fajl ġdid…")
         _progress(90)
@@ -312,6 +347,10 @@ def process(job_data, find_ffmpeg, job, model=None, workdir=None):
         os.rename(tmp_out, output)
         return {"path": output, "rate": rate, "channels": channels, "samples": int(n), "seconds": round(time.time() - t0, 1)}
     finally:
+        if raw is not None:
+            raw._mmap.close()
+        if decoded is not None:
+            decoded._mmap.close()
         if os.path.exists(tmp_out):
             try:
                 os.remove(tmp_out)

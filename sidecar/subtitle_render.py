@@ -133,7 +133,11 @@ def fonts_used(log_path):
 def probe(ffmpeg, path):
     """Duration (s), width, height, fps of the first video stream (parsed from ffmpeg -i)."""
     r = subprocess.run([ffmpeg, "-hide_banner", "-i", path], capture_output=True, text=True, errors="replace")
-    info = r.stderr
+    return probe_text(r.stderr)
+
+
+def probe_text(info):
+    """Parse the ffmpeg input report, including display rotation."""
     dur = 0.0
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", info)
     if m:

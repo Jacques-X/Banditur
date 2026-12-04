@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -9,10 +10,12 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 import numpy as np
 
 import fireworks
+import peaks
 import fireworks_render as fr
 import lut as lutmod
 
@@ -71,16 +74,106 @@ def run_cap(fn, *args):
     return [json.loads(l) for l in out.getvalue().splitlines() if l.strip()]
 
 
+def reference_features(samples, rate=RATE):
+    """Curves (lists of ints 0-255, one per 0.1 s) from mono int16 samples."""
+    import numpy as np
+
+    x = np.asarray(samples, dtype=np.int16)
+    n = len(x)
+    bin_len = rate // fireworks.CURVE_RATE
+    hop = bin_len // 4
+    nbins = int(math.ceil(n / bin_len)) if n else 0
+    if nbins == 0:
+        return {"rms": [], "transient": [], "low": []}
+
+    # loudness
+    pad = nbins * bin_len - n
+    xf = x.astype(np.float64) / 32768.0
+    padded = np.concatenate([xf, np.zeros(pad)]) if pad else xf
+    rms = np.sqrt(np.mean(padded.reshape(nbins, bin_len) ** 2, axis=1))
+    db = 20 * np.log10(np.maximum(rms, 1e-6))
+    rms_c = np.clip((db + 60.0) / 60.0 * 255.0, 0, 255)
+
+    # spectral flux + low-band share, block by block
+    flux_bin = np.zeros(nbins)
+    low_e = np.zeros(nbins)
+    tot_e = np.zeros(nbins)
+    if n >= fireworks.WIN:
+        window = np.hanning(fireworks.WIN)
+        low_bins = max(1, int(fireworks.LOW_HZ * fireworks.WIN / rate))
+        nframes = (n - fireworks.WIN) // hop + 1
+        prev = None
+        k0 = 0
+        while k0 < nframes:
+            k1 = min(nframes, k0 + fireworks.BLOCK_FRAMES)
+            idx = (np.arange(k0, k1) * hop)[:, None] + np.arange(fireworks.WIN)[None, :]
+            frames = xf[idx] * window
+            mag = np.abs(np.fft.rfft(frames, axis=1))
+            ref = np.vstack([prev[None, :], mag[:-1]]) if prev is not None else np.vstack([mag[:1], mag[:-1]])
+            flux = np.maximum(mag - ref, 0).sum(axis=1)
+            power = mag ** 2
+            lo = power[:, :low_bins].sum(axis=1)
+            tot = power.sum(axis=1)
+            # a frame belongs to the 0.1 s bin where its window ENDS (the onset enters there)
+            b = np.minimum(((np.arange(k0, k1) * hop + fireworks.WIN - 1) // bin_len).astype(int), nbins - 1)
+            np.maximum.at(flux_bin, b, flux)
+            np.add.at(low_e, b, lo)
+            np.add.at(tot_e, b, tot)
+            prev = mag[-1]
+            k0 = k1
+    p99 = float(np.percentile(flux_bin, 99)) if nbins else 0.0
+    trans = np.clip(flux_bin / p99 * 255.0, 0, 255) if p99 > 0 else np.zeros(nbins)
+    low = np.where(tot_e > 0, low_e / np.maximum(tot_e, 1e-12), 0) * 255.0
+    return {
+        "rms": np.rint(rms_c).astype(int).tolist(),
+        "transient": np.rint(trans).astype(int).tolist(),
+        "low": np.rint(np.clip(low, 0, 255)).astype(int).tolist(),
+    }
+
+
+def streamed_features(samples, rate=RATE):
+    stream = fireworks.StreamingFeatures(rate)
+    stream.add(np.asarray(samples, dtype="<i2").tobytes())
+    return stream.finish()
+
+
 class FeatureTests(unittest.TestCase):
+    def test_streaming_matches_batch_across_boundaries(self):
+        rng = np.random.default_rng(42)
+        for length in (0, 1, 319, 1023, 1024, 1025, 1599, 1600, 1601, 23345, 600123, 1700123):
+            x = rng.integers(-32768, 32768, length, dtype=np.int16)
+            data = x.astype("<i2").tobytes()
+            expected = reference_features(x)
+            for size in (1, 799, 2048, 17777, 1048576, 4000000):
+                # byte-at-a-time tests the boundary handling on small clips without excess overhead
+                if size == 1 and length > 23345:
+                    continue
+                stream = fireworks.StreamingFeatures()
+                for i in range(0, len(data), size):
+                    stream.add(data[i:i + size])
+                self.assertEqual(stream.finish(), expected, (length, size))
+                self.assertEqual(stream.peaks.values, peaks._peaks(data, RATE))
+                self.assertEqual(stream.samples, length)
+
+    def test_streaming_matches_seeded_bursts(self):
+        for lowpass in (False, True):
+            x = burst_signal([3, 8, 14], total=20, lowpass=lowpass, seed=7)
+            data = x.astype("<i2").tobytes()
+            stream = fireworks.StreamingFeatures()
+            for i in range(0, len(data), 13001):
+                stream.add(data[i:i + 13001])
+            self.assertEqual(stream.finish(), reference_features(x))
+            self.assertEqual(stream.peaks.values, peaks._peaks(data, RATE))
+
     def test_lengths_and_range(self):
-        c = fireworks.features(burst_signal([5]), RATE)
+        c = streamed_features(burst_signal([5]), RATE)
         for k in ("rms", "transient", "low"):
             self.assertEqual(len(c[k]), 300)
             self.assertTrue(all(0 <= v <= 255 for v in c[k]))
 
     def test_bursts_land_in_the_right_bins(self):
         times = [3.0, 8.0, 14.0, 19.0, 25.0]
-        c = fireworks.features(burst_signal(times), RATE)
+        c = streamed_features(burst_signal(times), RATE)
         tr = c["transient"]
         for t in times:
             lo = int(t * 10)
@@ -94,22 +187,22 @@ class FeatureTests(unittest.TestCase):
         t = np.arange(30 * RATE) / RATE
         band = sum(np.sin(2 * np.pi * f * t) / (i + 1) for i, f in enumerate([440, 880, 1320, 1760]))
         x = (band * 9000).astype(np.int16)
-        c = fireworks.features(x, RATE)
+        c = streamed_features(x, RATE)
         # steady sound: nothing rises far above the clip's own 99th percentile reference
         self.assertLess(float(np.median(c["transient"])), 40)
         self.assertGreater(c["rms"][100], 150)
 
     def test_low_passed_bursts_have_more_low_energy_than_voice_noise(self):
-        bang = fireworks.features(burst_signal([5, 15, 25], lowpass=True), RATE)["low"]
+        bang = streamed_features(burst_signal([5, 15, 25], lowpass=True), RATE)["low"]
         rng = np.random.default_rng(3)
         t = np.arange(30 * RATE) / RATE
         voice = (np.sin(2 * np.pi * 900 * t) * 6000 + rng.normal(0, 500, len(t))).astype(np.int16)
-        v = fireworks.features(voice, RATE)["low"]
+        v = streamed_features(voice, RATE)["low"]
         self.assertGreater(max(bang[50:58]), np.mean(v) + 60)
 
     def test_empty_and_tiny(self):
-        self.assertEqual(fireworks.features(np.zeros(0, dtype=np.int16))["rms"], [])
-        c = fireworks.features(np.zeros(500, dtype=np.int16))
+        self.assertEqual(streamed_features(np.zeros(0, dtype=np.int16))["rms"], [])
+        c = streamed_features(np.zeros(500, dtype=np.int16))
         self.assertEqual(len(c["rms"]), 1)
         self.assertEqual(c["transient"], [0])
 
@@ -254,6 +347,12 @@ class EndToEndTests(unittest.TestCase):
         self.assertGreaterEqual(max(done["transient"][79:84]), 200)
         self.assertEqual(ev[-1]["type"], "done")
         self.assertEqual(len(done["light"]), len(done["transient"]))
+        decoded = subprocess.run([FFMPEG, "-v", "error", "-i", self.clip, "-vn", "-ac", "1", "-ar", str(RATE),
+                                  "-f", "s16le", "-"], capture_output=True, check=True).stdout
+        expected = reference_features(np.frombuffer(decoded, dtype="<i2"))
+        for name, curve in expected.items():
+            self.assertEqual(done[name], curve)
+        self.assertEqual(done["peaks"], peaks._peaks(decoded, RATE))
 
     def test_light_peaks_where_the_picture_flashes(self):
         ev = run_cap(fireworks.run_fireworks, self.job_file({"path": self.flash}), lambda: FFMPEG)
@@ -263,6 +362,12 @@ class EndToEndTests(unittest.TestCase):
         self.assertGreaterEqual(max(light[29:33]), 200)
         self.assertGreaterEqual(max(light[79:83]), 200)
         self.assertLess(max(light[40:70]), 40)
+
+    def test_cancelled_analysis_returns_no_result(self):
+        cancelled = threading.Event()
+        cancelled.set()
+        with mock.patch.object(fireworks, "_watch_stdin", lambda *args: None):
+            self.assertIsNone(fireworks.analyse(self.clip, lambda: FFMPEG, lambda event: None, cancelled))
 
     def test_no_audio_is_a_clear_error(self):
         ev = run_cap(fireworks.run_fireworks, self.job_file({"path": self.silent}), lambda: FFMPEG)

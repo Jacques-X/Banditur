@@ -23,7 +23,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test-js:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
   build-mac:
+    needs: test-js
     runs-on: macos-latest  # Apple Silicon; macos-14 is no longer offered
     timeout-minutes: 90
     env:
@@ -40,24 +48,26 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
       - run: brew install cmake
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npm test
-      - name: Python environment for the engine
-        run: |
-          python -m venv venv
-          venv/bin/python -m pip install --upgrade pip
-          venv/bin/python -m pip install -r sidecar/requirements.txt pyinstaller
-      # The Python tests need numpy and friends: run them with the engine's venv first on PATH.
-      - run: PATH="$PWD/venv/bin:$PATH" npm run test:py
-      - run: bash scripts/build-transcribe-sidecar.sh
+      # A manually selected older tag may predate the shared setup action.
+      - name: Check out release setup tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/engine-python/
+            /scripts/setup-engine-python.mjs
+            /scripts/lib/python-env.mjs
+      - uses: ./.workflow-tools/.github/actions/engine-python
+      - run: npm run test:py
+      - run: npm run build:transcribe
       - run: npm run build
       - run: npm run tauri -- build --bundles app --config src-tauri/tauri.local.json
       - name: Pack the pieces and the manifest
@@ -71,6 +81,7 @@ jobs:
           retention-days: 7
 
   build-windows:
+    needs: test-js
     runs-on: windows-latest
     timeout-minutes: 120
     env:
@@ -91,11 +102,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: sidecar/requirements*.txt
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -107,23 +113,24 @@ jobs:
           echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
           cmake --version
       - run: npm ci
-      - run: npm test
+      - run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
-      - name: Python environment for the engine
-        run: |
-          python -m venv venv
-          venv/Scripts/python.exe -m pip install --upgrade pip
-          venv/Scripts/python.exe -m pip install -r sidecar/requirements-windows.txt pyinstaller
-      # scripts/run-py-tests.mjs uses the venv's Python by itself.
-      - name: onnxruntime-gpu (faster-whisper pulls the CPU wheel, which shares its folder)
-        run: |
-          node --input-type=module -e "import fs from 'node:fs'; import { onnxruntimeFixSteps } from './scripts/lib/python-env.mjs'; for (const a of onnxruntimeFixSteps(fs.readFileSync('sidecar/requirements-windows.txt', 'utf8'))) console.log(a.join(' '))" > "$RUNNER_TEMP/onnx-fix.txt"
-          test -s "$RUNNER_TEMP/onnx-fix.txt"
-          while read -r line; do venv/Scripts/python.exe -m pip $line; done < "$RUNNER_TEMP/onnx-fix.txt"
-          venv/Scripts/python.exe -c "import onnxruntime, sys; p = onnxruntime.get_available_providers(); print(p); sys.exit(0 if 'CUDAExecutionProvider' in p else 1)"
+      # A manually selected older tag may predate the shared setup action.
+      - name: Check out release setup tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/engine-python/
+            /scripts/setup-engine-python.mjs
+            /scripts/lib/python-env.mjs
+      - uses: ./.workflow-tools/.github/actions/engine-python
+        with:
+          require-cuda: 'true'
       - run: npm run test:py
       - run: npm run build:transcribe
-      - run: npm run build
       - run: npm run tauri -- build --bundles nsis --config src-tauri/tauri.local.json
       - name: Pack the pieces and the manifest
         run: node scripts/release-pack.mjs --platform windows-x86_64

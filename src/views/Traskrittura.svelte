@@ -1,7 +1,7 @@
 <script>
   // Traskrittura: pick or drop a video → transcribe (Python sidecar) → the
   // subtitle editor (src/subtitles/editor.js), which brings its own markup.
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import Modal from '../components/Modal.svelte';
   import { projects, saveProject, exportProject, importProject, eventWork } from '../lib/projects.svelte.js';
@@ -92,8 +92,10 @@
     const mo = new MutationObserver(() => { app.busy.export = !bar.hidden && !cancel.hidden; });
     mo.observe(bar, { attributes: true, attributeFilter: ['hidden'] });
     mo.observe(cancel, { attributes: true, attributeFilter: ['hidden'] });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); editor?.destroy(); };
   });
+
+  $effect(() => { const instance = editor, visible = active; untrack(() => instance?.setActive(visible)); });
 
   // The Maltese model is downloaded on demand (Settings → Komponenti has the same row).
   const needsModel = $derived(malteseMissing(malteseModel));
@@ -118,7 +120,7 @@
     open = true;
     // The folder must be readable by the webview first (Windows asset scope; a no-op on a Mac).
     allowFolder(path).then(() => {
-      if (!open || !video) return;
+      if (!open || !video || videoPath !== path) return;
       // A fresh address per open: WKWebView can otherwise reuse a cached copy of the file (e.g. the speaker
       // cut-out's crossorigin twin, subtitles/mirror.js) and play the sound with no picture.
       const u = fileSrc(path);
@@ -136,6 +138,7 @@
     recent = listRecentSessions(6);
   }
   function openSaved(path, saved) {
+    editor.flushSave();
     videoPath = path;
     docLang = saved.lang || '';
     show(path);
@@ -192,6 +195,7 @@
       stop();
       notify('Traskrizzjoni lesta', baseName(videoPath || ''));
       if(passage) {replacement=wordsFromSidecar(d.all_words || []);return;}
+      editor.flushSave();
       docLang = language;
       show(videoPath);
       editor.load({

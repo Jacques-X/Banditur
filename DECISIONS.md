@@ -947,3 +947,16 @@ Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" 
 - **yt-dlp runs in the engine, not as `yt-dlp.exe`.** On Windows the standalone yt-dlp unpacks itself into `%TEMP%` and Windows blocked it (ucrtbase.dll error). The app now downloads yt-dlp's plain-Python file daily and the Python engine imports it (`transcribe-bundle --ytdlp`, `sidecar/ytdlp_run.py`); same on the Mac, one code path. Rejected: a portable Python (extra download), moving the temp folder (only helps if antivirus is not the cause), bundling yt-dlp in the installer (stale within weeks), a Rust YouTube library (breaks often). Cost: YouTube needs the engine installed, and the bundle lists the standard-library modules yt-dlp imports (`transcribe-bundle.spec`). Not run on Windows hardware yet.
 - **One built-in Murtali LUT, always applied.** Decided with Jacques: no picker, no choice, no strength. `sidecar/murtali.cube` (Sony S-Log3/S-Gamut3.Cine → Rec.709 Type A) ships in the engine; the old picker, WebGL preview and `read_lut` are removed (`CORE_API` 13). No preview in the interface for now.
 
+
+
+## 2026-12-04 — Reduce repeated app work and bound media buffers
+
+- Ritratti indexes exact duplicate candidates in a worker and caches native measurements alongside thumbnails. The existing final duplicate predicates, connected groups, and scan event contract still apply. The cache uses path, size, and nanosecond modification time so a replacement that preserves all three requires a fresh fingerprint to be detected.
+- Murtali and standalone waveforms keep bounded PCM working buffers. Matte inference carries its smoothing state between batches. Awdjo decodes once into disk-backed working files to reduce repeated FFmpeg work and bound the enhancement buffers.
+- Hidden Studio previews pause while native jobs continue. Planning screens are the only idle prefetches. Subtitle saves defer snapshot creation until flush time, and job stores coalesce progress writes while flushing state transitions immediately.
+- The builder fingerprints production inputs and reuses an equivalent engine slot in local builds and in-app updates. Multipart model downloads verify and append one part at a time so temporary disk use grows with the result plus at most one part.
+
+
+## 2026-12-04 — Share portable checks and engine setup
+
+CI and release each call one Ubuntu JavaScript test job. The native CI jobs keep their own Vite, Rust, and Python checks on both platforms. CI builds each Windows trial artifact when that piece's inputs change and offers both on manual dispatch. Release still builds both platform packages and verifies the Windows ONNX Runtime CUDA provider before packaging. CI and release use the local builder's Python environment installer so Windows repairs use the same wheel pin.

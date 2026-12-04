@@ -77,9 +77,16 @@
     t = video.currentTime;
     if (playUntil != null && t >= playUntil - 0.03) reachedEnd();
   }
-  const startLoop = () => { playing = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); };
+  const startLoop = () => { if (!active) { video?.pause(); return; } playing = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); };
   const stopLoop = () => { playing = false; cancelAnimationFrame(raf); if (video) t = video.currentTime; };
   onMount(() => () => cancelAnimationFrame(raf));
+  $effect(() => {
+    if (!active) {
+      video?.pause();
+      stopLoop();
+      playUntil = null; playAll = false; playingId = null;
+    }
+  });
   function seek(to) {
     if (!video) return;
     video.currentTime = Math.max(0, Math.min(src?.duration ?? to, to));
@@ -514,7 +521,7 @@
           </div>
 
           <Timeline bind:this={tl} peaks={src.curves.peaks} peaksRate={src.curves.peaksRate} {score} rate={src.curves.rate || 10} duration={src.duration}
-                    items={doc.items} {reelOf} {selectedId} {t} {markIn} follow={playing}
+                    items={doc.items} {reelOf} {selectedId} {t} {markIn} {active} follow={playing}
                     onseek={seek} onselect={(id) => (selectedId = id)}
                     ontrimstart={begin} ontrim={(id, part) => live((d) => I.trim(d, id, part, { duration: src.duration }))} ontrimend={end} />
 

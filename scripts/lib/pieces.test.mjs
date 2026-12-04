@@ -38,11 +38,14 @@ test('a screen change moves only the interface (and, while it is built into the 
   rmSync(root, { recursive: true });
 });
 
-test('tests, fonts and unrelated backend files do not change the interface', async () => {
+test('tests and unrelated backend files do not change the interface', async () => {
   const { root, put } = project();
   const a = await fingerprint('ui', { root, platform: 'darwin' });
-  put('src/views/x.test.mjs', 'changed'); put('public/fonts/a.ttf', 'newfont'); put('backend/api/_lib/delivery.js', 'd2');
+  put('src/views/x.test.mjs', 'changed'); put('backend/api/_lib/delivery.js', 'd2');
   assert.equal(await fingerprint('ui', { root, platform: 'darwin' }), a);
+  put('public/fonts/a.ttf', 'newfont');
+  assert.notEqual(await fingerprint('ui', { root, platform: 'darwin' }), a);
+  put('public/fonts/a.ttf', 'font');
   put('backend/api/_lib/task-rules.js', 't2');
   assert.notEqual(await fingerprint('ui', { root, platform: 'darwin' }), a);
   rmSync(root, { recursive: true });
@@ -132,6 +135,9 @@ test('installPiece: copies, verifies, switches, records last, keeps the previous
   await installPiece({ dir, kind: 'model', version: 1, srcDir: src });
   assert.deepEqual(readInstalled(dir), { engine: 4, model: 1 });
   assert.ok(existsSync(join(dir, 'engine', '3')) && existsSync(join(dir, 'engine', '4')), 'previous kept');
+  assert.equal(await installPiece({ dir, kind: 'engine', version: 5, srcDir: src }), join(dir, 'engine', '4'));
+  assert.ok(existsSync(join(dir, 'engine', '3')), 'rollback preserved');
+  writeFileSync(join(src, '_internal', 'a.bin'), 'bin3');
   await installPiece({ dir, kind: 'engine', version: 5, srcDir: src });
   assert.ok(!existsSync(join(dir, 'engine', '3')), 'older removed');
   assert.ok(existsSync(join(dir, 'engine', '4')) && existsSync(join(dir, 'engine', '5')));
@@ -250,4 +256,36 @@ test('components folder per platform; BANDITUR_COMPONENTS_DIR overrides; engine 
   assert.equal(componentsDir({ BANDITUR_COMPONENTS_DIR: '/x' }, 'win32', '/h'), '/x');
   assert.equal(engineExeName('win32'), 'transcribe-bundle.exe');
   assert.equal(engineExeName('darwin'), 'transcribe-bundle');
+});
+
+
+test('engine fingerprints exclude Python tests but include build inputs', async () => {
+  const { root, put } = project();
+  for (const platform of ['darwin', 'win32']) {
+    const before = await fingerprint('engine', { root, platform });
+    put('sidecar/test_matte.py', platform);
+    assert.equal(await fingerprint('engine', { root, platform }), before);
+    put('scripts/build-engine.mjs', platform);
+    assert.notEqual(await fingerprint('engine', { root, platform }), before);
+  }
+  const core = await fingerprint('core', { root });
+  put('src-tauri/build.rs', 'changed');
+  assert.notEqual(await fingerprint('core', { root }), core);
+  rmSync(root, { recursive: true });
+});
+
+
+test('engine comparison detects executable mode changes and refuses active-slot replacement', async () => {
+  if (process.platform === 'win32') return;
+  const dir = mkdtempSync(join(tmpdir(), 'bt-mode-'));
+  const src = mkdtempSync(join(tmpdir(), 'bt-src-'));
+  const exe = join(src, 'transcribe-bundle');
+  writeFileSync(exe, 'bin'); chmodSync(exe, 0o755);
+  await installPiece({ dir, kind: 'engine', version: 1, srcDir: src });
+  chmodSync(exe, 0o644);
+  await assert.rejects(installPiece({ dir, kind: 'engine', version: 1, srcDir: src }), /active slot/);
+  await installPiece({ dir, kind: 'engine', version: 2, srcDir: src });
+  assert.equal(readInstalled(dir).engine, 2);
+  assert.ok(existsSync(join(dir, 'engine', '1')));
+  rmSync(dir, { recursive: true }); rmSync(src, { recursive: true });
 });

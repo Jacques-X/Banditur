@@ -196,12 +196,14 @@ export async function runBuild({
     steps.buildEngine();
   }
   if (plan.engine.install) {
-    const version = plan.engine.build || !cache.engine?.version ? nextVersion(cache.engine?.version, installed.engine) : cache.engine.version;
+    const version = plan.engine.build || !cache.engine?.version || (!have.engineInstalled && cache.engine.version === installed.engine)
+      ? nextVersion(cache.engine?.version, installed.engine) : cache.engine.version;
     log('\n▸ Installing the engine…');
-    await installPiece({ dir, kind: 'engine', version, srcDir: join(root, 'sidecar-dist', 'transcribe-bundle'), log });
-    next.engine = { fingerprint: current.engine, version };
+    const installedPath = await installPiece({ dir, kind: 'engine', version, srcDir: join(root, 'sidecar-dist', 'transcribe-bundle'), log });
+    const installedVersion = Number(installedPath.split(/[\\/]/).pop());
+    next.engine = { fingerprint: current.engine, version: installedVersion };
     saveCache(root, next);
-    done.push(`engine ${version}`);
+    done.push(`engine ${installedVersion}`);
   } else if (!cache.engine) {
     next.engine = { fingerprint: current.engine, version: installed.engine };
   }

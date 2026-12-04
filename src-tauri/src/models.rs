@@ -293,31 +293,15 @@ pub(crate) fn download_sizes(m: &ModelEntry) -> Vec<u64> {
         .collect()
 }
 
-/// Append the downloaded `parts` (in order) to `<dest>.partial`, deleting each part after it is appended (so the
-/// disk never holds the file twice), then check the whole (`bytes`, `sha256`) and rename it to `dest`. Streamed:
-/// nothing is loaded whole. On any failure the `.partial` file is removed.
-pub(crate) fn join_parts(parts: &[PathBuf], dest: &Path, bytes: u64, sha256: &str) -> Result<(), String> {
-    let mut name = dest.file_name().ok_or("bad destination")?.to_os_string();
-    name.push(".partial");
-    let partial = dest.with_file_name(name);
-    let result = (|| -> Result<(), String> {
-        let mut out = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
-        for p in parts {
-            {
-                let mut part = std::fs::File::open(p).map_err(|e| e.to_string())?;
-                std::io::copy(&mut part, &mut out).map_err(|e| e.to_string())?;
-            }
-            std::fs::remove_file(p).map_err(|e| e.to_string())?;
-        }
-        std::io::Write::flush(&mut out).map_err(|e| e.to_string())?;
-        drop(out);
-        verify_file(&partial, bytes, sha256)?;
-        std::fs::rename(&partial, dest).map_err(|e| e.to_string())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&partial);
+/// Verify one downloaded part before appending it, then remove it so the next
+/// download needs space for only one part alongside the growing output.
+fn append_verified_part(out: &mut std::fs::File, part: &Path, bytes: u64, sha256: &str) -> Result<(), String> {
+    verify_file(part, bytes, sha256)?;
+    {
+        let mut input = std::fs::File::open(part).map_err(|e| e.to_string())?;
+        std::io::copy(&mut input, out).map_err(|e| e.to_string())?;
     }
-    result
+    std::fs::remove_file(part).map_err(|e| e.to_string())
 }
 
 // ── Downloading a model ──────────────────────────────────────────────────────
@@ -381,11 +365,11 @@ fn download_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
                 verify_file(&dest, f.bytes, &f.sha256)?;
                 unit += 1;
             } else {
-                let mut paths = vec![];
+                // Keep only one verified part alongside the growing output.
+                let mut out = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
                 for (n, p) in f.parts.iter().enumerate() {
                     let url = asset_url(&cat.repo, &m.tag, &p.asset);
                     let tmp = partial.join(format!("{}.part{:03}", f.name, n + 1));
-                    paths.push(tmp.clone());
                     let mut last = -1.0;
                     crate::platform::download(&url, &tmp, p.bytes, &mut |frac| {
                         let v = overall_percent(&sizes, unit, frac).round();
@@ -394,10 +378,12 @@ fn download_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
                             emit_progress(app, id, v);
                         }
                     })?;
-                    verify_file(&tmp, p.bytes, &p.sha256)?;
+                    append_verified_part(&mut out, &tmp, p.bytes, &p.sha256)?;
                     unit += 1;
                 }
-                join_parts(&paths, &dest, f.bytes, &f.sha256)?;
+                std::io::Write::flush(&mut out).map_err(|e| e.to_string())?;
+                drop(out);
+                verify_file(&dest, f.bytes, &f.sha256)?;
             }
         }
         Ok(())
@@ -737,33 +723,25 @@ mod tests {
     }
 
     #[test]
-    fn parts_are_joined_checked_and_removed() {
+    fn verified_parts_are_appended_one_at_a_time() {
         let dir = scratch("join");
-        let (a, b, c) = (dir.join("w.part001"), dir.join("w.part002"), dir.join("w.part003"));
-        std::fs::write(&a, "hello ").unwrap();
-        std::fs::write(&b, "wor").unwrap();
-        std::fs::write(&c, "ld").unwrap();
+        let part = dir.join("w.part");
         let dest = dir.join("w.bin");
-        // sha256("hello world")
-        let sha = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
-        join_parts(&[a.clone(), b.clone(), c.clone()], &dest, 11, sha).unwrap();
-        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "hello world");
-        assert!(!a.exists() && !b.exists() && !c.exists(), "parts are deleted");
-        assert!(!dir.join("w.bin.partial").exists());
-
-        // A wrong checksum or size leaves nothing in place.
-        let dest2 = dir.join("v.bin");
-        std::fs::write(&a, "hello ").unwrap();
-        std::fs::write(&b, "world").unwrap();
-        assert!(join_parts(&[a.clone(), b.clone()], &dest2, 11, &"0".repeat(64)).is_err());
-        assert!(!dest2.exists() && !dir.join("v.bin.partial").exists());
-        std::fs::write(&a, "hello ").unwrap();
-        std::fs::write(&b, "world").unwrap();
-        assert!(join_parts(&[a.clone(), b.clone()], &dest2, 12, sha).is_err(), "wrong size");
-        assert!(!dest2.exists());
-        // A missing part fails too.
-        assert!(join_parts(&[dir.join("nope")], &dest2, 0, "").is_err());
-        assert!(!dest2.exists() && !dir.join("v.bin.partial").exists());
+        let mut out = std::fs::File::create(&dest).unwrap();
+        std::fs::write(&part, b"hello ").unwrap();
+        let first = sha256_file(&part).unwrap();
+        append_verified_part(&mut out, &part, 6, &first).unwrap();
+        assert!(!part.exists());
+        std::fs::write(&part, b"world").unwrap();
+        let second = sha256_file(&part).unwrap();
+        assert!(append_verified_part(&mut out, &part, 5, &"0".repeat(64)).is_err());
+        assert_eq!(std::fs::metadata(&dest).unwrap().len(), 6, "bad part never appended");
+        assert!(part.exists(), "failure leaves cleanup to the partial-directory guard");
+        append_verified_part(&mut out, &part, 5, &second).unwrap();
+        drop(out);
+        assert!(!part.exists());
+        assert!(verify_file(&dest, 11, "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9").is_ok());
+        assert!(verify_file(&dest, 12, &"0".repeat(64)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

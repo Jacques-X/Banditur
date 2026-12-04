@@ -52,14 +52,13 @@ an empty checksum is "not published yet" and the app refuses to download it. A s
 
 ## Desktop App
 
-The release is built by `.github/workflows/release.yml` on two runners in parallel (macOS and Windows, about 30–60 minutes each) and a
-*publish* job. The tag's GitHub release holds seven assets: Mac `ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`; Windows
+The release workflow runs the shared JavaScript tests on Ubuntu, then builds on macOS and Windows in parallel.
+The *publish* job runs after both packages are ready. The tag's GitHub release holds seven assets: Mac `ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`; Windows
 `engine-windows-x86_64.zip`, `Banditur-setup-windows-x86_64.exe`, `manifest-windows-x86_64.json` (the Windows manifest points at the Mac's
 `ui.zip`). Manifests hold the version, notes, per-piece fingerprints, sizes and SHA-256. Each computer compares the fingerprints with
-what it has and downloads only what changed (README → Updates). *publish* creates the release as a **draft**, uploads, then makes it public
+what it has and downloads only what changed (README → Updates). Installed or staged pieces release their source downloads before the updater fetches the next piece. *publish* creates the release as a **draft**, uploads, then makes it public
 and latest, so nobody sees half a release. The engine zip for Windows carries the CUDA libraries: the workflow fails if an asset reaches 2 GiB.
-CI (`ci.yml`) also builds the Windows engine and installer on every push; download them from the run's artifacts (`banditur-windows-installer`,
-`banditur-windows-engine`) to test a Windows build before tagging.
+For trial builds, CI builds the Windows engine and installer when their respective build inputs change. To get both, open **Actions → CI → Run workflow** and leave **Build both Windows trial artifacts** selected. Download `banditur-windows-engine` and `banditur-windows-installer` from that run.
 
 ### Shipping a new version
 

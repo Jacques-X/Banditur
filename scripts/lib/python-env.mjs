@@ -369,10 +369,10 @@ export function realPythonEnv(root, { logFile = null, pathEnv = process.env.PATH
         catch (e) { throw new Error(`pip ${args.join(' ')} failed: ${e.message}`); }
       }
       try {
-        const out = exec(py, ['-c', ONNX_PROVIDERS], 60_000);
-        if (!/CUDAExecutionProvider/.test(out)) say('Warning: onnxruntime has no CUDAExecutionProvider (captions behind the speaker will run on the CPU). Check that only onnxruntime-gpu is installed.');
+        if (!steps.onnxProviders().includes('CUDAExecutionProvider')) say('Warning: onnxruntime has no CUDAExecutionProvider (captions behind the speaker will run on the CPU). Check that only onnxruntime-gpu is installed.');
       } catch { say('Warning: could not check onnxruntime\'s providers.'); }
     } : undefined,
+    onnxProviders: () => exec(py, ['-c', ONNX_PROVIDERS], 60_000).split(/\s+/).filter(Boolean),
     requirementsText: () => { try { return readFileSync(reqAbs, 'utf8'); } catch { return win ? WINDOWS_FALLBACK_REQUIREMENTS.join('\n') : ''; } },
     inspect: async () => {
       if (!existsSync(py)) return { exists: false, version: null, missing: [] };

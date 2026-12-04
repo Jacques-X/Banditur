@@ -48,11 +48,32 @@
   // The scan starts by itself when a folder (or RAW/JPG) is chosen; the grid shows it, the run reuses its decisions.
   $effect(() => { const d = input, s = source; if (d && s) untrack(() => ensureScan(d, s)); });
   const scanned = $derived(scan.dir === input && scan.source === source);
-  const groups = $derived(scanned && scan.done ? groupDuplicates(scan.items) : null);
+  let groups = $state.raw(null);
+  $effect(() => {
+    const items = scan.items;
+    const ready = scanned && scan.done;
+    groups = null;
+    if (!ready) return;
+    let cancelled = false, worker, timer;
+    const fallback = () => {
+      worker?.terminate();
+      // Yield before the synchronous fallback, so the pending state can paint.
+      timer = setTimeout(() => { if (!cancelled) groups = groupDuplicates(items); }, 0);
+    };
+    try {
+      worker = new Worker(new URL('./ritratti/cull-worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (event) => { if (!cancelled) groups = event.data; worker.terminate(); };
+      worker.onerror = fallback;
+      worker.onmessageerror = fallback;
+      worker.postMessage(items);
+    } catch { fallback(); }
+    return () => { cancelled = true; clearTimeout(timer); worker?.terminate(); };
+  });
+  const grouping = $derived(scanned && scan.done && !groups);
   // Duplicates and blur are decided once the scan is complete; the switches re-decide at once, without a rescan.
   const decisions = $derived(groups ? decide(scan.items, { dedupe, blur, groups }) : scan.items.map(() => ({ auto: 'keep', of: null, group: -1 })));
   const states = $derived(buildStates(scan.items, decisions, scan.edits));
-  const cull = $derived(scanned && scan.done && scan.items.length ? runSelection(scan.items, states) : null);
+  const cull = $derived(scanned && scan.done && groups && scan.items.length ? runSelection(scan.items, states) : null);
   const gridReady = $derived(scanned && (scan.items.length > 0 || scan.running || !!scan.error || scan.cancelled));
   let pane = $state('grid'); // 'grid' | 'job': the culling grid or the progress/log of the last run
 
@@ -81,6 +102,7 @@
 
   async function run() {
     errors = {};
+    if (grouping) return;
     if (!input) { errors.input = ERR.no_input_dir; return; }
     if (watermark && !marks.selected) { errors.mark = markCount() ? ERR.no_photographer : WM.none_installed; return; }
     // A scan still running holds the photo lane: stop it, and the run decides for itself (as before the grid existed).
@@ -184,8 +206,8 @@
       </fieldset>
     </div>
     <footer class="foot">
-      <button class="btn primary lg" type="button" disabled={!!cull && !cull.include.length} onclick={run}>
-        {runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright) })}
+      <button class="btn primary lg" type="button" disabled={grouping || (!!cull && !cull.include.length)} onclick={run}>
+        {grouping ? 'Qed jiċċekkja r-ritratti…' : runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright) })}
       </button>
     </footer>
   </section>

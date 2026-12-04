@@ -135,17 +135,26 @@
   let cmp = $state(null);                     // { id, side: 'before' | 'after' }
   let audioEl = null;
   let cmpToken = 0;
-  function stopCompare() { cmpToken++; if (audioEl) { audioEl.pause(); audioEl = null; } cmp = null; }
+  let cancelMetadata = null;
+  function stopCompare() { cmpToken++; cancelMetadata?.(); if (audioEl) { audioEl.pause(); audioEl = null; } cmp = null; }
+  $effect(() => { if (!active) stopCompare(); });
   async function playSide(token, id, side, path, start) {
     await allowFolder(path);
+    if (token !== cmpToken || !active) return null;
     const a = new Audio(fileSrc(path));
     audioEl = a;
     cmp = { id, side };
-    await new Promise((res, rej) => { a.onloadedmetadata = res; a.onerror = () => rej(new Error('audio')); });
-    if (token !== cmpToken) return null;
+    const loaded = await new Promise((res, rej) => {
+      const finish = (ok) => { a.onloadedmetadata = null; a.onerror = null; cancelMetadata = null; res(ok); };
+      cancelMetadata = () => finish(false);
+      a.onloadedmetadata = () => finish(true);
+      a.onerror = () => { cancelMetadata = null; rej(new Error('audio')); };
+    });
+    if (!loaded || token !== cmpToken) return null;
     const from = start ?? Math.max(0, (a.duration || 0) / 2 - 3);
     a.currentTime = from;
     await a.play();
+    if (token !== cmpToken || !active) { a.pause(); return null; }
     await new Promise((res) => { const h = setTimeout(res, 6000); a.onended = () => { clearTimeout(h); res(); }; a.onpause = () => { clearTimeout(h); res(); }; });
     a.pause();
     return from;

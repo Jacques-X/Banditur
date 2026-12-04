@@ -164,6 +164,33 @@ class JobTests(unittest.TestCase):
         self.assertEqual(sum(calls), 6)
         self.assertEqual(len(ev2[-1]["frames"]), 24)
 
+    def test_batch_boundaries_and_cached_gaps_preserve_smoothing(self):
+        job = self.job([[0, 2]])
+        job["cacheDir"] = os.path.join(self.dir, "batch-cache")
+        key_dir = os.path.join(job["cacheDir"], matte.cache_key(self.clip))
+        os.makedirs(key_dir, exist_ok=True)
+        for i in range(24):
+            try:
+                os.remove(os.path.join(key_dir, f"{i}.png"))
+            except FileNotFoundError:
+                pass
+        matte.png_write(os.path.join(key_dir, "5.png"), np.zeros((S, S), dtype=np.uint8))
+        calls = []
+        def segment(frames):
+            calls.append(len(frames))
+            return frames[:, :, :, 0].astype(np.float32) / 255
+        def decode(*args):
+            for i in range(24):
+                yield np.full((S, S, 3), (i * 43) % 256, dtype=np.uint8)
+        with mock.patch.object(matte, "_decode", decode), mock.patch.object(matte, "build_video", return_value=True):
+            events = run_job(job, segment)
+        self.assertEqual(events[-1]["type"], "done")
+        self.assertLessEqual(max(calls), matte.INFERENCE_BATCH)
+        indices = [i for i in range(24) if i != 5]
+        expected = matte.shape(matte.smooth(np.array([[(i * 43) % 256 / 255] for i in indices], dtype=np.float32)))
+        for i, value in zip(indices, expected):
+            self.assertEqual(int(matte.png_read(os.path.join(key_dir, f"{i}.png"))[0, 0]), int(value[0]))
+
     def test_errors_are_clear(self):
         ev = run_job({**self.job([]), "path": os.path.join(self.dir, "nope.mp4")}, left_half)
         self.assertEqual(ev[-1]["type"], "error")

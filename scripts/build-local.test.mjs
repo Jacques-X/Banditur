@@ -20,7 +20,7 @@ function setup() {
   const calls = [];
   const steps = {
     buildUi: () => { calls.push('ui'); mkdirSync(join(root, 'dist/assets'), { recursive: true }); writeFileSync(join(root, 'dist/index.html'), '<script type="module" src="/assets/a.js"></script>'); writeFileSync(join(root, 'dist/assets/a.js'), 'x'); },
-    buildEngine: () => { calls.push('engine'); mkdirSync(join(root, 'sidecar-dist/transcribe-bundle'), { recursive: true }); writeFileSync(join(root, 'sidecar-dist/transcribe-bundle/transcribe-bundle'), 'bin'); },
+    buildEngine: () => { calls.push('engine'); mkdirSync(join(root, 'sidecar-dist/transcribe-bundle'), { recursive: true }); writeFileSync(join(root, 'sidecar-dist/transcribe-bundle/transcribe-bundle'), readFileSync(join(root, 'sidecar/transcribe.py'))); },
     buildCore: () => { calls.push('core'); mkdirSync(join(root, 'src-tauri/target/release/bundle/macos/Banditur.app'), { recursive: true }); writeFileSync(join(root, 'src-tauri/target/release/bundle/macos/Banditur.app/x'), 'app'); },
     isAppRunning: () => false,
     installApp: (src, dest) => { calls.push('installApp'); mkdirSync(dest, { recursive: true }); writeFileSync(join(dest, 'x'), readFileSync(join(src, 'x'))); },
@@ -104,7 +104,8 @@ test('--dry-run changes nothing; an unchanged project with --force redoes just t
   t.calls.length = 0;
   await runBuild({ ...t.opts, force: ['engine'] });
   assert.deepEqual(t.calls, ['engine']);
-  assert.equal(readInstalled(t.dir).engine, 2);
+  assert.equal(readInstalled(t.dir).engine, 1, 'equivalent forced rebuild reuses the active slot');
+  assert.equal(loadCache(t.root).engine.version, 1);
   rmSync(t.root, { recursive: true });
 });
 
@@ -310,5 +311,19 @@ test('a changed requirements file reinstalls with pip once a deps record exists'
   await runBuild({ ...t.opts, force: ['engine'] });
   assert.equal(calls.length, 1);
   assert.match(calls[0], /^install /);
+  rmSync(t.root, { recursive: true });
+});
+
+
+test('a damaged active engine is restored to a fresh slot from the existing build', async () => {
+  const t = setup();
+  await runBuild(t.opts);
+  rmSync(join(t.dir, 'engine/1/transcribe-bundle'));
+  t.calls.length = 0;
+  await runBuild(t.opts);
+  assert.deepEqual(t.calls, []);
+  assert.equal(readInstalled(t.dir).engine, 2);
+  assert.ok(existsSync(join(t.dir, 'engine/2/transcribe-bundle')));
+  assert.ok(existsSync(join(t.dir, 'engine/1')), 'old slot retained');
   rmSync(t.root, { recursive: true });
 });

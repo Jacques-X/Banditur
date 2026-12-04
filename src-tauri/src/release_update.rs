@@ -391,6 +391,41 @@ fn extract(zip: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Compare actual trees without following links. Errors or unsupported file types
+/// mean "different", so they can never cause a damaged engine to be reused.
+fn equivalent_trees(a: &Path, b: &Path) -> bool {
+    fn compare(a: &Path, b: &Path) -> std::io::Result<bool> {
+        let (ma, mb) = (std::fs::symlink_metadata(a)?, std::fs::symlink_metadata(b)?);
+        let (ta, tb) = (ma.file_type(), mb.file_type());
+        if ta.is_symlink() || tb.is_symlink() {
+            return Ok(ta.is_symlink() && tb.is_symlink() && std::fs::read_link(a)? == std::fs::read_link(b)?);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if ma.permissions().mode() & 0o777 != mb.permissions().mode() & 0o777 { return Ok(false); }
+        }
+        if ta.is_file() && tb.is_file() {
+            if ma.len() != mb.len() { return Ok(false); }
+            return Ok(match (models::sha256_file(a), models::sha256_file(b)) {
+                (Ok(left), Ok(right)) => left == right,
+                _ => false,
+            });
+        }
+        if !ta.is_dir() || !tb.is_dir() { return Ok(false); }
+        let names = |p: &Path| -> std::io::Result<Vec<std::ffi::OsString>> {
+            let mut entries = std::fs::read_dir(p)?.map(|e| e.map(|e| e.file_name())).collect::<std::io::Result<Vec<_>>>()?;
+            entries.sort();
+            Ok(entries)
+        };
+        let (left, right) = (names(a)?, names(b)?);
+        if left != right { return Ok(false); }
+        for name in left { if !compare(&a.join(&name), &b.join(&name))? { return Ok(false); } }
+        Ok(true)
+    }
+    compare(a, b).unwrap_or(false)
+}
+
 /// Install an engine or interface zip as `<base>/<kind>/<n>/` and switch `installed.json` to it (last).
 /// Older versions are pruned except the previous one, as in scripts/lib/components.mjs.
 fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u32>) -> Result<(), String> {
@@ -407,6 +442,15 @@ fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u3
     if !partial.join(marker).is_file() {
         let _ = std::fs::remove_dir_all(&partial);
         return Err(BAD_PIECE.to_string());
+    }
+    if kind == "engine" {
+        if let Some(slot) = previous.as_deref().and_then(|v| v.parse::<u64>().ok()).filter(|n| *n > 0) {
+            let active = parent.join(slot.to_string());
+            if active.join(marker).is_file() && equivalent_trees(&partial, &active) {
+                std::fs::remove_dir_all(&partial).map_err(|e| e.to_string())?;
+                return Ok(()); // installed pointer and previous rollback slot stay untouched
+            }
+        }
     }
     if let Some(core_api) = ui_core_api {
         let meta = serde_json::json!({ "version": n.to_string(), "needsCoreApi": core_api });
@@ -591,10 +635,12 @@ fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
         if ch.engine {
             let zip = fetch_piece(app, &m, "engine", &m.pieces.engine, &downloads)?;
             install_piece_dir(base, "engine", &zip, None)?;
+            let _ = std::fs::remove_file(zip);
         }
         if ch.ui {
             let zip = fetch_piece(app, &m, "ui", &m.pieces.ui, &downloads)?;
             install_piece_dir(base, "ui", &zip, Some(m.core_api))?;
+            let _ = std::fs::remove_file(zip);
         }
         if ch.core {
             let file = fetch_piece(app, &m, "core", &m.pieces.core, &downloads)?;
@@ -603,6 +649,7 @@ fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
             } else {
                 stage_app(base, &file)?;
             }
+            let _ = std::fs::remove_file(file);
         }
         Ok(())
     })();
@@ -1003,6 +1050,60 @@ mod tests {
         let r = parse_recorded(r#"{"version":"2.4.0","ui":"a","core":"b","engine":"c","extra":1}"#);
         assert_eq!(r, Recorded { version: "2.4.0".into(), ui: "a".into(), core: "b".into(), engine: "c".into() });
         assert_eq!(parse_recorded(r#"{"version":"2.4.0"}"#).ui, "");
+    }
+
+    #[test]
+    fn equivalent_engine_update_keeps_pointer_and_rollback() {
+        use std::io::Write;
+        let base = scratch("same-install");
+        let zip_path = base.join("engine.zip");
+        let make_zip = |payload: &[u8]| {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+            let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+            writer.start_file(crate::components::ENGINE_EXE, options).unwrap();
+            writer.write_all(payload).unwrap();
+            writer.finish().unwrap();
+        };
+        make_zip(b"old");
+        install_piece_dir(&base, "engine", &zip_path, None).unwrap();
+        make_zip(b"new");
+        install_piece_dir(&base, "engine", &zip_path, None).unwrap();
+        assert_eq!(parse_installed_for_test(&base).0, Some(2));
+        install_piece_dir(&base, "engine", &zip_path, None).unwrap();
+        assert_eq!(parse_installed_for_test(&base).0, Some(2));
+        assert!(base.join("engine/1").exists(), "rollback retained");
+        assert!(!base.join("engine/3").exists());
+        assert!(!base.join("engine/3.partial").exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn engine_tree_equality_checks_contents_directories_and_links() {
+        let a = scratch("tree-a");
+        let b = scratch("tree-b");
+        for root in [&a, &b] {
+            std::fs::create_dir(root.join("empty")).unwrap();
+            std::fs::write(root.join("engine"), b"same").unwrap();
+        }
+        assert!(equivalent_trees(&a, &b));
+        std::fs::write(b.join("engine"), b"else").unwrap();
+        assert!(!equivalent_trees(&a, &b));
+        std::fs::write(b.join("engine"), b"same").unwrap();
+        std::fs::remove_dir(b.join("empty")).unwrap();
+        assert!(!equivalent_trees(&a, &b));
+        #[cfg(unix)] {
+            use std::os::unix::fs::{symlink, PermissionsExt};
+            std::fs::create_dir(b.join("empty")).unwrap();
+            std::fs::set_permissions(b.join("engine"), std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::fs::set_permissions(a.join("engine"), std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(!equivalent_trees(&a, &b));
+            std::fs::set_permissions(b.join("engine"), std::fs::Permissions::from_mode(0o600)).unwrap();
+            symlink("engine", a.join("link")).unwrap();
+            symlink("empty", b.join("link")).unwrap();
+            assert!(!equivalent_trees(&a, &b));
+        }
+        let _ = std::fs::remove_dir_all(a);
+        let _ = std::fs::remove_dir_all(b);
     }
 
     #[test]

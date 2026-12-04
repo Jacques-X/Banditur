@@ -98,6 +98,18 @@ class ChunkTests(unittest.TestCase):
         out = ch.enhance_channel(x, 8000, lambda c: (stop.append(1), c)[1], cancelled=lambda: len(stop) >= 2)
         self.assertIsNone(out)
 
+    def test_bounded_overlap_add_matches_original_for_irregular_tail(self):
+        rng = np.random.default_rng(42)
+        for length in (99, 20000, 20001, 81234):
+            x = rng.normal(0, 0.3, length).astype(np.float32)
+            def run_old():
+                calls = iter(range(1, 100))
+                return ch.mix(x, ch.enhance_channel(x, 8000, lambda c: c * next(calls)), 0.37)
+            calls = iter(range(1, 100))
+            out = np.empty_like(x)
+            awdjo.enhance_to_file(x, out, 8000, lambda c: c * next(calls), 0.37, lambda *a: None, lambda: False)
+            np.testing.assert_array_equal(out, run_old())
+
     def test_working_rate(self):
         for r in ch.SUPPORTED_RATES:
             self.assertEqual(ch.working_rate(r), r)

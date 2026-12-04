@@ -1,12 +1,15 @@
 name: CI
 
-# Every push and pull request: tests and a build on macOS and Windows. The Windows job also builds the engine and the
-# NSIS installer and keeps both as workflow artifacts (Actions → the run → Artifacts) so a test build can be downloaded.
-# No CUDA on the runners: the Python tests skip their GPU parts. Releases are made by release.yml, not here.
 on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      windows-artifacts:
+        description: Build both Windows trial artifacts
+        type: boolean
+        default: true
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +19,9 @@ permissions:
   contents: read
 
 jobs:
+  frontend:
+    uses: ./.github/workflows/test.yml
+
   check:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -25,35 +31,35 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-latest  # Apple Silicon; macos-14 is no longer offered
-            venv_python: venv/bin/python
-            requirements: sidecar/requirements.txt
+            os: macos-latest
+            fetch-depth: 1
           - name: Windows
             os: windows-latest
-            venv_python: venv/Scripts/python.exe
-            requirements: sidecar/requirements-windows.txt
+            fetch-depth: 0
     defaults:
       run:
         shell: bash
     steps:
-      # Same bytes as the Mac, so the shared interface fingerprint matches (scripts/lib/pieces.mjs hashes raw files).
+      # Preserve LF so the interface fingerprints match between platforms.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ matrix.fetch-depth }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: sidecar/requirements*.txt
+      - name: Select Windows trial artifacts
+        id: windows
+        if: runner.os == 'Windows'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          WINDOWS_ARTIFACTS: ${{ inputs.windows-artifacts }}
+        run: node scripts/windows-ci-artifacts.mjs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
-      # cmake and NASM build mozjpeg. The Windows runner has cmake; NASM is installed and put on PATH.
       - name: cmake (macOS)
         if: runner.os == 'macOS'
         run: brew install cmake
@@ -63,38 +69,20 @@ jobs:
           choco install nasm -y --no-progress
           echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
           cmake --version
-
       - run: npm ci
-      - run: npm test
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
-
-      - name: Python environment (the engine's requirements for this OS, plus PyInstaller)
-        run: |
-          python -m venv venv
-          "${{ matrix.venv_python }}" -m pip install --upgrade pip
-          "${{ matrix.venv_python }}" -m pip install -r "${{ matrix.requirements }}" pyinstaller
-      # faster-whisper pulls the CPU onnxruntime, which shares onnxruntime-gpu's folder: put the GPU wheel back
-      # (the version is read from the requirements file by scripts/lib/python-env.mjs, the same code build:local uses).
-      - name: onnxruntime-gpu (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          node --input-type=module -e "import fs from 'node:fs'; import { onnxruntimeFixSteps } from './scripts/lib/python-env.mjs'; for (const a of onnxruntimeFixSteps(fs.readFileSync('sidecar/requirements-windows.txt', 'utf8'))) console.log(a.join(' '))" > "$RUNNER_TEMP/onnx-fix.txt"
-          test -s "$RUNNER_TEMP/onnx-fix.txt"
-          while read -r line; do venv/Scripts/python.exe -m pip $line; done < "$RUNNER_TEMP/onnx-fix.txt"
-          venv/Scripts/python.exe -c "import onnxruntime; p = onnxruntime.get_available_providers(); print(p); print('' if 'CUDAExecutionProvider' in p else '::warning::onnxruntime has no CUDAExecutionProvider')"
-      # scripts/run-py-tests.mjs uses the venv's Python by itself.
-      - run: npm run test:py
       - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - uses: ./.github/actions/engine-python
+      - run: npm run test:py
 
       - name: Engine (Windows)
-        if: runner.os == 'Windows'
+        if: steps.windows.outputs.engine == 'true'
         run: npm run build:transcribe
       - name: Installer (Windows)
-        if: runner.os == 'Windows'
+        if: steps.windows.outputs.installer == 'true'
         run: npm run tauri -- build --bundles nsis --config src-tauri/tauri.local.json
-
       - name: Upload the installer
-        if: runner.os == 'Windows'
+        if: steps.windows.outputs.installer == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: banditur-windows-installer
@@ -102,7 +90,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload the engine
-        if: runner.os == 'Windows'
+        if: steps.windows.outputs.engine == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: banditur-windows-engine

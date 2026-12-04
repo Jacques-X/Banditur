@@ -8,7 +8,7 @@
 
   let {
     peaks = [], peaksRate = 50, score = [], rate = 10, duration = 0, items = [], reelOf = {}, selectedId = null,
-    t = 0, markIn = null, follow = false,
+    t = 0, markIn = null, follow = false, active = true,
     onseek = () => {}, onselect = () => {}, ontrimstart = () => {}, ontrim = () => {}, ontrimend = () => {},
   } = $props();
 
@@ -22,19 +22,23 @@
 
   // fit the whole clip once the size and the length are known
   $effect(() => {
-    if (!fitted && width > 50 && duration > 0) { view = fitView(duration, width); fitted = true; }
+    if (active && !fitted && width > 50 && duration > 0) { view = fitView(duration, width); fitted = true; }
   });
   $effect(() => {
-    if (!fitted) return;
+    if (!active || !fitted) return;
     const v = clampView(view, duration, width);
     if (v.start !== view.start || v.pps !== view.pps) view = v;   // only when it moved: an effect that rewrites what it reads must settle
   });
-  $effect(() => { if (follow && fitted) { const v = reveal(view, t, duration, width); if (v !== view) view = v; } });
+  $effect(() => { if (active && follow) show(t); });
 
   export function zoom(factor) { view = zoomAt(view, factor, width / 2, duration, width); }
   export function fit() { view = fitView(duration, width); }
   /** Scroll so `time` is visible (Shift+arrow jumps while paused). */
-  export function show(time) { if (!fitted) return; const v = reveal(view, time, duration, width); if (v !== view) view = v; }
+  export function show(time) {
+    if (!fitted) return;
+    const next = reveal(view, time, duration, width);
+    if (next.start !== view.start || next.pps !== view.pps) view = next;
+  }
 
   const css = (name, fallback) => (canvas ? getComputedStyle(canvas).getPropertyValue(name).trim() || fallback : fallback);
 
@@ -96,11 +100,9 @@
       const x = timeToX(markIn, view);
       ctx.fillStyle = C.warn; ctx.fillRect(x, top, 2, height - top); ctx.fillRect(x, top, 10, 8);
     }
-    // playhead
-    const px = timeToX(t, view);
-    if (px >= 0 && px <= width) { ctx.fillStyle = C.fg; ctx.fillRect(Math.round(px), 0, 2, height); }
   }
-  $effect(() => { peaks; score; items; reelOf; selectedId; t; view; width; height; markIn; draw(); });
+  $effect(() => { if (active) { peaks; score; items; reelOf; selectedId; view; width; height; markIn; draw(); } });
+  const playheadX = $derived(timeToX(t, view));
 
   const xOf = (e) => e.clientX - canvas.getBoundingClientRect().left;
   const clampT = (v) => Math.max(0, Math.min(duration, v));
@@ -150,10 +152,12 @@
 <div class="tl" role="group" aria-label={FW.timelineLabel} bind:clientWidth={width} bind:clientHeight={height}>
   <canvas bind:this={canvas} style="width:{width}px;height:{height}px;cursor:{hover || 'default'}"
           onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}></canvas>
+  {#if playheadX >= 0 && playheadX <= width}<div class="playhead" style:transform="translateX({Math.round(playheadX)}px)" aria-hidden="true"></div>{/if}
 </div>
 
 <style>
   .tl { position: relative; height: 150px; min-height: 100px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-sunken); overflow: hidden; }
   canvas { display: block; touch-action: none; }
+  .playhead { position: absolute; top: 0; left: 0; height: 100%; width: 2px; background: var(--fg); pointer-events: none; }
   .tl { -webkit-user-select: none; user-select: none; }
 </style>

@@ -34,7 +34,26 @@
   const shown = $derived(items.filter(i => OPEN.includes(i.state)));
   let pumping=false;
   // Only the latest downloads are remembered, so the saved list cannot grow without end.
-  $effect(()=>ls.set('banditur_downloads',JSON.stringify(shown.slice(0,50))));
+  let downloadTimer = 0, lastDownloadStates = '';
+  function saveDownloads() {
+    clearTimeout(downloadTimer); downloadTimer = 0;
+    ls.set('banditur_downloads', JSON.stringify(items.filter(i => OPEN.includes(i.state)).slice(0, 50)));
+  }
+  $effect(() => {
+    // Reading the snapshot tracks progress; changes in queue/state are saved immediately.
+    const snapshot = JSON.stringify(shown.slice(0, 50));
+    const states = JSON.stringify(shown.slice(0, 50).map(i => [i.id, i.state]));
+    if (states !== lastDownloadStates) {
+      lastDownloadStates = states;
+      clearTimeout(downloadTimer); downloadTimer = 0;
+      ls.set('banditur_downloads', snapshot);
+    } else if (!downloadTimer) downloadTimer = setTimeout(saveDownloads, 1000);
+  });
+  onMount(() => {
+    const flush = () => { if (downloadTimer) saveDownloads(); };
+    addEventListener('pagehide', flush);
+    return () => { removeEventListener('pagehide', flush); flush(); };
+  });
   const current = $derived(items.find(i => ['prep','run','convert'].includes(i.state)));
 
   $effect(() => { session.q = url; session.results = results; session.searched = searched; });

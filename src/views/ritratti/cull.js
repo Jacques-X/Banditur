@@ -58,12 +58,49 @@ export function groupDuplicates(items) {
   const parent = Array.from({ length: n }, (_, i) => i);
   const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const ok = items.map((it) => !it.error);
+  // Split the 64 bits into five disjoint bands. Any pair within 14 bits must
+  // differ by at most two bits in at least one band (pigeonhole principle).
+  // Probe those neighbours, then verify the full original predicate exactly.
+  const hashes = items.map(it => parts(it.hash));
+  const vertical = items.map(it => parts(it.hash_v));
+  const bands = [13, 13, 13, 13, 12];
+  const indexes = bands.map(() => new Map());
+  const seen = new Uint32Array(n);
+  const distance = (a, b) => pop32((a[0] ^ b[0]) >>> 0) + pop32((a[1] ^ b[1]) >>> 0);
+  const bandValue = (hash, offset, width) => {
+    // Extract without 64-bit Number conversion; bitwise operations retain all bits.
+    if (offset >= 32) return (hash[0] >>> (offset - 32)) & ((1 << width) - 1);
+    if (offset + width <= 32) return (hash[1] >>> offset) & ((1 << width) - 1);
+    return ((hash[1] >>> offset) | (hash[0] << (32 - offset))) & ((1 << width) - 1);
+  };
   for (let i = 0; i < n; i++) {
     if (!ok[i]) continue;
-    for (let j = i + 1; j < n; j++) {
-      if (!ok[j] || !sameShot(items[i], items[j])) continue;
-      const a = find(i), b = find(j);
-      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); // the smaller index stays the root
+    let offset = 0;
+    for (let band = 0; band < bands.length; band++) {
+      const width = bands[band], value = bandValue(hashes[i], offset, width), index = indexes[band];
+      const check = (key) => {
+        const candidates = index.get(key);
+        if (!candidates) return;
+        for (const j of candidates) {
+          if (seen[j] === i + 1) continue;
+          seen[j] = i + 1;
+          if (find(i) === find(j)) continue;
+          const d = distance(hashes[i], hashes[j]);
+          if (!((d <= DUP_HASH && distance(vertical[i], vertical[j]) <= DUP_HASH_V) ||
+            (Math.abs((items[i].taken || 0) - (items[j].taken || 0)) <= BURST_SECONDS && d <= BURST_HASH))) continue;
+          const a = find(i), b = find(j);
+          if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+        }
+      };
+      check(value);
+      for (let x = 0; x < width; x++) {
+        check(value ^ (1 << x));
+        for (let y = x + 1; y < width; y++) check(value ^ (1 << x) ^ (1 << y));
+      }
+      let bucket = index.get(value);
+      if (!bucket) index.set(value, bucket = []);
+      bucket.push(i);
+      offset += width;
     }
   }
   const by = new Map();

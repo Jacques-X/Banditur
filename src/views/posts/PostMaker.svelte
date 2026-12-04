@@ -124,16 +124,37 @@
   }
 
   // ── Photo: load, pan, zoom ─────────────────────────────────────────────────
-  async function loadPhoto(file) {
-    if (!file) return;
+  let photoRequest = 0;
+  function clearPhoto() {
+    photoRequest++;
+    const old = photo;
+    photo = null;
+    old?.bitmap.close();
+  }
+  async function loadPhoto(input, { required = false } = {}) {
+    if (!input) return;
+    const request = ++photoRequest;
     try {
+      let file = input;
+      if (typeof input === 'string') {
+        await allowFolder(input);
+        const response = await fetch(fileSrc(input));
+        if (!response.ok) throw new Error('image failed to load');
+        const blob = await response.blob();
+        file = new File([blob], baseName(input), { type: blob.type });
+        file.sourcePath = input;
+      }
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      if (request !== photoRequest) { bitmap.close(); if (required) throw new Error('Photo load superseded'); return; }
+      const old = photo;
       photo = { bitmap, w: bitmap.width, h: bitmap.height, path: file.sourcePath || '', name: file.name || 'Ritratt', state: initialPhoto(W, H) };
+      old?.bitmap.close();
       await tick();
       stage?.focus();
       panel?.autosave();
-    } catch {
-      photo = null;
+    } catch (e) {
+      if (request === photoRequest) clearPhoto();
+      if (required) throw e;
       toast(S.badImage, 'warn');
     }
   }
@@ -229,9 +250,9 @@
   const maker = {
     state: () => ({ current, photo, texts: $state.snapshot(texts), templates, frameW: W, frameH: H }),
     loadPhoto, renderBlob, reload, overlayFor,
-    newProject: () => { photo = null; texts = {}; },
+    newProject: () => { clearPhoto(); texts = {}; },
     restore: async p => {
-      photo = null;
+      clearPhoto();
       const tpl = normalizeTemplate(p.data.template);
       if (!tpl) throw new Error('Template mhux valida.');
       if (p.data.overlay) overlays.set(tpl.id, await loadImage(p.data.overlay));
@@ -251,7 +272,7 @@
       setCurrent({ ...current, width: 1080, height, zones: current.zones.map(z => normalizeZone({ ...z, y: z.y * height / old, h: z.h * height / old }, 0, 1080, height)) });
     },
     setBatch: async (file, name, placement) => {
-      await loadPhoto(file);
+      await loadPhoto(file, { required: true });
       texts = Object.fromEntries(current.zones.map((z, i) => [z.id, i ? '' : name]));
       if (placement && photo) setState(clampPhoto(photo.w, photo.h, placement, W, H));
       flushSync();   // draw now, so the fit report is for this row
@@ -259,7 +280,7 @@
     },
   };
 
-  onMount(ensureFonts);
+  onMount(() => { ensureFonts(); return clearPhoto; });
 
   /** Called each time the Posts tab is shown. */
   export async function show() {
@@ -287,8 +308,8 @@
       <div class="pm-stage" id="pm-stage" tabindex="0" role="application" aria-label={S.stageLabel}
            class:pm-stage-none={!current} class:is-dragging={dragging} bind:this={stage} inert={busy}
            onpointerdown={down} onpointermove={move} onpointerup={e => { up(e); panel?.placementChanged(); }} onpointercancel={up}
-           onwheel={e => { wheel(e); panel?.autosave(); }}
-           onkeydown={keydown} onkeyup={keyup}
+           onwheel={e => { wheel(e); panel?.placementChanged(); }}
+           onkeydown={e => { const before = photo?.state; keydown(e); if (photo?.state !== before) panel?.placementChanged(); }} onkeyup={keyup}
            ondragover={e => { e.preventDefault(); dropping = true; }} ondragleave={() => (dropping = false)} ondrop={drop}>
         <canvas bind:this={canvas} width={W} height={H} style:aspect-ratio="{W}/{H}"></canvas>
         <div class="pm-drop" hidden={!dropping}>{S.dropHint}</div>
@@ -312,11 +333,11 @@
           <div class="pm-row">
             <label class="form-label" for="pm-zoom">{S.zoom}</label>
             <input type="range" id="pm-zoom" min="100" max={MAX_ZOOM * 100} step="1" disabled={!photo || busy}
-                   value={Math.round((photo?.state.zoom || 1) * 100)} oninput={e => photo && zoomTo(Number(e.currentTarget.value) / 100)} />
+                   value={Math.round((photo?.state.zoom || 1) * 100)} oninput={e => { if (photo) { zoomTo(Number(e.currentTarget.value) / 100); panel?.placementChanged(); } }} />
             <span class="pm-zoomval tnum">{Math.round((photo?.state.zoom || 1) * 100)}%</span>
           </div>
           <div class="pm-row">
-            <button class="btn-secondary btn-sm" type="button" disabled={!photo || busy} onclick={() => setState(initialPhoto(W, H))}>{S.reset}</button>
+            <button class="btn-secondary btn-sm" type="button" disabled={!photo || busy} onclick={() => { setState(initialPhoto(W, H)); panel?.placementChanged(); }}>{S.reset}</button>
             <button class="btn-secondary btn-sm" type="button" id="pm-hide" disabled={busy} aria-pressed={hideOverlay} onclick={() => (hideOverlay = !hideOverlay)}>{S.hideOverlay}</button>
           </div>
           <p class="pm-hint">{S.photoHint}</p>

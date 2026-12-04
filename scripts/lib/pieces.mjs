@@ -29,19 +29,18 @@ export const platformId = platformKey;
 export const INPUTS = {
   ui: {
     paths: ['src', 'index.html', 'vite.config.js', 'package-lock.json', 'public',
-      'backend/api/_lib/malta-time.js', 'backend/api/_lib/event-rules.js', 'backend/api/_lib/task-rules.js'],
-    skip: (rel) => rel.startsWith('public/fonts/'),
+      'backend/api/_lib/malta-time.js', 'backend/api/_lib/event-rules.js', 'backend/api/_lib/task-rules.js', 'package.json'],
   },
   core: {
     paths: [
-      'src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json',
+      'src-tauri/src', 'src-tauri/build.rs', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json',
       'src-tauri/tauri.local.json', 'src-tauri/capabilities', 'src-tauri/icons',
       'src-tauri/binaries', 'src-tauri/models.json', 'public/fonts',
     ],
   },
   engine: {
-    paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-transcribe-sidecar.sh'],
-    skip: (rel) => rel === 'sidecar/requirements-windows.txt',
+    paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-transcribe-sidecar.sh', 'scripts/build-engine.mjs', 'scripts/normalize-engine-zip.py'],
+    skip: (rel) => rel === 'sidecar/requirements-windows.txt' || /^sidecar\/test_[^/]*\.py$/.test(rel),
   },
   model: { paths: ['mlx-maltese-whisper-4bit'], statOnly: true },
 };
@@ -52,8 +51,8 @@ const WINDOWS_INPUTS = {
     paths: [...INPUTS.core.paths.filter((p) => p !== 'src-tauri/binaries'), 'src-tauri/tauri.windows.conf.json'],
   },
   engine: {
-    paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-engine.mjs'],
-    skip: (rel) => rel === 'sidecar/requirements.txt',
+    paths: ['sidecar', 'transcribe-bundle.spec', 'scripts/build-engine.mjs', 'scripts/normalize-engine-zip.py'],
+    skip: (rel) => rel === 'sidecar/requirements.txt' || /^sidecar\/test_[^/]*\.py$/.test(rel),
   },
   model: { paths: [], statOnly: true },
 };
@@ -92,11 +91,12 @@ const hashFile = (path) => new Promise((ok, fail) => {
  * touches only the screens downloads only the interface (the app keeps its own, older number; the updater
  * records the release's version in pieces.json, see src-tauri/src/release_update.rs).
  */
-export const VERSIONED = new Set(['package-lock.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock']);
+export const VERSIONED = new Set(['package.json', 'package-lock.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock']);
 
 /** `text` of a VERSIONED file with Banditur's own version replaced by "0.0.0". Other files are returned as is. */
 export function withoutVersion(rel, text) {
   const zero = (m, a, b) => `${a}0.0.0${b}`;
+  if (rel === 'package.json') return text.replace(/^(\s*"version": ")[^"]*(")/m, zero);
   if (rel === 'package-lock.json') {
     // The two top-level "version" fields: the root object's and packages[""]'s (both right after "name": "banditur").
     return text.replace(/("name": "banditur",\s*"version": ")[^"]*(")/g, zero);
@@ -237,8 +237,9 @@ export async function treeHash(dir) {
       const st = lstatSync(full);
       const rel = relative(dir, full).split(sep).join('/');
       if (st.isSymbolicLink()) entries.push([rel, `link:${readlinkSync(full)}`]);
-      else if (st.isDirectory()) await walk(full);
-      else entries.push([rel, await hashFile(full)]);
+      else if (st.isDirectory()) { entries.push([rel, `dir:${st.mode & 0o777}`]); await walk(full); }
+      else if (st.isFile()) entries.push([rel, `file:${st.mode & 0o777}:${await hashFile(full)}`]);
+      else throw new Error(`Unsupported file type: ${full}`);
     }
   };
   await walk(dir);

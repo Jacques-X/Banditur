@@ -32,6 +32,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -47,6 +48,7 @@ MODEL_SHA256 = "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c
 MODEL_BYTES = 175997641
 MAX_RANGES = 500
 CACHE_DAYS = 30
+INFERENCE_BATCH = 8
 
 CANCELLED = "cancelled"
 
@@ -313,6 +315,7 @@ def run_matte(job_path, find_ffmpeg, segmenter=None, emit=_emit):
     """`segmenter(frames) -> masks` may be given (tests); otherwise the model is fetched and loaded."""
     from fireworks import _Current
 
+    staging = None
     try:
         with open(job_path, encoding="utf-8") as f:
             job = json.load(f)
@@ -342,6 +345,7 @@ def run_matte(job_path, find_ffmpeg, segmenter=None, emit=_emit):
         os.utime(frames_dir, None)
         prune_cache(cache_dir, key)
 
+        staging = tempfile.TemporaryDirectory(prefix="matte-", dir=frames_dir)
         todo = [(i0, i1) for i0, i1 in spans]
         need = sum(i1 - i0 for i0, i1 in todo)
         def missing(i):
@@ -367,20 +371,44 @@ def run_matte(job_path, find_ffmpeg, segmenter=None, emit=_emit):
                 done_frames += i1 - i0
                 continue
             idx, batch = [], []
+            previous = None
+            current_mask = None
+
+            def consume_batch():
+                nonlocal previous, current_mask
+                if not batch:
+                    return
+                masks = segmenter(np.stack(batch))
+                for frame_index, mask in zip(idx, masks):
+                    if current_mask is None:
+                        current_mask = (frame_index, mask)
+                    elif previous is None:
+                        png_write(os.path.join(staging.name, f"{current_mask[0]}.png"), shape(current_mask[1]))
+                        previous, current_mask = current_mask[1], (frame_index, mask)
+                    else:
+                        smoothed = 0.25 * previous + 0.5 * current_mask[1] + 0.25 * mask
+                        png_write(os.path.join(staging.name, f"{current_mask[0]}.png"), shape(smoothed))
+                        previous, current_mask = current_mask[1], (frame_index, mask)
+                idx.clear()
+                batch.clear()
+
             for k, fr in enumerate(_decode(ffmpeg, path, i0, i1, current, cancelled)):
                 i = i0 + k
                 if missing(i):
                     idx.append(i)
                     batch.append(fr)
+                    if len(batch) >= INFERENCE_BATCH:
+                        consume_batch()
                 done_frames += 1
                 if pending:
                     emit({"type": "progress", "value": base + int(done_frames / max(1, need) * (90 - base))})
             if cancelled.is_set():
                 break
-            if batch:
-                masks = smooth(segmenter(np.stack(batch)))
-                for i, m in zip(idx, masks):
-                    png_write(os.path.join(frames_dir, f"{i}.png"), shape(m))
+            consume_batch()
+            if current_mask is not None:
+                png_write(os.path.join(staging.name, f"{current_mask[0]}.png"), shape(current_mask[1]))
+            for name in os.listdir(staging.name):
+                os.replace(os.path.join(staging.name, name), os.path.join(frames_dir, name))
         if cancelled.is_set():
             emit({"type": "cancelled"})
             return 0
@@ -399,6 +427,8 @@ def run_matte(job_path, find_ffmpeg, segmenter=None, emit=_emit):
         emit({"type": "error", "message": str(exc).splitlines()[0] if str(exc) else type(exc).__name__})
         return 0
     finally:
+        if staging is not None:
+            staging.cleanup()
         try:
             os.remove(job_path)
         except OSError:

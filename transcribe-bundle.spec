@@ -139,3 +139,10 @@ coll = COLLECT(
     upx_exclude=[],
     name='transcribe-bundle',
 )
+
+# PyInstaller may assemble these identical modules in a different order between builds.
+# Normalize after COLLECT, before the finished engine is hashed or packaged.
+import runpy
+runpy.run_path('scripts/normalize-engine-zip.py')['normalize'](
+    os.path.join(DISTPATH, 'transcribe-bundle', '_internal', 'base_library.zip')
+)

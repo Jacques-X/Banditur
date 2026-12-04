@@ -343,3 +343,41 @@ test('the cover setting is cleaned and saved with the folder', () => {
   assert.deepEqual(parseEdits(serializeEdits(e)).cover, e.cover);
   assert.equal(setCover(e, null).cover, null);
 });
+
+test('indexed groups match the original all-pairs rule on boundary and seeded folders', async () => {
+  const { sameShot } = await import('./cull.js');
+  function reference(items) {
+    const parent = items.map((_, i) => i);
+    const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      if (items[i].error || items[j].error || !sameShot(items[i], items[j])) continue;
+      const a = find(i), b = find(j); parent[Math.max(a, b)] = Math.min(a, b);
+    }
+    const by = new Map(), groupOf = items.map(() => -1);
+    items.forEach((it, i) => { if (!it.error) { const root = find(i); if (!by.has(root)) by.set(root, []); by.get(root).push(i); } });
+    const groups = [...by.values()].filter(g => g.length > 1).sort((a, b) => a[0] - b[0]);
+    for (const g of groups) for (const i of g) groupOf[i] = g[0];
+    return { groupOf, groups };
+  }
+  let seed = 1234567;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  for (let round = 0; round < 12; round++) {
+    const itemsPlaceholder = [];
+    const items = Array.from({ length: 130 }, (_, i) => {
+      const base = (BigInt(random()) << 32n) | BigInt(random());
+      const prior = i && i % 3 === 0 ? BigInt('0x' + itemsPlaceholder[i - 1]) : base;
+      const bits = i % 17;
+      const h = prior ^ ((1n << BigInt(bits)) - 1n);
+      itemsPlaceholder[i] = hex(h);
+      return mk(String(i), { hash: hex(h), hash_v: hex(base), taken: i % 5 ? i : undefined, error: i % 31 === 0 ? 'failed' : null });
+    });
+    assert.deepEqual(groupDuplicates(items), reference(items));
+  }
+});
+
+test('index finds a 14-bit burst spread across all five bands and a transitive link', () => {
+  const spread = [0, 1, 2, 13, 14, 15, 26, 27, 28, 39, 40, 41, 52, 63].reduce((v, bit) => v | (1n << BigInt(bit)), 0n);
+  const items = [mk('a', { taken: undefined }), mk('b', { hash: hex(spread), hash_v: flip(40), taken: undefined }),
+    mk('c', { hash: hex(spread ^ 1n), hash_v: flip(40), taken: 100 }), mk('failed', { error: 'bad' })];
+  assert.deepEqual(groupDuplicates(items), { groupOf: [0, 0, 0, -1], groups: [[0, 1, 2]] });
+});

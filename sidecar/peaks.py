@@ -13,6 +13,7 @@ import array
 import json
 import subprocess
 import sys
+import tempfile
 import wave
 
 PEAKS_PER_SEC = 50
@@ -40,23 +41,61 @@ def _peaks(samples, rate):
         return out
 
 
+class PeakAccumulator:
+    """Keep only an incomplete window while retaining the output peaks."""
+    def __init__(self, rate):
+        self.rate = rate
+        self.window_bytes = max(1, rate // PEAKS_PER_SEC) * 2
+        self.pending = b""
+        self.values = []
+
+    def add(self, data):
+        data = self.pending + data
+        end = len(data) // self.window_bytes * self.window_bytes
+        if end:
+            self.values.extend(_peaks(data[:end], self.rate))
+        self.pending = data[end:]
+
+
 def peaks_from_wav(path):
     with wave.open(path, "rb") as w:
         if w.getsampwidth() != 2 or w.getnchannels() != 1:
             return []
-        return _peaks(w.readframes(w.getnframes()), w.getframerate())
+        acc = PeakAccumulator(w.getframerate())
+        while True:
+            block = w.readframes(32768)
+            if not block:
+                break
+            acc.add(block)
+        return acc.values
 
 
 def run_peaks(media_path, find_ffmpeg):
     rate = 8000
     try:
-        r = subprocess.run(
-            [find_ffmpeg(), "-v", "error", "-i", media_path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
-            capture_output=True,
-        )
-        if r.returncode != 0:
-            raise RuntimeError(r.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or "ffmpeg failed")
-        print(json.dumps({"type": "peaks", "rate": PEAKS_PER_SEC, "peaks": _peaks(r.stdout, rate)}), flush=True)
+        acc = PeakAccumulator(rate)
+        with tempfile.TemporaryFile() as errors:
+            proc = subprocess.Popen(
+                [find_ffmpeg(), "-v", "error", "-i", media_path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
+                stdout=subprocess.PIPE, stderr=errors,
+            )
+            try:
+                while True:
+                    block = proc.stdout.read(65536)
+                    if not block:
+                        break
+                    acc.add(block)
+                code = proc.wait()
+            finally:
+                proc.stdout.close()
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+            if code != 0:
+                errors.seek(0)
+                tail = errors.read().decode("utf-8", "replace").strip().splitlines()
+                raise RuntimeError(tail[-1] if tail else "ffmpeg failed")
+        print(json.dumps({"type": "peaks", "rate": PEAKS_PER_SEC, "peaks": acc.values}), flush=True)
     except Exception as exc:
         print(json.dumps({"type": "error", "message": str(exc)}, ensure_ascii=False), flush=True)
     return 0

@@ -5,7 +5,7 @@
   import { app, go, openTool, openSettings, ls } from '../lib/app.svelte.js';
   import { longDateWithDay, DAYS } from '../lib/format.js';
   import { withoutShown, resumeCards } from './home/home.js';
-  import { cal, eventsFor, slotsFor, today } from './kalendarju/calendar.svelte.js';
+  import { cal, store, today } from './kalendarju/calendar.svelte.js';
   import { comingDue, isOpen, slotTimes, STATUS_NAMES } from './kalendarju/campaigns.js';
   import { occurrences, addDays, dayOf, timeOf } from './kalendarju/model.js';
   import { invoke, isTauri, isMock } from '../lib/tauri.js';
@@ -17,17 +17,21 @@
     const day = d === t ? 'Illum' : d === addDays(t, 1) ? 'Għada' : `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
     return allDay ? day : `${day} · ${timeOf(start)}`;
   }
+  const calendarSnapshot = $derived.by(() => {
+    if (app.view !== 'home') return { events: [], slots: [] };
+    try { return store.list(app.profileId); } catch { return { events: [], slots: [] }; }
+  });
   const coming = $derived.by(() => {
     if (app.view !== 'home') return [];
     const t = today(), end = addDays(t, 14);
     let events = [];
-    try { events = occurrences(eventsFor(app.profileId), t, end); } catch { /* unreadable calendar */ }
+    try { events = occurrences(calendarSnapshot.events, t, end); } catch { /* unreadable calendar */ }
     const ev = events.map(o => ({
       key: o.key, sort: o.allDay ? `${o.first}T00:00` : o.start, when: wallLabel(o.start, o.allDay), title: o.event.title,
       kind: 'Avveniment', tone: '', open: () => { cal.day = o.first; cal.focus = o.event.id; go('kalendarju'); },
     }));
     let planned = [];
-    try { planned = slotsFor(app.profileId).filter((x) => isOpen(x) && x.day >= t && x.day < end); } catch { /* unreadable calendar */ }
+    try { planned = calendarSnapshot.slots.filter((x) => isOpen(x) && x.day >= t && x.day < end); } catch { /* unreadable calendar */ }
     const posts = planned.map((x) => ({
       key: `slot-${x.id}`, sort: slotTimes(x).allDay ? `${x.day}T00:00` : `${x.day}T${x.time}`, when: wallLabel(slotTimes(x).start, slotTimes(x).allDay), title: x.title,
       kind: `Post ippjanat · ${STATUS_NAMES[x.status]}`, tone: '', open: () => openSlot(x),
@@ -40,7 +44,7 @@
   // Planned posts that must be ready within 3 days (or are late) and are not Lest yet.
   const due = $derived.by(() => {
     if (app.view !== 'home') return [];
-    try { return comingDue(slotsFor(app.profileId), today(), 3); } catch { return []; }
+    try { return comingDue(calendarSnapshot.slots, today(), 3); } catch { return []; }
   });
   const dueLabel = (d) => { const t = today(); return d < t ? 'Tard' : d === t ? 'Illum' : d === addDays(t, 1) ? 'Għada' : `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${+d.slice(8, 10)}/${+d.slice(5, 7)}`; };
   const openSlot = (sl) => { cal.day = sl.day; cal.focusSlot = sl.id; go('kalendarju'); };

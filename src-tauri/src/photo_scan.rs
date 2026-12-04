@@ -25,19 +25,39 @@ pub(crate) fn fnv(s: &str) -> u64 {
     h
 }
 
+// Bump whenever the measurement algorithm or its serialized shape changes.
+const MEASUREMENT_VERSION: u32 = 1;
+
+fn fingerprint(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() { return None; }
+    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    Some(format!("{}|{}|{mtime}", path.to_string_lossy(), meta.len()))
+}
+
 fn file_key(path: &Path) -> String {
-    let (size, mtime) = std::fs::metadata(path)
-        .ok()
-        .map(|m| {
-            let t = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs());
-            (m.len(), t)
-        })
-        .unwrap_or((0, 0));
-    format!("{:016x}", fnv(&format!("{}|{size}|{mtime}", path.to_string_lossy())))
+    // Retain a deterministic fallback for thumbnail generation if metadata is unavailable.
+    let fingerprint = fingerprint(path).unwrap_or_else(|| path.to_string_lossy().into_owned());
+    format!("{:016x}", fnv(&fingerprint))
+}
+
+fn measurement_file(thumbs: &Path, fingerprint: &str) -> PathBuf {
+    thumbs.join(format!("measure-v{MEASUREMENT_VERSION}-{:016x}.json", fnv(fingerprint)))
+}
+
+fn cached_measurement(path: &Path, thumbs: &Path, fingerprint: &str) -> Option<serde_json::Value> {
+    let data: serde_json::Value = serde_json::from_slice(&std::fs::read(measurement_file(thumbs, fingerprint)).ok()?).ok()?;
+    if data["version"].as_u64()? != u64::from(MEASUREMENT_VERSION) || data["fingerprint"].as_str()? != fingerprint { return None; }
+    let item = data.get("item")?;
+    if item["path"].as_str()? != path.to_string_lossy() || item["name"].as_str()? != path.file_name()?.to_string_lossy() { return None; }
+    for key in ["hash", "hash_v"] {
+        let hash = item[key].as_str()?;
+        if hash.len() != 16 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
+    }
+    for key in ["sharp", "median", "w", "h", "taken", "size", "mtime"] { item[key].as_number()?; }
+    let thumb = thumbs.join(format!("{}.jpg", file_key(path)));
+    if item["thumb"].as_str()? != thumb.to_string_lossy() || !thumb.is_file() { return None; }
+    Some(item.clone())
 }
 
 /// Seconds since 1970 (as if UTC) of an EXIF `YYYY:MM:DD HH:MM:SS` stamp; None when it is not one.
@@ -88,6 +108,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// Everything the culling grid needs to know about one photo.
 fn scan_one(path: &Path, thumbs: &Path) -> Result<serde_json::Value, String> {
+    let source = fingerprint(path);
+    if let Some(key) = &source {
+        if let Some(item) = cached_measurement(path, thumbs, key) { return Ok(item); }
+    }
     let bytes = load_bytes(path)?;
     let orientation = exif_orientation(&bytes);
     let taken = exif_taken(&bytes);
@@ -116,7 +140,7 @@ fn scan_one(path: &Path, thumbs: &Path) -> Result<serde_json::Value, String> {
         };
         write_atomic(&thumb, &encode_jpeg_moz(&small, 80)?)?;
     }
-    Ok(serde_json::json!({
+    let item = serde_json::json!({
         "name": path.file_name().unwrap_or_default().to_string_lossy(),
         "path": path.to_string_lossy(),
         // 64-bit fingerprints as hex: JS numbers cannot hold a u64
@@ -130,7 +154,18 @@ fn scan_one(path: &Path, thumbs: &Path) -> Result<serde_json::Value, String> {
         "size": meta.len(),
         "mtime": mtime,
         "thumb": thumb.to_string_lossy(),
-    }))
+    });
+    // A changed source must never be associated with an earlier fingerprint.
+    if let Some(key) = source.filter(|key| fingerprint(path).as_ref() == Some(key)) {
+        let cached = serde_json::json!({ "version": MEASUREMENT_VERSION, "fingerprint": key, "item": item });
+        if let Ok(bytes) = serde_json::to_vec(&cached) {
+            let target = measurement_file(thumbs, &key);
+            // Windows rename does not replace an existing corrupt cache entry.
+            let _ = std::fs::remove_file(&target);
+            let _ = write_atomic(&target, &bytes);
+        }
+    }
+    Ok(item)
 }
 
 /// Measure every photo of a folder, in source order. Emits `photo-scan { id, i, total, item }` per photo
@@ -312,8 +347,29 @@ mod tests {
         assert_eq!(v["hash"].as_str().unwrap().len(), 16);
         assert_eq!(v["hash_v"].as_str().unwrap().len(), 16);
         assert!(std::path::Path::new(v["thumb"].as_str().unwrap()).is_file());
-        // again: same answer, thumbnail reused
-        assert_eq!(scan_one(&photo, &cache).unwrap()["hash"], v["hash"]);
+        // A warm scan is identical; corrupted metadata and missing thumbnails are repaired.
+        let key = fingerprint(&photo).unwrap();
+        let measurements = measurement_file(&cache, &key);
+        assert!(measurements.is_file());
+        assert_eq!(scan_one(&photo, &cache).unwrap(), v);
+        let mut stored: serde_json::Value = serde_json::from_slice(&std::fs::read(&measurements).unwrap()).unwrap();
+        stored["item"]["sharp"] = serde_json::json!(123456);
+        std::fs::write(&measurements, serde_json::to_vec(&stored).unwrap()).unwrap();
+        assert_eq!(scan_one(&photo, &cache).unwrap()["sharp"], 123456); // used cache
+        stored["version"] = serde_json::json!(MEASUREMENT_VERSION + 1);
+        std::fs::write(&measurements, serde_json::to_vec(&stored).unwrap()).unwrap();
+        assert_eq!(scan_one(&photo, &cache).unwrap(), v); // version mismatch remeasures
+        std::fs::write(&measurements, b"invalid").unwrap();
+        assert_eq!(scan_one(&photo, &cache).unwrap(), v);
+        std::fs::remove_file(v["thumb"].as_str().unwrap()).unwrap();
+        assert_eq!(scan_one(&photo, &cache).unwrap(), v);
+        assert!(Path::new(v["thumb"].as_str().unwrap()).is_file());
+        let img2 = image::RgbImage::from_pixel(120, 80, image::Rgb([250, 10, 30]));
+        std::fs::write(&photo, encode_jpeg_moz(&img2, 90).unwrap()).unwrap();
+        let changed = scan_one(&photo, &cache).unwrap();
+        assert_eq!(changed["w"], 120);
+        assert_eq!(changed["h"], 80);
+        assert_ne!(fingerprint(&photo).unwrap(), key);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

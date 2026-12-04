@@ -92,6 +92,14 @@ export async function installPiece({ dir, kind, version, srcDir, extra = {}, log
   const target = join(parent, String(version));
   const partial = `${target}.partial`;
   mkdirSync(parent, { recursive: true });
+  const before = readInstalled(dir);
+  const active = before[kind] && join(parent, String(before[kind]));
+  // Only reuse an engine when the actual installed tree matches, including modes and links.
+  if (kind === 'engine' && active && existsSync(active) && await treeHash(srcDir) === await treeHash(active)) {
+    log(`  ${kind} ${before[kind]} already matches; keeping it.`);
+    return active;
+  }
+  if (active === target && existsSync(target)) throw new Error(`${kind}: refusing to replace the active slot.`);
   rmSync(partial, { recursive: true, force: true });
 
   log(`  copying ${kind} ${version}…`);
@@ -106,7 +114,6 @@ export async function installPiece({ dir, kind, version, srcDir, extra = {}, log
   rmSync(target, { recursive: true, force: true });
   renameSync(partial, target);
 
-  const before = readInstalled(dir);
   writeInstalled(dir, { ...before, [kind]: version });
   prune(parent, version, before[kind]);
   return target;
