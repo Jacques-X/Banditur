@@ -969,3 +969,10 @@ Decided with Jacques.
 - **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
 - **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
+
+## 2026-12-06 — Colour labels removed from Kalendarju
+
+Decided with Jacques: "remove labels, they are kampanja now".
+- **A campaign gives the colour.** Events take their campaign's colour (neutral grey without one); the label list, its colour and show/hide toggles, the label picker on events and the Labels section of the side panel are gone, as are `cleanLabels`, `DEFAULT_LABELS` and the server's `PUT ?type=labels`, `calendar_settings` and `calendar_events.label` (migration `20261206_drop_labels.sql`, reference only).
+- **Lossy, on purpose.** The label list (names, colours, visibility) is dropped from the saved calendar the next time anything is saved. An event's old `label` text may stay in the stored row but nothing reads or shows it; no label was turned into a campaign, because a campaign needs a date range a label does not have. Events that were coloured only by a label turn grey until they are added to a campaign.
+- Xogħol's card colours (`TASK_LABELS`) are a different feature and stay.

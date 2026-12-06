@@ -5,21 +5,15 @@
 //   timed event   start/end = 'YYYY-MM-DDTHH:mm'
 //   all-day event start/end = 'YYYY-MM-DD', end exclusive
 
-export const LIMITS = { title: 120, label: 40, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80, caption: 2200, mediaName: 120, mediaUrl: 500 };
+export const LIMITS = { title: 120, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80, caption: 2200, mediaName: 120, mediaUrl: 500 };
 export const FREQS = ['daily', 'weekly', 'monthly', 'yearly'];
 export const MAX_EVENTS = 5000;
-export const MAX_LABELS = 30;
 export const MAX_CAMPAIGNS = 200;
 export const MAX_SLOTS = 5000;
 /** A planned post's progress: idea → draft → ready → scheduled (handed to the scheduler) → done (published). */
 export const SLOT_STATUSES = ['idea', 'draft', 'ready', 'scheduled', 'done'];
 /** Platforms a slot may name (src/platforms.js holds the full list; this is the server's copy). */
 export const SLOT_PLATFORMS = ['fb', 'ig', 'tt', 'web'];
-export const DEFAULT_LABELS = [
-  { name: 'Festa', color: '#C2410C', visible: true },
-  { name: 'Quddiesa', color: '#0F766E', visible: true },
-  { name: 'Prova', color: '#6D28D9', visible: true },
-];
 
 function dateOk(s) {
   const t = Date.parse(s + 'T00:00:00Z');
@@ -38,10 +32,8 @@ export function cleanEvent(input = {}) {
   const { start, end } = input;
   if (allDay ? !isDate(start) || !isDate(end) : !isWall(start) || !isWall(end)) return { error: 'Agħżel dati u ħinijiet validi.' };
   if (end <= start) return { error: 'It-tmiem irid ikun wara l-bidu.' };
-  const label = String(input.label ?? '').trim();
   const location = String(input.location ?? '').trim();
   const description = String(input.description ?? '').trim();
-  if (label.length > LIMITS.label) return { error: 'Il-label twila wisq.' };
   if (location.length > LIMITS.location) return { error: 'Il-post twil wisq.' };
   if (description.length > LIMITS.description) return { error: 'In-noti twal wisq.' };
   const campaign = linkOf(input.campaign);
@@ -51,7 +43,7 @@ export function cleanEvent(input = {}) {
   // The poster is a Google Drive file kept by its id and name (Drive keeps the file itself).
   const p = input.poster;
   const poster = p && typeof p.id === 'string' && p.id && p.id.length <= 200 ? { id: p.id, name: String(p.name ?? '').slice(0, 200) } : null;
-  return { event: { title, label, allDay, start, end, location, description, repeat, poster, campaign } };
+  return { event: { title, allDay, start, end, location, description, repeat, poster, campaign } };
 }
 
 function cleanRepeat(r, start) {
@@ -133,20 +125,6 @@ export function cleanSlot(input = {}) {
   if (mediaName.length > LIMITS.mediaName) return { error: 'L-isem tal-fajl twil wisq.' };
   const auto = input.auto === true;
   return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName, auto } };
-}
-
-/** The label list: names unique ignoring case, colours #rrggbb. → { labels } or { error }. */
-export function cleanLabels(labels) {
-  if (!Array.isArray(labels) || labels.length > MAX_LABELS) return { error: `Massimu ${MAX_LABELS} labels.` };
-  const seen = new Set(), clean = [];
-  for (const l of labels) {
-    const name = String(l?.name ?? '').trim();
-    if (!name || name.length > LIMITS.label) return { error: 'Isem tal-label mhux validu.' };
-    if (seen.has(name.toLowerCase())) return { error: `Il-label "${name}" teżisti diġà.` };
-    seen.add(name.toLowerCase());
-    clean.push({ name, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#830026', visible: l.visible !== false });
-  }
-  return { labels: clean };
 }
 
 export const validUuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
