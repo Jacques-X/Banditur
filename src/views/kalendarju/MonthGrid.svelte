@@ -4,6 +4,7 @@
   // begins); a day ahead with nothing planned, in a campaign week below its target,
   // gets an orange dot.
   import { DAYS } from '../../lib/format.js';
+  import Icon from '../../components/Icon.svelte';
   import { daysBetween, timeOf, weekday } from './model.js';
   let { weeks, day, today, month, items, bands = () => [], gaps = new Set(), onselect, onopen, onmove, onband } = $props();
 
@@ -53,10 +54,10 @@
               onclick={(e) => { e.stopPropagation(); onband?.(c); }}>{d === c.from || weekday(d) === 1 ? c.name : ''}</button>
           {/each}
           {#each list.slice(0, MAX) as it (it.key)}
-            <div class="chip" class:post={it.kind === 'post'} class:slot={it.kind === 'slot'} class:fixed={!it.movable} style:--c={it.color} role="button" tabindex="0"
+            <div class="chip" class:post={it.kind === 'post'} class:slot={it.kind === 'slot'} class:video={it.format === 'video'} class:poster={it.format === 'poster'} class:finished={it.finished} class:fixed={!it.movable} style:--c={it.color} role="button" tabindex="0"
               onpointerdown={(e) => down(e, it, d)} onpointermove={move} onpointerup={up} onpointercancel={cancel}
               onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onopen(it); } }}>
-              {#if !it.allDay && it.first === d}<span class="t">{timeOf(it.start)}</span>{/if}<span class="x">{it.title}</span>{#if it.kind === 'slot'}<span class="st">{it.status}</span>{/if}
+              {#if it.kind === 'slot' && it.format}<span class="fmt" title={it.format === 'video' ? 'Video' : 'Poster'}><Icon name={it.format === 'video' ? 'video' : 'image'} size={11} /></span>{/if}{#if !it.allDay && it.first === d}<span class="t">{timeOf(it.start)}</span>{/if}<span class="x">{it.title}</span>{#if it.kind === 'slot'}<span class="st">{it.status}</span>{/if}
             </div>
           {/each}
           {#if list.length > MAX}<button class="more" type="button" onclick={(e) => { e.stopPropagation(); onselect(d); }}>+{list.length - MAX} oħra</button>{/if}
@@ -83,8 +84,15 @@
   .band.first { margin-left: 0; border-top-left-radius: 4px; border-bottom-left-radius: 4px; border-left: 3px solid var(--c); }
   .band.last { margin-right: 0; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
   .band:hover { background: color-mix(in srgb, var(--c) 45%, transparent); }
-  .chip.slot { background: transparent; border: 1px dashed var(--c); border-left: 3px dotted var(--c); }
-  .chip .st { font-size: 9.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+  /* A post is a deliverable: solid in its campaign's colour. A poster is square-cornered, a video a pill. */
+  .chip.slot { background: var(--c); border-left: 0; color: #fff; font-weight: 600; border-radius: 3px; padding: 1px 6px; }
+  .chip.slot.video { border-radius: 999px; padding: 1px 8px; }
+  .chip.slot.finished { opacity: .6; }
+  .chip.slot .t { color: inherit; opacity: .85; }
+  .chip .fmt { display: inline-flex; align-self: center; flex-shrink: 0; }
+  .chip .st { font-size: 9.5px; font-weight: 700; color: inherit; opacity: .8; text-transform: uppercase; margin-left: auto; }
+  /* Events are the quieter layer. */
+  .chip:not(.slot):not(.post) { font-weight: 400; background: color-mix(in srgb, var(--c) 12%, transparent); }
   .num { font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
   .cell.today .num { background: var(--accent-fill); color: var(--on-accent); }
   .chip { display: flex; gap: 4px; align-items: baseline; font-size: 11.5px; line-height: 1.35; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) 18%, transparent); border-left: 3px solid var(--c); color: var(--fg); overflow: hidden; white-space: nowrap; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }

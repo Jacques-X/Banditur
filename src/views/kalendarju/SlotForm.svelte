@@ -5,7 +5,8 @@
   import { keys } from '../../lib/platform.js';
   import Icon from '../../components/Icon.svelte';
   import { PLATFORMS } from '../../platforms.js';
-  import { STATUS_NAMES, CONTENT_TYPES } from './campaigns.js';
+  import { STATUSES, STATUS_NAMES, CONTENT_TYPES, FORMATS, formatOf, typeOfFormat } from './campaigns.js';
+  import { missingForSchedule, MISSING_NAMES, scheduleRequest, SERVER_READY } from './scheduling.js';
   import { dayOf } from './model.js';
   import { autofocus, required } from '../../lib/formkeys.js';
 
@@ -13,7 +14,7 @@
   let { value, campaigns, events, owners = [], categories = [], onsave, onremove, oncard, onclose } = $props();
 
   // A copy to edit; the parent re-creates this component ({#key}) for another slot.
-  let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])] })));
+  let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])], caption: value.caption || '', media_url: value.media_url || '', media_name: value.media_name || '', auto: value.auto === true })));
   const isNew = untrack(() => !value.id);
   let err = $state('');
   function submit(e) {
@@ -31,6 +32,12 @@
       .sort((a, b) => (a.start < b.start ? 1 : -1));
   });
   const types = $derived([...new Set([...CONTENT_TYPES, ...categories])]);
+  const format = $derived(formatOf(f.category));
+  const setFormat = (id) => { f.category = format === id ? '' : typeOfFormat(id); };
+  // Ready for the scheduler: a caption, a linked file and a platform. Nothing is sent until the own server exists.
+  const missing = $derived(missingForSchedule(f));
+  const request = $derived(scheduleRequest($state.snapshot(f)));
+  const whenText = $derived(request ? `${+request.when.slice(8, 10)}/${+request.when.slice(5, 7)}/${request.when.slice(0, 4)} ${request.when.slice(11)}` : '');
   const toggle = (id) => { f.platforms = f.platforms.includes(id) ? f.platforms.filter((x) => x !== id) : [...f.platforms, id]; };
 </script>
 
@@ -44,8 +51,13 @@
     <div class="field"><label class="label" for="sl-day">Jum</label><input id="sl-day" class="input" type="date" bind:value={f.day} /></div>
     <div class="field"><label class="label" for="sl-time">Ħin <span class="muted">(mhux bilfors)</span></label><input id="sl-time" class="input" type="time" bind:value={f.time} /></div>
   </div>
+  <div class="field"><span class="label">Format</span>
+    <div class="seg" role="group" aria-label="Format">
+      {#each FORMATS as [id, label]}<button type="button" aria-pressed={format === id} onclick={() => setFormat(id)}><Icon name={id === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
+    </div>
+  </div>
   <div class="two">
-    <div class="field"><label class="label" for="sl-cat">Tip</label><input id="sl-cat" class="input" list="sl-cats" bind:value={f.category} placeholder="Poster, Reel…" maxlength="80" />
+    <div class="field"><label class="label" for="sl-cat">Tip <span class="muted">(jew ieħor)</span></label><input id="sl-cat" class="input" list="sl-cats" bind:value={f.category} placeholder="Countdown, Sponsor…" maxlength="80" />
       <datalist id="sl-cats">{#each types as t}<option value={t}></option>{/each}</datalist></div>
     <div class="field"><label class="label" for="sl-owner">Min jagħmlu</label><input id="sl-owner" class="input" list="sl-owners" bind:value={f.owner} placeholder="Isem" maxlength="60" />
       <datalist id="sl-owners">{#each owners as o}<option value={o}></option>{/each}</datalist></div>
@@ -60,7 +72,7 @@
   </div>
   <div class="field"><span class="label">Stat</span>
     <div class="seg" role="group" aria-label="Stat">
-      {#each ['idea', 'draft', 'ready', 'done'] as st}<button type="button" aria-pressed={f.status === st} onclick={() => (f.status = st)}>{STATUS_NAMES[st]}</button>{/each}
+      {#each STATUSES as st}<button type="button" aria-pressed={f.status === st} onclick={() => (f.status = st)}>{STATUS_NAMES[st]}</button>{/each}
     </div>
   </div>
   <div class="field"><label class="label" for="sl-camp">Kampanja</label>
@@ -73,11 +85,24 @@
       <option value="">L-ebda</option>
       {#each nearby as e (e.id)}<option value={e.id}>{e.title} · {dayOf(e.start)}</option>{/each}
     </select></div>
-  <div class="field"><label class="label" for="sl-notes">Noti</label><textarea id="sl-notes" class="textarea" rows="3" bind:value={f.notes} placeholder="Ideat, ritratti, min jagħmlu…"></textarea></div>
+  <div class="field"><label class="label" for="sl-notes">Noti għall-maker</label><textarea id="sl-notes" class="textarea" rows="3" bind:value={f.notes} placeholder="Ideat, ritratti, referenzi, x’irid jagħmel min jagħmlu…"></textarea></div>
+  <div class="field"><label class="label" for="sl-cap">Caption <span class="muted">({f.caption.length}/2200)</span></label><textarea id="sl-cap" class="textarea" rows="4" maxlength="2200" bind:value={f.caption} placeholder="It-test li joħroġ mal-post"></textarea></div>
+  <div class="field"><label class="label" for="sl-media">Fajl fuq id-Drive <span class="muted">({format === 'video' ? 'il-video' : 'il-poster'} lest)</span></label>
+    <input id="sl-media" class="input" type="url" bind:value={f.media_url} placeholder="https://drive.google.com/…" maxlength="500" />
+    {#if f.media_url}<input class="input" aria-label="Isem il-fajl" bind:value={f.media_name} placeholder="Isem il-fajl (mhux bilfors)" maxlength="120" />{/if}</div>
+  <div class="sched" class:ok={!missing.length}>
+    {#if missing.length}
+      <b>Għadu mhux lest għall-iskeda.</b> Nieqes: {missing.map((m) => MISSING_NAMES[m]).join(', ')}.
+    {:else}
+      <b>Lest għall-iskeda.</b> Joħroġ {whenText}{f.time ? '' : ' (ħin awtomatiku)'} fuq {f.platforms.map((p) => p.toUpperCase()).join(', ')}.
+    {/if}
+    <label class="check"><input type="checkbox" bind:checked={f.auto} />Skeda awtomatikament meta jkun lest</label>
+    {#if !SERVER_READY}<span class="muted small">L-iskedar jaħdem mas-server tagħna (għadu mhux hawn): għalissa xejn ma jintbagħat.</span>{/if}
+  </div>
   <div class="insp-actions">
     <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
-    {#if f.status !== 'done'}<button class="btn ghost" type="button" onclick={() => oncard($state.snapshot(f))} title="Kard f’Xogħol bit-titlu, min jagħmlu u d-data “lest sa”"><Icon name="grid" size={14} />Kard f’Xogħol</button>{/if}
+    {#if f.status !== 'done'}<button class="btn ghost" type="button" onclick={() => oncard($state.snapshot(f))} title="Kard fit-To-do bit-titlu, min jagħmlu u d-data “lest sa”"><Icon name="grid" size={14} />Kard fit-To-do</button>{/if}
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>
 </form>
@@ -89,6 +114,9 @@
   .hint { margin: -4px 0 0; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sched { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-sunken); font-size: 12.5px; }
+  .sched.ok { border-color: var(--ok, var(--line)); }
+  .insp :global(.seg) { flex-wrap: wrap; height: auto; }
   .plats { display: flex; gap: 6px; flex-wrap: wrap; }
   .plat { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
   .plat[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }

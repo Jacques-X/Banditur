@@ -1,12 +1,12 @@
 // The calendar's reactive state: the saved events and labels for the active profile, the chosen
 // view and day. The rules are in model.js. Everything is kept on this computer (local-store.js).
-import { app, ls, toast } from '../../lib/app.svelte.js';
+import { app, ls, toast, go } from '../../lib/app.svelte.js';
 import { maltaWall } from '../../lib/malta-time.js';
 import { createCalendarStore } from './local-store.js';
 import { addDays, addMonths, mondayOf, monthStart, monthGrid } from './model.js';
 
 export const store = createCalendarStore({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
-export const VIEWS = [['month', 'Xahar'], ['week', 'Ġimgħa'], ['day', 'Jum'], ['list', 'Lista'], ['plan', 'Kampanji']];
+export const VIEWS = [['month', 'Xahar'], ['week', 'Ġimgħa'], ['day', 'Jum'], ['list', 'Lista'], ['plan', 'Kampanji'], ['todo', 'To-do']];
 const OLD_NAMES = { dayGridMonth: 'month', timeGridWeek: 'week', timeGridDay: 'day', listMonth: 'list' };
 
 export const today = () => maltaWall().slice(0, 10);
@@ -56,6 +56,11 @@ export function rangeFor(view, day) {
 export function setView(v) {
   cal.view = v;
   ls.set('banditur_cal_view', v);
+}
+/** Open Kalendarju on its To-do tab (the Xogħol boards: tasks that are not posts). */
+export function openTodo() {
+  setView('todo');
+  go('kalendarju');
 }
 /** Previous / next page of the current view. */
 export function step(n) {

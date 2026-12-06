@@ -5,7 +5,7 @@
   // whatever its date and status.
   import Icon from '../../components/Icon.svelte';
   import { MONTHS_SHORT } from '../../lib/format.js';
-  import { campaignWeeks, emptyDays, runs, STATUS_NAMES, mix, perPlatform, byOwner, dueOf } from './campaigns.js';
+  import { campaignWeeks, emptyDays, runs, STATUS_NAMES, STATUSES, isPrepared, mix, perPlatform, byOwner, dueOf } from './campaigns.js';
   import { platformById } from '../../platforms.js';
   import { addDays, daysBetween } from './model.js';
 
@@ -24,7 +24,7 @@
   const people = $derived(byOwner(mine, today));
   const weekRows = $derived(campaignWeeks(campaign, dated));
   const gaps = $derived(runs(emptyDays(campaign, dated, today)));
-  const byStatus = $derived(['idea', 'draft', 'ready', 'done'].map((st) => [st, mine.filter((s) => s.status === st).length]));
+  const byStatus = $derived(STATUSES.map((st) => [st, mine.filter((s) => s.status === st).length]));
   const phase = $derived(today < campaign.from ? `Tibda fi ${daysBetween(today, campaign.from)} ijiem` : today > campaign.to ? 'Għaddiet' : `Jum ${daysBetween(campaign.from, today) + 1} minn ${length}`);
 </script>
 
@@ -77,7 +77,7 @@
     <div class="sec-h">Posts ippjanati ({mine.length})</div>
     {#each mine as s (s.id)}
       <button class="ev" type="button" onclick={() => onopenslot(s)}>
-        <span class="mono muted">{short(s.day)}{s.time ? ` ${s.time}` : ''}</span><span class="truncate">{s.title}{#if s.owner}<span class="muted small">&nbsp;· {s.owner}</span>{/if}</span>{#if s.status !== 'ready' && s.status !== 'done' && dueOf(s) < today}<span class="pill danger">Tard</span>{/if}<span class="pill {s.status === 'ready' ? 'ok' : s.status === 'draft' ? 'meta' : s.status === 'done' ? 'meta' : ''}">{STATUS_NAMES[s.status]}</span>
+        <span class="mono muted">{short(s.day)}{s.time ? ` ${s.time}` : ''}</span><span class="truncate">{s.title}{#if s.owner}<span class="muted small">&nbsp;· {s.owner}</span>{/if}</span>{#if !isPrepared(s) && dueOf(s) < today}<span class="pill danger">Tard</span>{/if}<span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'draft' ? 'meta' : s.status === 'done' ? 'meta' : ''}">{STATUS_NAMES[s.status]}</span>
       </button>
     {:else}
       <p class="muted small">Xejn ippjanat s’issa.</p>

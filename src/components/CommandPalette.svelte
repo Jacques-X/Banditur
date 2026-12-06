@@ -8,7 +8,7 @@
   import { awdjoOk } from '../lib/capabilities.svelte.js';
   import { projects } from '../lib/projects.svelte.js';
   import { openProject } from '../lib/handoff.svelte.js';
-  import { cal, eventsFor, today } from '../views/kalendarju/calendar.svelte.js';
+  import { cal, eventsFor, today, openTodo } from '../views/kalendarju/calendar.svelte.js';
 
   let { onclose } = $props();
   let q = $state('');
@@ -23,7 +23,7 @@
     const out = [
       { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
-      { title: 'Xogħol', hint: 'Screen', icon: 'grid', key: '2', keywords: 'boards tasks kanban gantt', rank: 0, run: run(() => go('xoghol')) },
+      { title: 'To-do', hint: 'Kalendarju', icon: 'grid', keywords: 'xoghol boards tasks kanban gantt kompiti', rank: 0, run: run(() => openTodo()) },
       ...TOOLS.map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: keys(`⌘${t.key}`), keywords: t.id === 'ritratti' ? 'marka watermark raw jpg ssortja' : '', rank: 0, run: run(() => openTool(t.id)) })),
       { title: 'Traskrittura', hint: 'Video', icon: 'captions', keywords: 'subtitles srt video', rank: 0, run: run(() => openTool('traskrittura')) },
       { title: 'Murtali', hint: 'Video → Reel', icon: 'video', keywords: 'murtali fireworks reel', rank: 0, run: run(() => openTool('murtali')) },
