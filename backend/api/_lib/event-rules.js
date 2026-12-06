@@ -5,14 +5,14 @@
 //   timed event   start/end = 'YYYY-MM-DDTHH:mm'
 //   all-day event start/end = 'YYYY-MM-DD', end exclusive
 
-export const LIMITS = { title: 120, label: 40, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80 };
+export const LIMITS = { title: 120, label: 40, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80, caption: 2200, mediaName: 120, mediaUrl: 500 };
 export const FREQS = ['daily', 'weekly', 'monthly', 'yearly'];
 export const MAX_EVENTS = 5000;
 export const MAX_LABELS = 30;
 export const MAX_CAMPAIGNS = 200;
 export const MAX_SLOTS = 5000;
-/** A planned post's progress; 'done' means a real post was scheduled from it. */
-export const SLOT_STATUSES = ['idea', 'draft', 'ready', 'done'];
+/** A planned post's progress: idea → draft → ready → scheduled (handed to the scheduler) → done (published). */
+export const SLOT_STATUSES = ['idea', 'draft', 'ready', 'scheduled', 'done'];
 /** Platforms a slot may name (src/platforms.js holds the full list; this is the server's copy). */
 export const SLOT_PLATFORMS = ['fb', 'ig', 'tt', 'web'];
 export const DEFAULT_LABELS = [
@@ -96,7 +96,10 @@ export function cleanCampaign(input = {}) {
 // A post that is planned but not made yet: a day, an optional time, the platforms, a status,
 // and links to a campaign and an event. Scheduling a post from it sets status 'done' + post_id.
 // `owner` is who prepares it (a name), `due` the day it must be ready by ('' = its own day),
-// `category` its type (Poster, Reel…; the same free text as a post's Kategorija).
+// `category` its type (Poster, Video…; the same free text as a post's Kategorija).
+// `notes` are for whoever makes the post; `caption` is the text that goes out with it;
+// `media_url` / `media_name` link the finished poster or video (a Drive link); `auto` asks for it
+// to be scheduled by itself once it has a caption and a file (needs the own server).
 /** → { slot } with only the stored fields, or { error } in Maltese. */
 export function cleanSlot(input = {}) {
   const title = String(input.title ?? '').trim();
@@ -122,7 +125,14 @@ export function cleanSlot(input = {}) {
   if (category.length > LIMITS.category) return { error: 'It-tip twil wisq.' };
   const due = String(input.due ?? '');
   if (due && !isDate(due)) return { error: 'Id-data “lest sa” mhix valida.' };
-  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category } };
+  const caption = String(input.caption ?? '').trim();
+  if (caption.length > LIMITS.caption) return { error: `Il-caption twila wisq (massimu ${LIMITS.caption}).` };
+  const mediaUrl = String(input.media_url ?? '').trim();
+  if (mediaUrl && (mediaUrl.length > LIMITS.mediaUrl || !/^https:\/\/\S+$/.test(mediaUrl))) return { error: 'Il-link tal-fajl irid jibda b’https://.' };
+  const mediaName = String(input.media_name ?? '').trim();
+  if (mediaName.length > LIMITS.mediaName) return { error: 'L-isem tal-fajl twil wisq.' };
+  const auto = input.auto === true;
+  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName, auto } };
 }
 
 /** The label list: names unique ignoring case, colours #rrggbb. → { labels } or { error }. */

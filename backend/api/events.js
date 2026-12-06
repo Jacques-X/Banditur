@@ -79,8 +79,8 @@ export const KINDS = {
   slot: {
     table: SLOTS, max: MAX_SLOTS, many: 'posts ippjanati', gone: 'Il-post ippjanat tneħħa.',
     clean: (b) => { const r = cleanSlot(b); return { item: r.slot, error: r.error }; },
-    toApp: (r) => ({ ...meta(r), title: r.title, day: r.day, time: r.time || '', platforms: r.platforms || [], status: r.status, campaign: r.campaign_id || '', event: r.event_id || '', notes: r.notes || '', post_id: r.post_id || '', owner: r.owner || '', due: r.due || '', category: r.category || '' }),
-    toRow: (s) => ({ title: s.title, day: s.day, time: s.time, platforms: s.platforms, status: s.status, campaign_id: s.campaign || null, event_id: s.event || null, notes: s.notes, post_id: s.post_id, owner: s.owner, due: s.due, category: s.category }),
+    toApp: (r) => ({ ...meta(r), title: r.title, day: r.day, time: r.time || '', platforms: r.platforms || [], status: r.status, campaign: r.campaign_id || '', event: r.event_id || '', notes: r.notes || '', post_id: r.post_id || '', owner: r.owner || '', due: r.due || '', category: r.category || '', caption: r.caption || '', media_url: r.media_url || '', media_name: r.media_name || '', auto: r.auto === true }),
+    toRow: (s) => ({ title: s.title, day: s.day, time: s.time, platforms: s.platforms, status: s.status, campaign_id: s.campaign || null, event_id: s.event || null, notes: s.notes, post_id: s.post_id, owner: s.owner, due: s.due, category: s.category, caption: s.caption, media_url: s.media_url, media_name: s.media_name, auto: s.auto }),
     order: 'day',
   },
 };

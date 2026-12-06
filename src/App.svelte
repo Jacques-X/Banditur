@@ -24,7 +24,6 @@
   import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
-    { key: 'xoghol', load: () => import('./views/Xoghol.svelte') },
     { key: 'tool:traskrittura', load: () => import('./views/Traskrittura.svelte') },
     { key: 'tool:murtali', load: () => import('./views/Murtali.svelte') },
     { key: 'tool:awdjo', load: () => import('./views/Awdjo.svelte') },
@@ -69,7 +68,7 @@
     if (!ready) return;
     let stop = false;
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 800));
-    const likely = ['kalendarju', 'xoghol'];
+    const likely = ['kalendarju'];
     const next = (i) => {
       if (stop || i >= likely.length) return;
       idle(async () => {
@@ -134,13 +133,13 @@
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
       if (tool) { e.preventDefault(); openTool(tool.id); return; }
-      const top = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' }[e.key];
+      const top = { 0: 'home', 1: 'kalendarju' }[e.key];
       if (top) { e.preventDefault(); if (top === 'home') openTool(null); else go(top); return; }
     }
     if (typing || mod || e.altKey) return;
     // Plain number keys switch tabs — but not inside Studio tools, where the editor uses them.
     if (app.view === 'studio' && app.tool) return;
-    const views = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' };
+    const views = { 0: 'home', 1: 'kalendarju' };
     if (views[e.key]) go(views[e.key]);
   }
 </script>

@@ -314,7 +314,7 @@ create table if not exists calendar_slots (
   day          text not null check (day ~ '^\d{4}-\d\d-\d\d$'),
   time         text not null default '' check (time = '' or time ~ '^\d\d:\d\d$'),
   platforms    text[] not null default '{}',
-  status       text not null default 'idea' check (status in ('idea', 'draft', 'ready', 'done')),
+  status       text not null default 'idea' check (status in ('idea', 'draft', 'ready', 'scheduled', 'done')),
   campaign_id  uuid references calendar_campaigns(id) on delete set null,
   event_id     uuid references calendar_events(id) on delete set null,
   notes        text not null default '' check (char_length(notes) <= 2000),
@@ -322,6 +322,10 @@ create table if not exists calendar_slots (
   owner        text not null default '' check (char_length(owner) <= 60),
   due          text not null default '' check (due = '' or due ~ '^\d{4}-\d\d-\d\d$'),
   category     text not null default '' check (char_length(category) <= 80),
+  caption      text not null default '' check (char_length(caption) <= 2200),
+  media_url    text not null default '' check (char_length(media_url) <= 500),
+  media_name   text not null default '' check (char_length(media_name) <= 120),
+  auto         boolean not null default false,
   revision     integer not null default 0,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
@@ -331,6 +335,12 @@ create index if not exists calendar_slots_profile on calendar_slots(profile_id, 
 alter table calendar_slots add column if not exists owner text not null default '' check (char_length(owner) <= 60);
 alter table calendar_slots add column if not exists due text not null default '' check (due = '' or due ~ '^\d{4}-\d\d-\d\d$');
 alter table calendar_slots add column if not exists category text not null default '' check (char_length(category) <= 80);
+alter table calendar_slots add column if not exists caption text not null default '' check (char_length(caption) <= 2200);
+alter table calendar_slots add column if not exists media_url text not null default '' check (char_length(media_url) <= 500);
+alter table calendar_slots add column if not exists media_name text not null default '' check (char_length(media_name) <= 120);
+alter table calendar_slots add column if not exists auto boolean not null default false;
+alter table calendar_slots drop constraint if exists calendar_slots_status_check;
+alter table calendar_slots add constraint calendar_slots_status_check check (status in ('idea', 'draft', 'ready', 'scheduled', 'done'));
 create unique index if not exists calendar_slots_request_id on calendar_slots(request_id) where request_id is not null;
 
 drop trigger if exists calendar_campaigns_revision on calendar_campaigns;

@@ -6,7 +6,10 @@
 // passed in as a list of day strings: the days of the planned posts (any status).
 import { addDays, daysBetween, mondayOf, shiftWall } from './model.js';
 
-export const STATUS_NAMES = { idea: 'Idea', draft: 'Abbozz', ready: 'Lest', done: 'Ippubblikat' };
+export const STATUSES = ['idea', 'draft', 'ready', 'scheduled', 'done'];
+export const STATUS_NAMES = { idea: 'Idea', draft: 'Abbozz', ready: 'Lest', scheduled: 'Skedat', done: 'Ippubblikat' };
+/** The maker is finished with it: Lest, Skedat (handed to the scheduler) or Ippubblikat. */
+export const isPrepared = (slot) => slot.status === 'ready' || slot.status === 'scheduled' || slot.status === 'done';
 /** Slots that still need work (a done slot, Ippubblikat, was marked as published by hand). */
 export const isOpen = (slot) => slot.status !== 'done';
 
@@ -107,7 +110,7 @@ export const dueOf = (slot) => slot.due || slot.day;
 export function comingDue(slots, today, days = 3) {
   const until = addDays(today, days);
   return slots
-    .filter((s) => isOpen(s) && s.status !== 'ready' && dueOf(s) <= until)
+    .filter((s) => isOpen(s) && !isPrepared(s) && dueOf(s) <= until)
     .map((s) => ({ slot: s, due: dueOf(s), late: dueOf(s) < today }))
     .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : (a.slot.time || '') < (b.slot.time || '') ? -1 : 1));
 }
@@ -118,7 +121,7 @@ export function byOwner(slots, today) {
     const k = s.owner || '';
     const r = m.get(k) || { owner: k, open: 0, late: 0 };
     r.open++;
-    if (s.status !== 'ready' && dueOf(s) < today) r.late++;
+    if (!isPrepared(s) && dueOf(s) < today) r.late++;
     m.set(k, r);
   }
   return [...m.values()].sort((a, b) => b.open - a.open || (a.owner === '' ? 1 : b.owner === '' ? -1 : a.owner.localeCompare(b.owner)));
@@ -126,7 +129,20 @@ export function byOwner(slots, today) {
 
 // ── Content mix ─────────────────────────────────────────────────────────────
 /** Suggested types for planned posts (free text: anything else is fine too). */
-export const CONTENT_TYPES = ['Poster', 'Reel', 'Story', 'Ritratti', 'Video', 'Avviż', 'Countdown', 'Sponsor', 'Grazzi', 'Wara l-kwinti'];
+export const CONTENT_TYPES = ['Avviż', 'Countdown', 'Sponsor', 'Grazzi', 'Ritratti', 'Wara l-kwinti'];
+
+// ── Poster or video ─────────────────────────────────────────────────────────
+/** The two formats a planned post is made in; the choice is stored as its type (`category`). */
+export const FORMATS = [['poster', 'Poster'], ['video', 'Video']];
+const VIDEO_TYPES = ['video', 'vidjo', 'reel'];
+const POSTER_TYPES = ['poster', 'avviż', 'avviz', 'countdown', 'sponsor', 'grazzi'];
+/** 'video', 'poster' or '' (another type, or none) from a post's type text, ignoring case. */
+export function formatOf(category) {
+  const c = String(category || '').trim().toLowerCase();
+  return VIDEO_TYPES.includes(c) ? 'video' : POSTER_TYPES.includes(c) ? 'poster' : '';
+}
+/** The type text written when the form's Poster / Video button is pressed. */
+export const typeOfFormat = (f) => (FORMATS.find(([id]) => id === f) || [])[1] || '';
 /**
  * Types of a set of planned posts: [{ name, count }], most first, the same type in any
  * letter case counted once (shown as first written); untyped ones last as name ''.

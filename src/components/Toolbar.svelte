@@ -15,7 +15,6 @@
   // Every screen is one click away. Labels fold into icons as the window narrows (see the CSS).
   const social = [
     { id: 'kalendarju', label: 'Kalendarju', icon: 'calendar', key: '1' },
-    { id: 'xoghol', label: 'Xogħol', icon: 'grid', key: '2' },
   ];
 
   // The tabs sit in the middle, so they fit when they are no wider than the bar minus twice the

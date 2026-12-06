@@ -14,13 +14,14 @@
   import CampaignForm from './kalendarju/CampaignForm.svelte';
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
-  import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES } from './kalendarju/campaigns.js';
-  import { app, toast, go } from '../lib/app.svelte.js';
+  import Xoghol from './Xoghol.svelte';
+  import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
+  import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
   import { MONTHS_SHORT as MS } from '../lib/format.js';
   import { board as xoghol, load as loadXoghol, addTask } from './xoghol/board.svelte.js';
   import { sortedColumns } from './xoghol/model.js';
-  import { cal, VIEWS, today, load, rangeFor, setView, step, colorOf, isVisible, createEvent, updateEvent, removeEvent, setLabels,
+  import { cal, VIEWS, today, load, openTodo, rangeFor, setView, step, colorOf, isVisible, createEvent, updateEvent, removeEvent, setLabels,
     setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
@@ -43,10 +44,15 @@
   const filterC = $derived(cal.campaign ? campaignOf(cal.campaign) : null);
   const shownCampaigns = $derived(filterC ? [filterC] : cal.campaigns);
   const slotColor = (s) => campaignOf(s.campaign)?.color || '#7B808A';
-  const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status] });
-  const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id)).map(slotItem));
+  // Posts are the main thing on the calendar. A Poster / Video filter narrows to one format
+  // (events are hidden while it is on).
+  let formatFilter = $state(ls.get('banditur_cal_format', ''));
+  const setFormatFilter = (f) => { formatFilter = formatFilter === f ? '' : f; ls.set('banditur_cal_format', formatFilter); };
+  const formatCount = (f) => cal.slots.filter((s) => formatOf(s.category) === f).length;
+  const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done' });
+  const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).map(slotItem));
   const eventItems = $derived(
-    occurrences(cal.events.filter((e) => isVisible(e.label) && (!filterC || e.campaign === filterC.id)), range[0], range[1]).map((o) => ({
+    formatFilter ? [] : occurrences(cal.events.filter((e) => isVisible(e.label) && (!filterC || e.campaign === filterC.id)), range[0], range[1]).map((o) => ({
       key: o.key, kind: 'event', ref: o, title: o.event.title, color: colorOf(o.event.label), start: o.start, end: o.end, allDay: o.allDay, first: o.first, last: o.last, movable: true, repeat: !!o.event.repeat,
     })),
   );
@@ -195,14 +201,14 @@
   // ── Planned posts (slots) ─────────────────────────────────────────────────
   let slotForm = $state(null); // the slot being edited (a copy), or null
   let slotKey = $state(0);
-  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category'];
+  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category', 'caption', 'media_url', 'media_name', 'auto'];
   const slotFields = (f) => Object.fromEntries(SLOT_FIELDS.map((k) => [k, f[k]]));
   function openSlot(s) { closePanels(); cal.day = s.day; slotForm = { ...s }; slotKey++; }
   function newSlot(day = cal.day) {
     closePanels();
     cal.day = day;
     const ev = occurrences(cal.events, day, addDays(day, 1))[0]?.event;
-    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '' };
+    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '', auto: false };
     slotKey++;
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
@@ -225,15 +231,15 @@
       slotForm = null;
     } catch (e) { toast(e.message, 'error'); }
   }
-  /** A card on the Xogħol board on screen (its first column): the planned post, who, and the ready-by day. */
+  /** A card on the To-do board on screen (its first column): the planned post, who, and the ready-by day. */
   async function cardFromSlot(f) {
     const s = storeSlot(f);
     if (!s) return;
     if (xoghol.profileId !== app.profileId || !xoghol.loaded) await loadXoghol(app.profileId);
     const cols = sortedColumns(xoghol.columns.filter((c) => c.board_id === xoghol.boardId));
-    if (!cols.length) { toast('Agħmel board f’Xogħol l-ewwel.', 'warn', { label: 'Xogħol', onClick: () => go('xoghol') }); return; }
+    if (!cols.length) { toast('Agħmel board fit-tab To-do l-ewwel.', 'warn', { label: 'To-do', onClick: () => openTodo() }); return; }
     const row = await addTask(cols[0].id, `Post: ${s.title}${s.owner ? ` (${s.owner})` : ''}`, { due_date: dueOf(s) });
-    if (row) toast(`Kard miżjuda f’“${cols[0].title}”.`, 'ok', { label: 'Iftaħ', onClick: () => go('xoghol') });
+    if (row) toast(`Kard miżjuda f’“${cols[0].title}”.`, 'ok', { label: 'Iftaħ', onClick: () => openTodo() });
   }
   const usedOwners = $derived([...new Set(cal.slots.map((s) => s.owner).filter(Boolean))].sort());
   const usedTypes = $derived([...new Set(cal.slots.map((s) => s.category).map((c) => (c || '').trim()).filter(Boolean))]);
@@ -248,7 +254,7 @@
       if (sl) openSlot(sl);
     });
   });
-  const daySlots = $derived(cal.slots.filter((s) => s.day === cal.day && (!filterC || s.campaign === filterC.id)).sort((a, b) => (a.time < b.time ? -1 : 1)));
+  const daySlots = $derived(cal.slots.filter((s) => s.day === cal.day && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).sort((a, b) => (a.time < b.time ? -1 : 1)));
 
   // ── Campaigns ─────────────────────────────────────────────────────────────
   let campaignForm = $state(null);
@@ -298,25 +304,35 @@
 <div class="cal">
   <section class="main">
     <div class="head">
-      <h1 class="title" title={title}>{title}</h1>
-      <div class="nav">
-        <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
-        <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
-        <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
-      </div>
+      {#if cal.view !== 'todo'}
+        <h1 class="title" title={title}>{title}</h1>
+        <div class="nav">
+          <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
+          <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
+          <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
+        </div>
+      {/if}
       <div class="seg" role="group" aria-label="Veduta">
         {#each VIEWS as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
       </div>
       <span class="spacer"></span>
-      {#if cal.campaigns.length}
+      {#if cal.campaigns.length && cal.view !== 'todo'}
         <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
           <option value="">Kampanji kollha</option>
           {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
         </select>
       {/if}
-      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
-      <button class="btn primary" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+      {#if cal.view !== 'todo'}
+        <div class="seg fmt" role="group" aria-label="Format">
+          {#each FORMATS as [f, label]}<button type="button" aria-pressed={formatFilter === f} onclick={() => setFormatFilter(f)} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})"><Icon name={f === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
+        </div>
+        <button class="btn primary" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
+        <button class="btn" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+      {/if}
     </div>
+    {#if cal.view === 'todo'}
+      <div class="todo"><Xoghol active={active && cal.view === 'todo'} /></div>
+    {:else}
     {#if cal.error}<div class="notice danger" role="status">Il-kalendarju maqsum ma setax jinqara: {cal.error}</div>{/if}
     {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
     {#if cal.view === 'month'}
@@ -329,8 +345,10 @@
       <TimeGrid {days} {items} today={todayStr} selected={cal.day} onselect={pick} onopen={openItem} onmove={moveItem} oncreate={(d, m) => openCreate(d, m)} />
     {/if}
     <p class="foot muted small">Ħin ta’ Malta</p>
+    {/if}
   </section>
 
+  {#if cal.view !== 'todo'}
   <aside class="side" aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
@@ -409,9 +427,9 @@
         <div class="sec-h">Ippjanati</div>
         {#each daySlots as s (s.id)}
           <button class="ev" type="button" onclick={() => openSlot(s)}>
-            <span class="bar dotted" style="border-color: {slotColor(s)}"></span>
-            <span class="ev-t"><b>{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>
+            <span class="bar" style="background: {slotColor(s)}"></span>
+            <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
+            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>
           </button>
         {:else}
           <p class="muted small">Xejn ippjanat.</p>
@@ -457,12 +475,14 @@
       </div>
     {/if}
   </aside>
+  {/if}
 </div>
 
 <style>
+  .todo { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -20px -16px; border-top: 1px solid var(--line); overflow: hidden; }
   .cal { overflow: hidden; display: flex; gap: 16px; height: 100%; min-height: 0; padding: 16px 20px; }
   .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .head { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+  .head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; min-width: 0; }
   .head > * { flex-shrink: 0; }
   .head .spacer { flex: 1 1 0; min-width: 0; }
   .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }

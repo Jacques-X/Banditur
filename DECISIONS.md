@@ -960,3 +960,12 @@ Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" 
 ## 2026-12-04 — Share portable checks and engine setup
 
 CI and release each call one Ubuntu JavaScript test job. The native CI jobs keep their own Vite, Rust, and Python checks on both platforms. CI builds each Windows trial artifact when that piece's inputs change and offers both on manual dispatch. Release still builds both platform packages and verifies the Windows ONNX Runtime CUDA provider before packaging. CI and release use the local builder's Python environment installer so Windows repairs use the same wheel pin.
+
+## 2026-12-06 — Kalendarju is for posts; Xogħol becomes its To-do tab; posts get a caption, a file and a scheduling check
+
+Decided with Jacques.
+- **Posts are the main layer.** A planned post is a deliverable, not an event: solid chip in its campaign's colour, a poster/video icon and shape, events drawn quieter, *Post* the primary button. Poster or video is stored in the existing type text (`category`) instead of a new column, so old data and the content mix keep working; Story is not a suggested type.
+- **No separate to-do list: Xogħol moves into Kalendarju as the To-do tab**, Gantt included (Board / Gantt switch kept). The toolbar's Xogħol tab and key `2` are gone; the stored data (`banditur_xoghol`) is untouched. Trade-off: one place for non-post tasks, but Xogħol is one click deeper.
+- **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
+- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
+- The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.

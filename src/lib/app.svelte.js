@@ -19,7 +19,7 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'xoghol', 'studio', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'studio', 'settings'];
 export const TOOLS = [
   { id: 'video', label: 'Video', desc: 'Traskrittura (subtitles) · Murtali (murtali → Reel) · Awdjo (vuċi nadifa)', icon: 'video', key: '3' }, // three screens: VIDEO_PARTS
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },

@@ -1,6 +1,7 @@
 <script>
   // List view: the days of the range that have something on them, one after the other.
   import { DAYS_LONG, MONTHS } from '../../lib/format.js';
+  import Icon from '../../components/Icon.svelte';
   import { addDays, timeOf, weekday } from './model.js';
   let { from, to, items, today, onopen, onselect } = $props();
 
@@ -25,8 +26,8 @@
         <button type="button" class="row" onclick={() => onopen(it)}>
           <span class="bar" style:background={it.color}></span>
           <span class="mono muted">{when(it, g.d)}</span>
-          <span class="ttl">{it.title}</span>
-          {#if it.kind === 'post'}<span class="tag">post</span>{/if}{#if it.kind === 'slot'}<span class="tag">ippjanat · {it.status}</span>{/if}
+          <span class="ttl">{#if it.kind === 'slot' && it.format}<Icon name={it.format === 'video' ? 'video' : 'image'} size={12} />{/if} {it.title}</span>
+          {#if it.kind === 'post'}<span class="tag">post</span>{/if}{#if it.kind === 'slot'}<span class="tag">{it.format === 'video' ? 'video' : it.format === 'poster' ? 'poster' : 'post'} · {it.status}</span>{/if}
           {#if it.repeat}<span class="tag">↻</span>{/if}
         </button>
       {/each}
