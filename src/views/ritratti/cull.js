@@ -309,15 +309,22 @@ export function matches(filter, st) {
     default: return true;
   }
 }
+/** Names of the photos the scan suggests removing (duplicates, out of focus) that have no manual choice yet. */
+export function suggestedNames(items, states) {
+  const names = [];
+  items.forEach((it, i) => { const st = states[i]; if (st && st.manual == null && (st.auto === 'duplicate' || st.auto === 'blurry')) names.push(it.name); });
+  return names;
+}
 export function chipCounts(states) {
   const c = { all: states.length, kept: 0, rejected: 0, duplicate: 0, blurry: 0 };
   for (const st of states) for (const f of FILTERS.slice(1)) if (matches(f, st)) c[f]++;
   return c;
 }
 /** Indices shown for a filter. The duplicates view keeps the members of a group next to each other. */
-export function visible(states, filter) {
+export function visible(states, filter, hideOff = false) {
   const idx = [];
-  states.forEach((st, i) => { if (matches(filter, st)) idx.push(i); });
+  // hideOff: the all-photos view leaves out what is not kept (the other chips still show it, to bring it back)
+  states.forEach((st, i) => { if (matches(filter, st) && !(hideOff && filter === 'all' && !isKept(st))) idx.push(i); });
   if (filter === 'duplicate' || filter === 'blurry') {
     // a group's members (even a kept best one is not listed) stay together, ordered by the group's first photo
     idx.sort((a, b) => (states[a].group < 0 ? a : states[a].group) - (states[b].group < 0 ? b : states[b].group) || a - b);
