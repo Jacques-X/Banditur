@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ham, groupDuplicates, bestOf, decide, brightGamma, exposureTable, EXPOSURE_POINTS, BRIGHT_MAX_EV, gammaOf, sliderOf, stepGamma, previewGamma, BLUR_LEVELS,
-  buildStates, isKept, chipCounts, visible, runSelection, applyEdit, serializeEdits, parseEdits, moveIndex, rangeBetween, gammaLabel,
+  buildStates, suggestedNames, isKept, chipCounts, visible, runSelection, applyEdit, serializeEdits, parseEdits, moveIndex, rangeBetween, gammaLabel,
   lookTables, lutsFromTables, applyLuts, isNeutralLook, lookKey, contrastCurve, previewLook, ownValues, hasOwnLook, setCover, cleanCover, emptyEdits, cleanLook,
 } from './cull.js';
 
@@ -380,4 +380,18 @@ test('index finds a 14-bit burst spread across all five bands and a transitive l
   const items = [mk('a', { taken: undefined }), mk('b', { hash: hex(spread), hash_v: flip(40), taken: undefined }),
     mk('c', { hash: hex(spread ^ 1n), hash_v: flip(40), taken: 100 }), mk('failed', { error: 'bad' })];
   assert.deepEqual(groupDuplicates(items), { groupOf: [0, 0, 0, -1], groups: [[0, 1, 2]] });
+});
+
+test('rejecting the suggested photos: only unchosen duplicates / blurry, then hidden from the all view', () => {
+  const items = [mk('a', { sharp: 90 }), mk('b', { sharp: 200 }), mk('c', { ...far(4), sharp: 10 }), mk('d', { ...far(5), sharp: 10 })];
+  const dec = decide(items, { dedupe: true, blur: 'normal' }); // a duplicate, b keep, c and d blurry
+  let edits = applyEdit({ manual: {}, gamma: {} }, ['d'], { manual: 'keep' }); // d is kept by hand: left alone
+  let st = buildStates(items, dec, edits);
+  assert.deepEqual(suggestedNames(items, st), ['a', 'c']);
+  edits = applyEdit(edits, suggestedNames(items, st), { manual: 'reject' });
+  st = buildStates(items, dec, edits);
+  assert.deepEqual(suggestedNames(items, st), []);
+  assert.deepEqual(visible(st, 'all'), [0, 1, 2, 3]);
+  assert.deepEqual(visible(st, 'all', true), [1, 3]);
+  assert.deepEqual(visible(st, 'rejected', true), [0, 2]);
 });

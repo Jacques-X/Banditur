@@ -9,7 +9,7 @@
   import { toast, openSettings } from '../../lib/app.svelte.js';
   import { scan, ensureScan, stopScan, checkpoint, edit, undo, saveCover } from './scan.svelte.js';
   import {
-    chipCounts, visible, isKept, previewGamma, previewLook, gammaOf, sliderOf, gammaLabel, stepGamma, lookTables, lookKey, isNeutralLook,
+    chipCounts, visible, suggestedNames, isKept, previewGamma, previewLook, gammaOf, sliderOf, gammaLabel, stepGamma, lookTables, lookKey, isNeutralLook,
     ownValues, hasOwnLook, signed, moveIndex, rangeBetween, SLIDER_MIN, SLIDER_MAX, SLIDER_STEP,
   } from './cull.js';
   import { photoCount } from './plan.js';
@@ -21,6 +21,7 @@
 
   const CHIPS = [['all', 'Kollha'], ['kept', 'Miżmuma'], ['rejected', 'Imwarrba'], ['duplicate', 'Duplikati'], ['blurry', 'Mċajpra']];
   let filter = $state('all');
+  let hideOff = $state(false); // the all-photos view leaves out the photos that are not kept
   let cursor = $state(-1);
   let anchor = $state(-1);
   let selected = $state.raw(new Set());
@@ -33,7 +34,7 @@
 
   const items = $derived(scan.items);
   const counts = $derived(chipCounts(states));
-  const vis = $derived(visible(states, filter));
+  const vis = $derived(visible(states, filter, hideOff));
   const cur = $derived(cursor >= 0 && cursor < items.length ? cursor : -1);
   const pos = $derived(vis.indexOf(cur));
   const gOf = (i) => previewGamma(items[i], states[i]?.gamma ?? null, bright);
@@ -154,6 +155,14 @@
   }
 
   const badge = (st) => (st.auto === 'error' ? 'Żball' : st.manual === 'reject' ? 'Imwarrab' : !isKept(st) ? (st.auto === 'duplicate' ? 'Duplikat' : 'Mċajpar') : '');
+  const suggested = $derived(suggestedNames(items, states));
+  /** One click: reject every suggested duplicate and blurry photo (⌘Z brings them back) and stop showing them in Kollha. */
+  function rejectSuggested() {
+    if (!suggested.length) return;
+    checkpoint();
+    edit(suggested, { manual: 'reject' });
+    hideOff = true;
+  }
   const pct = $derived(scan.total ? Math.round((scan.count / scan.total) * 100) : 0);
 </script>
 
@@ -259,6 +268,10 @@
       {#each CHIPS as [f, label]}
         <button class="chip" type="button" aria-pressed={filter === f} onclick={() => { filter = f; }}>{label} {counts[f]}</button>
       {/each}
+      <span class="spacer"></span>
+      <button class="btn sm" type="button" disabled={!suggested.length} onclick={rejectSuggested}
+        title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</button>
+      <label class="check small"><input type="checkbox" bind:checked={hideOff} />Aħbi l-imwarrba</label>
     </div>
     <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Ritratti">
       {#each vis as i (items[i].path)}
@@ -287,7 +300,7 @@
   .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
   .scanbar { display: flex; align-items: center; gap: 12px; }
   .grow { flex: 1; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; padding: 2px; }
   .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--muted); font-size: 11px;
     content-visibility: auto; contain-intrinsic-size: 140px 128px; }
