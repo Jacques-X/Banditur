@@ -7,11 +7,13 @@
 //   release/engine.zip        sidecar-dist/transcribe-bundle/        (contents at the root)
 //   release/Banditur.app.zip  the built Banditur.app                 (Banditur.app at the root)
 //   release/manifest.json     version, tag, coreApi, notes, and per piece fingerprint, asset, bytes, sha256
+//   release/engine-files.json the engine's file list for delta updates (scripts/lib/engine-files.mjs); optional
 // Windows:
 //   release/ui.zip                            dist/ (the same interface; the publish step keeps the Mac's copy, see `merge`)
 //   release/engine-windows-x86_64.zip         sidecar-dist/transcribe-bundle/ (contents at the root; below 2 GiB or it fails)
 //   release/Banditur-setup-windows-x86_64.exe the NSIS installer from src-tauri/target/release/bundle/nsis/
 //   release/manifest-windows-x86_64.json      the same shape as manifest.json
+//   release/engine-files-windows-x86_64.json  the engine's file list
 //
 // node scripts/release-pack.mjs merge <macDir> <windowsDir> <outDir> — the publish job: checks both packs against their
 // manifests, keeps the Mac's ui.zip (the Windows manifest is pointed at it), writes the final set of assets into outDir.
@@ -25,8 +27,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT, fingerprintAll } from './lib/pieces.mjs';
 import { readCoreApi } from './lib/components.mjs';
+import { buildEngineList } from './lib/engine-files.mjs';
 import {
-  MAC, adoptSharedUi, assetsFor, buildManifest, checkAssetSize, checkPlatform, checkTag, manifestName, platformFromNode,
+  MAC, adoptSharedUi, assetsFor, buildManifest, checkAssetSize, checkPlatform, checkTag, engineFilesName, manifestName, platformFromNode,
 } from './lib/release.mjs';
 
 const sha256File = (path) => new Promise((ok, fail) => {
@@ -100,9 +103,22 @@ export async function pack({ root = ROOT, tag, out = join(root, 'release'), plat
     checkAssetSize(ASSETS[piece], bytes);
     files[piece] = { bytes, sha256: await sha256File(path) };
   }
+  // The engine's file list lets the app download only the files that changed. It is an extra: if it cannot be made the
+  // release still ships and the app takes the whole zip (a loud warning, not a failure).
+  let engineFiles;
+  try {
+    const list = await buildEngineList({
+      engineDir: sources.engine, zipPath: join(out, ASSETS.engine), zip: { asset: ASSETS.engine, ...files.engine },
+    });
+    const text = `${JSON.stringify(list)}\n`;
+    writeFileSync(join(out, engineFilesName(platform)), text);
+    engineFiles = { bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') };
+  } catch (e) {
+    console.warn(`::warning::No engine file list (delta updates off for this release): ${e.message}`);
+  }
   const manifest = buildManifest({
     platform, version, tag, coreApi: readCoreApi(root), notes: tagNotes(root, tag),
-    fingerprints: await fingerprintAll({ root, platform: win ? 'win32' : 'darwin' }), files,
+    fingerprints: await fingerprintAll({ root, platform: win ? 'win32' : 'darwin' }), files, engineFiles,
   });
   writeFileSync(join(out, manifestName(platform)), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
@@ -111,9 +127,11 @@ export async function pack({ root = ROOT, tag, out = join(root, 'release'), plat
 /** Check that every piece of `manifest` is in `dir` with its recorded size and checksum. */
 async function verifyPack(dir, manifest) {
   for (const p of Object.values(manifest.pieces)) {
-    const path = join(dir, p.asset);
-    if (!existsSync(path) || statSync(path).size !== p.bytes || (await sha256File(path)) !== p.sha256) {
-      throw new Error(`${path} is missing or does not match its manifest.`);
+    for (const a of [p, p.files].filter(Boolean)) {
+      const path = join(dir, a.asset);
+      if (!existsSync(path) || statSync(path).size !== a.bytes || (await sha256File(path)) !== a.sha256) {
+        throw new Error(`${path} is missing or does not match its manifest.`);
+      }
     }
   }
 }
@@ -140,6 +158,11 @@ export async function merge({ mac, windows, out }) {
     const a = winFinal.pieces[piece].asset;
     copyFileSync(join(windows, a), join(out, a));
     names.push(a);
+  }
+  // The engines' file lists (when a pack has one), each next to its zip.
+  for (const m of [macManifest, winFinal]) {
+    const list = m.pieces.engine.files?.asset;
+    if (list) { copyFileSync(join(m === macManifest ? mac : windows, list), join(out, list)); names.push(list); }
   }
   copyFileSync(join(mac, manifestName(MAC)), join(out, manifestName(MAC)));
   writeFileSync(join(out, manifestName(WIN)), `${JSON.stringify(winFinal, null, 2)}\n`);

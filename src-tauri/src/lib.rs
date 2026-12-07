@@ -5,6 +5,7 @@ mod fireworks;
 mod ui_loader;
 mod image_processor;
 mod jpeg;
+mod engine_delta;
 mod models;
 mod one_shot;
 mod platform;
