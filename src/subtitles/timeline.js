@@ -107,6 +107,29 @@ export function createTimeline({ root, video, getDoc, getSel, getTarget, onSelec
     }
   }
 
+  /** Draw only the blocks of an edit that replaced `removed` cues at `at` with `inserted` new ones. */
+  function patchBlocks({ at, removed, inserted }) {
+    const { cues } = getDoc();
+    const n = cues.length;
+    const blocks = lane.children;
+    if (blocks.length !== n - inserted + removed) { renderBlocks(); return; }
+    const sel = getSel();
+    const target = getTarget();
+    inner.style.width = `${Math.ceil(xOf(duration()) + 40)}px`;
+    const from = Math.max(0, at - 1), to = Math.min(n - 1, at + inserted);   // the neighbours too (issues, ticks)
+    const html = [];
+    for (let i = from; i <= to; i++) html.push(blockHtml(cues[i], i, sel, target));
+    const oldTo = Math.min(blocks.length - 1, at + removed);
+    const after = oldTo + 1 < blocks.length ? blocks[oldTo + 1] : null;
+    for (let k = oldTo; k >= from; k--) blocks[k]?.remove();
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html.join('');
+    lane.insertBefore(tpl.content, after);
+    if (inserted !== removed) for (let i = to + 1; i < n; i++) blocks[i].dataset.i = i;
+    markedSel = sel;
+    markClasses();
+  }
+
   let markedSel = -1;
   function markClasses() {
     const sel = getSel();
@@ -395,6 +418,7 @@ export function createTimeline({ root, video, getDoc, getSel, getTarget, onSelec
   return {
     render: renderBlocks,
     update: updateBlocks,
+    patch: patchBlocks,
     mark: markClasses,
     setPeaks(p) { peaks = p && p.peaks ? { rate: p.rate || 50, peaks: p.peaks } : null; drawWave(); },
     get hasPeaks() { return !!peaks?.peaks?.length; },

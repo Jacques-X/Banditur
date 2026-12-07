@@ -657,10 +657,32 @@ const staticScale = k => `\\fscx${pct(k)}\\fscy${pct(k)}`;
  * @param look  look settings (normalised here)
  * @param size  { width, height } of the target video (PlayRes)
  */
-export function buildAss(cues, lookIn, { width = 1920, height = 1080, title = 'Banditur', endCard = null, layer = 'all' } = {}) {
+export function buildAss(cues, lookIn, opts = {}) {
+  return prepareAss(cues, lookIn, opts).build(opts.layer ?? 'all');
+}
+
+/**
+ * The caption layout shared by every .ass file of one export (rotation, each caption's look and layout, word
+ * slots and line breaks), worked out once. `build(layer)` then writes the file for 'all', 'front' or 'behind';
+ * the behind-speaker export asks for two layers and no longer lays the captions out twice.
+ */
+export function prepareAss(cues, lookIn, { width = 1920, height = 1080, title = 'Banditur', endCard = null } = {}) {
   const globalLook = normalizeLook(lookIn);
   const L = layoutFor(globalLook, width, height);
-  const LG = L;
+  const items = withRotation(cues, globalLook).filter(cue => cue.words.length).map(cue => {
+    const look = effectiveLook(cue, globalLook);
+    const CL = layoutFor(look, width, height);   // per cue: the big line has its own size and position
+    return {
+      cue, look, L: CL,
+      base: inlineColor(look.color), accent: inlineColor(look.accent), pillText: inlineColor(look.pillText),
+      slots: wordSlots(cue), lines: cueLines(cue, look, CL.maxChars),
+    };
+  });
+  return { build: layer => writeAss(items, globalLook, L, { width, height, title, endCard, layer }) };
+}
+
+function writeAss(items, globalLook, GL, { width, height, title, endCard, layer }) {
+  const L = GL;   // the video-wide layout; each caption below has its own `L`
   const bold = globalLook.bold ? -1 : 0;
   const font = globalLook.font.replace(/,/g, ' ');
   const style = (name, primary, outlineCol, backCol, borderStyle, outline, shadow) =>
@@ -695,20 +717,15 @@ export function buildAss(cues, lookIn, { width = 1920, height = 1080, title = 'B
     out.push(`Dialogue: ${layer},${assTime(s)},${assTime(e)},${styleName},,0,0,0,,${text}`);
   };
 
-  for (const cue of withRotation(cues, globalLook)) {
-    if (!cue.words.length) continue;
-    const look = effectiveLook(cue, globalLook);
+  for (const item of items) {
+    const { cue, look, L, base, accent, pillText } = item;
     // layers for the export with the speaker in between: 'behind' = only the captions behind the speaker,
     // 'front' = all the others (and the end card); 'all' = everything in one file
     if (layer === 'behind' ? !look.behind : layer === 'front' && look.behind) continue;
-    const L = layoutFor(look, width, height);   // per cue: the big line has its own size and position
-    const base = inlineColor(look.color);
-    const accent = inlineColor(look.accent);
-    const pillText = inlineColor(look.pillText);
     const wordText = w => assEscape(displayText(w.text, look));
-    const { start, end, b, fill } = wordSlots(cue);
+    const { start, end, b, fill } = item.slots;
     const durMs = (end - start) * 1000;
-    const { lines, size: lineSize, key: tierKey, keyLine } = cueLines(cue, look, L.maxChars);
+    const { lines, size: lineSize, key: tierKey, keyLine } = item.lines;
     let lineExtra = null;   // 'rise': extra tags at the start of a tier line (the keyword line's scale)
     const lineOf = new Map();
     lines.forEach((l, li) => l.forEach(k => lineOf.set(k, li)));
@@ -766,7 +783,7 @@ export function buildAss(cues, lookIn, { width = 1920, height = 1080, title = 'B
       // a caption with its own look: everything the shared style sets is restated inline
       if (look.font !== globalLook.font) head += `\\fn${look.font.replace(/[,{}\\]/g, ' ')}`;
       if (look.bold !== globalLook.bold) head += `\\b${look.bold ? 1 : 0}`;
-      if (cue.style === PUNCH || L.fontSize !== LG.fontSize || L.outline !== LG.outline || L.shadow !== LG.shadow) {
+      if (cue.style === PUNCH || L.fontSize !== GL.fontSize || L.outline !== GL.outline || L.shadow !== GL.shadow) {
         head += `\\fs${L.fontSize}\\bord${L.outline}\\shad${L.shadow}`;
       }
       if (look.color !== globalLook.color) head += `\\1c${base}`;

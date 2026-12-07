@@ -8,9 +8,10 @@
 // Anything else returns null and the caller says it cannot be used.
 
 import { basename, dirname } from './paths.js';
+import { RAW_EXT } from './raw-ext.js';
 
 export const MEDIA_EXT = ['mp4', 'mov', 'mp3', 'wav'];
-export const RAW_EXT = ['arw', 'cr2', 'cr3', 'nef', 'orf', 'rw2', 'dng', 'raf'];
+export { RAW_EXT };
 export const PHOTO_EXT = ['jpg', 'jpeg', 'png', 'webp'];
 
 const name = basename;

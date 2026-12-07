@@ -13,7 +13,7 @@
 //     with a manual brightness, and a warmth / contrast per photo that has one (all by file name). Without a scan (`cull`
 //     null) it behaves as before, with Rust deciding
 
-export const RAW_EXT = ['arw', 'cr2', 'cr3', 'nef', 'orf', 'rw2', 'dng', 'raf'];
+export { RAW_EXT };
 export const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'bmp', 'webp'];
 
 const ext = (p) => (p.match(/\.([^./\\]+)$/)?.[1] || '').toLowerCase();
@@ -37,6 +37,7 @@ export function sourceOf({ raw, images }, use) {
 
 import { BLUR_LEVELS } from './cull.js';
 import { basename, join } from '../../lib/paths.js';
+import { RAW_EXT } from '../../lib/raw-ext.js';
 /** "Neħħi l-mċajpra": the sharpness limit for each level (see sharpness() in image_processor.rs); the numbers live in cull.js. */
 export { BLUR_LEVELS };
 

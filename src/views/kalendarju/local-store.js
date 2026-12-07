@@ -4,7 +4,7 @@
 // module for api('/api/events', …) and nothing else. Same idea as xoghol/local-store.js.
 // Events, campaigns and slots (planned posts) are per profile. (Colour labels are gone: a campaign gives the colour.)
 // Tested in local-store.test.mjs.
-import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS } from '../../../backend/api/_lib/event-rules.js';
+import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS } from '../../../shared/event-rules.js';
 
 export { MAX_EVENTS };
 export const STORAGE_KEY = 'banditur_calendar';
@@ -13,21 +13,32 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export function createCalendarStore(storage, { newId = () => crypto.randomUUID(), now = () => new Date().toISOString() } = {}) {
+  // The document is parsed once per distinct stored text: a screen that asks for the list after every save no
+  // longer parses it again. `last` is dropped whenever a write fails, so a half-applied change never outlives it.
+  let last = null; // { raw, db }
   function read() {
+    let raw = null;
+    try { raw = storage.getItem(STORAGE_KEY); } catch { /* unreadable: start empty */ }
+    if (last && last.raw === raw) return last.db;
+    let db = { version: 1, events: [], campaigns: [], slots: [] };
     try {
-      const d = JSON.parse(storage.getItem(STORAGE_KEY) || 'null');
+      const d = JSON.parse(raw || 'null');
       if (d && Array.isArray(d.events))
-        return {
+        db = {
           version: 1, events: d.events,
           campaigns: Array.isArray(d.campaigns) ? d.campaigns : [], slots: Array.isArray(d.slots) ? d.slots : [],
         };
     } catch { /* unreadable: start empty rather than crash */ }
-    return { version: 1, events: [], campaigns: [], slots: [] };
+    last = { raw, db };
+    return db;
   }
   function write(db) {
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(db));
+      const raw = JSON.stringify(db);
+      storage.setItem(STORAGE_KEY, raw);
+      last = { raw, db };
     } catch {
+      last = null;
       throw fail(507, 'Ma stajtx nissejvja l-kalendarju fuq dan il-kompjuter (spazju jew permess).');
     }
   }

@@ -18,6 +18,20 @@ export function needsAttention(status) {
 }
 
 /**
+ * Ask at launch? Only the first check that finds an update (or a staged one), and only once per launch:
+ * `asked` is the version already asked about this launch ('' = none yet).
+ */
+export function shouldPrompt(status, asked = '') {
+  if (asked) return false;
+  return needsAttention(status) && !!status.latest;
+}
+
+/** The release notes as lines for the prompt: trimmed, no empty lines, a leading "- " or "* " dropped. → string[] */
+export function noteLines(notes) {
+  return String(notes || '').split('\n').map((l) => l.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
+}
+
+/**
  * The one state the card shows, most important first:
  * running | unconfigured | pending | available | offline | current
  */

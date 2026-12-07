@@ -35,13 +35,23 @@ import awdjo_chunks as ch
 NO_AUDIO = "Dan il-fajl m'għandux ħoss."
 NO_MODEL = "Il-model tal-Awdjo mhux imniżżel (Settings → Components)."
 
+def _load_formats():
+    """sidecar/awdjo-formats.json (bundled next to the modules): the one list of output containers and sound codecs,
+    shared with the interface (views/awdjo/awdjo.js) and the native check (awdjo.rs)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (getattr(sys, "_MEIPASS", None), here):
+        path = os.path.join(base, "awdjo-formats.json") if base else None
+        if path and os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    raise RuntimeError("awdjo-formats.json is missing from the engine.")
+
+
+_FORMATS = _load_formats()
 # output extension → (ffmpeg muxer, audio codec args). The MP4 family cannot carry PCM reliably, so it gets AAC.
 AUDIO_OUT = {
-    "mov": ("mov", ["-c:a", "pcm_s24le"]),
-    "mxf": ("mxf", ["-c:a", "pcm_s24le"]),
-    "wav": ("wav", ["-c:a", "pcm_s24le"]),
-    "mp4": ("mp4", ["-c:a", "aac", "-b:a", "320k"]),
-    "m4v": ("mp4", ["-c:a", "aac", "-b:a", "320k"]),
+    ext: (spec["muxer"], list(_FORMATS["codecs"][spec["codec"]]["args"]))
+    for ext, spec in _FORMATS["outputs"].items()
 }
 
 
@@ -134,6 +144,39 @@ def load_enhancer(model_dir, backend=None):
         raise RuntimeError("L-engine ma jinkludix MLX. Aġġorna l-engine (Settings → Components).")
     _status("Qed intella' l-model…")
     return MlxEnhancer(load_model(model_dir), mx)
+
+
+class ModelCache:
+    """Keeps one loaded enhancer between the files of a queue and lets it go after `idle` seconds unused.
+
+    Not used by the app yet: `scripts/bench-awdjo-queue.py` measures what it would save on a real Mac
+    (DECISIONS.md, 2026-12-07). `clock` and `loader` are swapped in by the tests."""
+
+    def __init__(self, idle=60.0, loader=None, clock=time.monotonic):
+        self.idle, self.clock = idle, clock
+        self.loader = loader or load_enhancer
+        self.model = self.key = self.used = None
+        self.loads = 0
+
+    def get(self, model_dir, backend=None):
+        backend = backend or awdjo_backend()
+        self.expire()
+        if self.model is None or self.key != (model_dir, backend):
+            self.release()
+            self.model, self.key = self.loader(model_dir, backend), (model_dir, backend)
+            self.loads += 1
+        self.used = self.clock()
+        return self.model
+
+    def expire(self):
+        """Drop the model when it has been idle for too long; True if it was dropped."""
+        if self.model is not None and self.clock() - self.used >= self.idle:
+            self.release()
+            return True
+        return False
+
+    def release(self):
+        self.model = self.key = self.used = None
 
 
 class MlxEnhancer:

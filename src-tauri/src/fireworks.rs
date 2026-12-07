@@ -3,71 +3,36 @@
 // The work lives in the transcription sidecar's one-shot modes (see
 // sidecar/fireworks.py and sidecar/fireworks_render.py): it measures the
 // sound of a video, cuts thumbnails, and renders the 16:9 / 9:16 exports with
-// the same bundled ffmpeg. This module writes the job file, spawns the
-// sidecar, forwards its JSON lines to the webview as `fireworks-update`
-// events (each carries the request id), and lets the UI cancel.
+// the same bundled ffmpeg. This module checks each request and hands it to
+// the shared runner (`one_shot.rs`), which forwards the sidecar's JSON lines to the
+// webview as `fireworks-update` events (each carries the request id) and lets the UI cancel.
 //
 // One analysis/export at a time (they share `FireworksState`); thumbnails are
 // short and run unattached.
 
+use crate::one_shot::{self, Contract};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_shell::process::CommandChild;
 
 pub(crate) struct FireworksState {
     pub(crate) child: std::sync::Mutex<Option<CommandChild>>,
 }
+one_shot::job_slot!(FireworksState);
 
 const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża l-Murtali.";
+const CONTRACT: Contract = Contract {
+    event: "fireworks-update",
+    name: "fireworks",
+    with_id: true,
+    old_engine_flag: Some("--fireworks"),
+    stopped_text: OLD_ENGINE,
+    stopped_after_end: false,
+};
 
-fn emit_value(app: &AppHandle, id: &str, mut val: serde_json::Value) {
-    if let Some(obj) = val.as_object_mut() {
-        obj.insert("id".to_string(), serde_json::Value::String(id.to_string()));
-    }
-    app.emit("fireworks-update", val).ok();
-}
-
-/// Forward one stdout line. Returns true when it ended the job (done / error / cancelled).
-fn emit_line(app: &AppHandle, id: &str, line: &str) -> bool {
-    let line = line.trim();
-    if line.is_empty() {
-        return false;
-    }
-    match serde_json::from_str::<serde_json::Value>(line) {
-        Ok(mut val) => {
-            let kind = val["type"].as_str().unwrap_or("").to_string();
-            // An engine without these modes treats the flag as a file name.
-            if kind == "error"
-                && val["message"]
-                    .as_str()
-                    .map(|m| m.contains("--fireworks"))
-                    .unwrap_or(false)
-            {
-                val["message"] = serde_json::Value::String(OLD_ENGINE.to_string());
-            }
-            emit_value(app, id, val);
-            kind == "done" || kind == "error" || kind == "cancelled"
-        }
-        Err(_) => {
-            eprintln!("[fireworks stdout] {line}");
-            false
-        }
-    }
-}
-
-fn job_dir() -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    std::env::temp_dir().join(format!("banditur-fireworks-{}-{nanos}", std::process::id()))
-}
-
-/// Write `job` to a temp file and run `transcribe <flag> <job.json>`, forwarding its output.
-/// With `attach` the child is kept in `FireworksState` (so it can be cancelled and blocks a
-/// second job); the sidecar treats a closed stdin as "cancel", so the child is kept alive
-/// either way until it ends.
+/// Run `transcribe <flag> <job.json>` through the shared runner (`one_shot.rs`). With `attach` the child is
+/// kept in `FireworksState`, so it can be cancelled and blocks a second job.
 fn spawn_job(
     app: &AppHandle,
     flag: &str,
@@ -75,81 +40,7 @@ fn spawn_job(
     request_id: String,
     attach: bool,
 ) -> Result<(), String> {
-    let dir = job_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let job_path = dir.join("job.json");
-    std::fs::write(&job_path, job.to_string()).map_err(|e| e.to_string())?;
-
-    let cmd = crate::components::sidecar_command(app)?
-        .args([flag.to_string(), job_path.to_string_lossy().into_owned()]);
-    let (mut rx, child) = cmd.spawn().map_err(|e| e.to_string())?;
-    let mut held = Some(child);
-    if attach {
-        if let Some(c) = held.take() {
-            app.state::<FireworksState>().child.lock().unwrap().replace(c);
-        }
-    }
-
-    let app2 = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let _held = held; // unattached children stay alive until the task ends
-        let mut buf = String::new();
-        let mut finished = false;
-        while let Some(event) = rx.recv().await {
-            match event {
-                CommandEvent::Stdout(bytes) => {
-                    buf.push_str(&String::from_utf8_lossy(&bytes));
-                    while let Some(pos) = buf.find('\n') {
-                        let line: String = buf.drain(..=pos).collect();
-                        if emit_line(&app2, &request_id, &line) {
-                            finished = true;
-                        }
-                    }
-                }
-                CommandEvent::Stderr(bytes) => {
-                    let line = String::from_utf8_lossy(&bytes).trim().to_string();
-                    if !line.is_empty() {
-                        eprintln!("[fireworks stderr] {line}");
-                    }
-                }
-                CommandEvent::Error(e) => {
-                    emit_value(
-                        &app2,
-                        &request_id,
-                        serde_json::json!({ "type": "error", "message": e }),
-                    );
-                    finished = true;
-                }
-                CommandEvent::Terminated(status) => {
-                    if !buf.trim().is_empty() {
-                        if emit_line(&app2, &request_id, &buf) {
-                            finished = true;
-                        }
-                        buf.clear();
-                    }
-                    // The sidecar reports its own errors and exits 0; a non-zero code
-                    // means it crashed (or is an older engine without this mode).
-                    if status.code != Some(0) && !finished {
-                        emit_value(
-                            &app2,
-                            &request_id,
-                            serde_json::json!({
-                                "type": "error",
-                                "message": format!("{OLD_ENGINE} (kodiċi {:?})", status.code),
-                            }),
-                        );
-                    }
-                    break;
-                }
-                _ => {}
-            }
-        }
-        if attach {
-            app2.state::<FireworksState>().child.lock().unwrap().take();
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    });
-    Ok(())
+    one_shot::spawn::<FireworksState>(app, &CONTRACT, flag, one_shot::new_job_dir(&CONTRACT)?, job, request_id, attach)
 }
 
 fn check_source(path: &str) -> Result<(), String> {
@@ -171,7 +62,7 @@ pub(crate) async fn analyse_fireworks(
 ) -> Result<(), String> {
     check_source(&path)?;
     crate::platform::allow_path(&app, Path::new(&path));
-    if state.child.lock().unwrap().is_some() {
+    if one_shot::busy(&*state) {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
     spawn_job(&app, "--fireworks", serde_json::json!({ "path": path }), request_id, true)
@@ -189,7 +80,7 @@ pub(crate) async fn make_matte(
     request_id: String,
 ) -> Result<(), String> {
     check_source(&path)?;
-    if state.child.lock().unwrap().is_some() {
+    if one_shot::busy(&*state) {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
     let ranges: Vec<[f64; 2]> = ranges
@@ -258,7 +149,7 @@ pub(crate) async fn fireworks_thumbs(
     let files: Vec<PathBuf> = (0..times.len()).map(|i| dir.join(format!("{i}.jpg"))).collect();
     if files.iter().all(|f| f.is_file()) {
         let list: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
-        emit_value(&app, &request_id, serde_json::json!({ "type": "done", "files": list }));
+        one_shot::emit(&app, &CONTRACT, &request_id, serde_json::json!({ "type": "done", "files": list }));
         return Ok(());
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -312,7 +203,7 @@ pub(crate) async fn render_fireworks(
             "crop": it["crop"],
         }));
     }
-    if state.child.lock().unwrap().is_some() {
+    if one_shot::busy(&*state) {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
     let size = if job["size"].as_str() == Some("1080p") { "1080p" } else { "auto" };
@@ -328,8 +219,5 @@ pub(crate) async fn render_fireworks(
 /// Ask a running analysis / export to stop (the sidecar kills ffmpeg and deletes a partial output).
 #[tauri::command]
 pub(crate) fn cancel_fireworks(state: tauri::State<'_, FireworksState>) -> Result<(), String> {
-    if let Some(child) = state.child.lock().unwrap().as_mut() {
-        child.write(b"cancel\n").map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    one_shot::cancel(&*state)
 }

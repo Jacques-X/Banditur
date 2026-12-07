@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2",
     "googleapis": "^172.0.0"

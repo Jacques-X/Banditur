@@ -83,3 +83,21 @@ test('sizes, piece lists and progress lines', () => {
   assert.equal(progressText(null), UPD.updating);
   assert.equal(progressText({ piece: 'nope' }), UPD.updating);
 });
+
+test('shouldPrompt: once per launch, only when something waits', async () => {
+  const { shouldPrompt } = await import('./updates.js');
+  assert.equal(shouldPrompt(avail, ''), true);
+  assert.equal(shouldPrompt({ ...avail, pending: true, available: false }, ''), true);
+  assert.equal(shouldPrompt(avail, '2.4.1'), false);
+  assert.equal(shouldPrompt(ok, ''), false);
+  assert.equal(shouldPrompt({ ...avail, configured: false }, ''), false);
+  assert.equal(shouldPrompt({ ...avail, busy: true }, ''), false);
+  assert.equal(shouldPrompt(null, ''), false);
+});
+
+test('noteLines: trims, drops empty lines and list markers', async () => {
+  const { noteLines } = await import('./updates.js');
+  assert.deepEqual(noteLines('Ġdid\n\n- Album: culling\n  * Murtali  \n'), ['Ġdid', 'Album: culling', 'Murtali']);
+  assert.deepEqual(noteLines(''), []);
+  assert.deepEqual(noteLines(null), []);
+});

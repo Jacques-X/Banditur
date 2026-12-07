@@ -7,7 +7,7 @@ import { invoke, listen, isTauri, isMock } from './tauri.js';
 import { everyVisible } from './visible.js';
 import { friendlyError, UPD } from '../strings.js';
 import { refreshCapabilities } from './capabilities.svelte.js';
-import { CHECK_EVERY_MS, busyReason, nextStep, progressText, resultNotice } from './updates.js';
+import { CHECK_EVERY_MS, shouldPrompt, busyReason, nextStep, progressText, resultNotice } from './updates.js';
 
 export const upd = $state({
   status: null,     // update_status, or null before the first answer / outside the app
@@ -15,8 +15,10 @@ export const upd = $state({
   running: false,   // an update started from here is in progress
   progress: '',
   error: null,      // { msg } of the last failure, shown in Settings
+  prompt: false,    // the "what's new" dialog is open (UpdatePrompt.svelte)
 });
 
+let asked = '';         // the version the launch prompt was shown for (once per launch)
 let shownLast = false;  // the previous restart's result is shown once per launch
 
 const available = () => isTauri || isMock();
@@ -29,6 +31,7 @@ export async function checkUpdates() {
   try {
     upd.status = await invoke('update_status');
     if (!shownLast) { shownLast = true; await showLastResult(upd.status); }
+    if (shouldPrompt(upd.status, asked)) { asked = upd.status.latest; upd.prompt = true; }
   } catch (e) {
     // Not fatal: the card keeps what it had. A failed check is not worth a toast.
     console.warn('update_status', e);
@@ -56,7 +59,10 @@ function fail(e) {
   toast(msg, 'error');
 }
 
+export function closePrompt() { upd.prompt = false; }
+
 export async function startUpdate() {
+  upd.prompt = false;
   if (!available() || upd.running) return;
   const reason = busyNow();
   if (reason) { toast(reason, 'warn'); return; }
