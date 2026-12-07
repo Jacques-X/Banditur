@@ -438,6 +438,21 @@ class EndToEndTests(unittest.TestCase):
         self.assertFalse(os.path.exists(jp))
 
 
+class FormatsTests(unittest.TestCase):
+    def test_output_formats_come_from_the_shared_file(self):
+        """AUDIO_OUT is built from awdjo-formats.json, the file the interface and the native check read too."""
+        here = os.path.dirname(os.path.abspath(awdjo.__file__))
+        with open(os.path.join(here, "awdjo-formats.json"), encoding="utf-8") as f:
+            shared = json.load(f)
+        self.assertEqual(set(awdjo.AUDIO_OUT), set(shared["outputs"]))
+        for ext, spec in shared["outputs"].items():
+            muxer, args = awdjo.AUDIO_OUT[ext]
+            self.assertEqual(muxer, spec["muxer"])
+            self.assertEqual(args, shared["codecs"][spec["codec"]]["args"])
+        self.assertEqual(awdjo.AUDIO_OUT["mp4"][1], ["-c:a", "aac", "-b:a", "320k"])
+        self.assertEqual(awdjo.AUDIO_OUT["mov"][1], ["-c:a", "pcm_s24le"])
+
+
 class ModelCacheTests(unittest.TestCase):
     def make(self, idle=60.0):
         self.now = 1000.0

@@ -9,7 +9,7 @@
 -- 4. Scheduled posts can belong to a campaign (scheduled_posts.campaign_id, text like event_id: the
 --    calendar may be kept on a Mac, so there is no foreign key). Needed by the backend that reads it,
 --    so apply this before deploying, whether or not the calendar is shared.
--- Served by api/events.js (?type=campaign|slot); rules in api/_lib/event-rules.js.
+-- Served by api/events.js (?type=campaign|slot); rules in shared/event-rules.js.
 
 create table if not exists calendar_campaigns (
   id          uuid primary key default gen_random_uuid(),

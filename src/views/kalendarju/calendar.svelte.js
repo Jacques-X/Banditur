@@ -72,45 +72,48 @@ export function setCampaignFilter(id) {
 }
 export const campaignOf = (id) => cal.campaigns.find((c) => c.id === id) || null;
 
-export function createEvent(input) {
-  const e = store.create(app.profileId, { ...input, request_id: crypto.randomUUID() });
-  load();
-  return e;
+// ── Saving ──────────────────────────────────────────────────────────────────
+// A save puts the row the store answered with into the lists on screen; nothing is read back. Where the screen
+// does not hold this profile's lists yet, or a change reaches other rows (a removal unlinks events and posts),
+// the lists are read once again. A refused save (409) shows the newer row the store sent along.
+const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots' };
+function put(kind, row) {
+  if (cal.loadedFor !== app.profileId) { load(); return; }
+  const list = cal[LISTS[kind]];
+  const i = list.findIndex((x) => x.id === row.id);
+  if (i >= 0) list[i] = row;
+  else list.push(row);
 }
-export function updateEvent(id, patch) {
+function created(kind, row) {
+  put(kind, row);
+  return row;
+}
+function updated(kind, save) {
   try {
-    return store.update(id, patch);
-  } finally {
-    load(); // on a 409 the list shows the newer version
+    const row = save();
+    put(kind, row);
+    return row;
+  } catch (e) {
+    if (e.current) put(kind, e.current); // on a 409 the list shows the newer version
+    else if (e.status === 404) load();
+    throw e;
   }
 }
-export function removeEvent(id) {
-  store.remove(id);
-  load();
-}
-
-// ── Campaigns and slots (planned posts) ─────────────────────────────────────
-const KINDS = {
+const STORE = {
+  event: { create: 'create', update: 'update', remove: 'remove' },
   campaign: { create: 'createCampaign', update: 'updateCampaign', remove: 'removeCampaign' },
   slot: { create: 'createSlot', update: 'updateSlot', remove: 'removeSlot' },
 };
-function createKind(kind, input) {
-  const row = store[KINDS[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() });
-  load();
-  return row;
-}
-function updateKind(kind, id, patch) {
-  try {
-    return store[KINDS[kind].update](id, patch);
-  } finally {
-    load();
-  }
-}
+const createKind = (kind, input) => created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
+const updateKind = (kind, id, patch) => updated(kind, () => store[STORE[kind].update](id, patch));
 function removeKind(kind, id) {
-  store[KINDS[kind].remove](id);
+  store[STORE[kind].remove](id);
   load();
   if (kind === 'campaign' && cal.campaign === id) setCampaignFilter('');
 }
+export const createEvent = (input) => createKind('event', input);
+export const updateEvent = (id, patch) => updateKind('event', id, patch);
+export const removeEvent = (id) => removeKind('event', id);
 export const createCampaign = (input) => createKind('campaign', input);
 export const updateCampaign = (id, patch) => updateKind('campaign', id, patch);
 export const removeCampaign = (id) => removeKind('campaign', id);

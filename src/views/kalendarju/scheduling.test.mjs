@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { missingForSchedule, isScheduleReady, isQueued, scheduleRequest, DEFAULT_POST_TIME, submitSchedule } from './scheduling.js';
 import { formatOf, typeOfFormat, isPrepared, comingDue, CONTENT_TYPES } from './campaigns.js';
-import { cleanSlot } from '../../../backend/api/_lib/event-rules.js';
+import { cleanSlot } from '../../../shared/event-rules.js';
 
 const base = { id: 's1', title: 'T', day: '2027-01-10', time: '', platforms: ['ig'], category: 'Video', caption: ' Bonġu ', media_url: 'https://drive.google.com/file/d/x/view', media_name: 'a.mp4' };
 

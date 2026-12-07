@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { taskFields, cleanChecklist, validDate, applyCheck } from '../api/_lib/task-rules.js';
+import { taskFields, cleanChecklist, validDate, applyCheck } from '../../shared/task-rules.js';
 process.env.SUPABASE_URL = 'https://unit.supabase.co';
 process.env.SUPABASE_SERVICE = 'test-only';
 process.env.API_KEY = 'unit';

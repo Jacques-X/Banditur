@@ -113,3 +113,27 @@ test('an old saved calendar without campaigns or slots still opens', () => {
   assert.deepEqual(store.list('p1').campaigns, []);
   assert.deepEqual(store.list('p1').slots, []);
 });
+
+test('a change made behind the store is seen by the next read; a failed save leaves nothing behind', () => {
+  const { storage, store } = make();
+  const e = store.create('p1', body());
+  const saved = storage.m[STORAGE_KEY];
+  store.update(e.id, { title: 'Ġdid' });
+  storage.m[STORAGE_KEY] = saved; // Undo puts the older document back
+  assert.equal(store.list('p1').events[0].title, 'Festa');
+  const real = storage.setItem;
+  storage.setItem = () => { throw new Error('quota'); };
+  throws(() => store.update(e.id, { title: 'Ma jissejvjax' }), 507);
+  throws(() => store.createSlot('p1', { title: 'Teaser', day: '2026-06-10', platforms: ['ig'] }), 507);
+  storage.setItem = real;
+  assert.equal(store.list('p1').events[0].title, 'Festa');
+  assert.equal(store.list('p1').events[0].revision, 0);
+  assert.equal(store.list('p1').slots.length, 0);
+});
+
+test('a stale revision is refused with the stored row attached', () => {
+  const { store } = make();
+  const e = store.create('p1', body());
+  store.update(e.id, { title: 'B', revision: 0 });
+  assert.throws(() => store.update(e.id, { title: 'C', revision: 0 }), (err) => err.status === 409 && err.current.title === 'B' && err.current.revision === 1);
+});

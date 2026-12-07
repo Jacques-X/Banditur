@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STATUS_NAMES, isOpen, campaignsOn, defaultCampaign, slotTimes, movedSlot, weeks, perWeek, campaignWeeks, emptyDays, runs, bar, dueOf, comingDue, byOwner, mix, perPlatform } from './campaigns.js';
-import { cleanCampaign, cleanSlot, cleanEvent } from '../../../backend/api/_lib/event-rules.js';
+import { cleanCampaign, cleanSlot, cleanEvent } from '../../../shared/event-rules.js';
 
 const festa = { id: 'c1', name: 'Festa', from: '2026-06-03', to: '2026-06-21', target: 7 };
 const banda = { id: 'c2', name: 'Banda', from: '2026-06-15', to: '2026-06-30', target: 0 };

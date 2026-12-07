@@ -1,12 +1,14 @@
 // Awdjo (Video → Awdjo): the pure rules. The screen is views/Awdjo.svelte; the work is sidecar/awdjo.py.
 // Which file a clean copy is written to, which sound format it gets, and how the queue of files moves.
-// The sidecar re-checks the container → codec choice (AUDIO_OUT in awdjo.py); keep the two in step.
+// The container → codec choice lives once, in sidecar/awdjo-formats.json: the sidecar (AUDIO_OUT in awdjo.py) and
+// the native check (OUTPUT_EXT in awdjo.rs) read the same file.
 
 import { sepOf } from '../../lib/paths.js';
+import formats from '../../../sidecar/awdjo-formats.json' with { type: 'json' };
 
 export const SUFFIX = ' (nadif)';
 /** Containers the picture is copied into untouched. Everything else is written as MOV. */
-export const NATIVE_EXT = ['mov', 'mp4', 'm4v', 'mxf'];
+export const NATIVE_EXT = formats.nativeVideo;
 export const VIDEO_EXT = ['mov', 'mp4', 'm4v', 'mxf', 'mkv', 'avi', 'mts', 'm2ts', 'mpg', 'mpeg', 'webm', '3gp', 'wmv', 'flv'];
 export const AUDIO_EXT = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff', 'ogg', 'opus'];
 export const PICK_EXT = [...VIDEO_EXT, ...AUDIO_EXT];
@@ -29,7 +31,8 @@ export function outputExt(path) {
 
 /** The sound format of the output: MP4/M4V cannot carry PCM reliably, so they get AAC; the rest PCM 24-bit. */
 export function soundFormat(ext) {
-  return ['mp4', 'm4v'].includes(ext) ? { codec: 'aac', label: 'AAC 320 kbps' } : { codec: 'pcm_s24le', label: 'PCM 24-bit' };
+  const codec = formats.outputs[ext]?.codec ?? 'pcm_s24le';
+  return { codec, label: formats.codecs[codec].label };
 }
 
 /** The first `count` names to try, in order: `name (nadif).ext`, `name (nadif) 2.ext`, … next to the original. */

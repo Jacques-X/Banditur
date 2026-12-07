@@ -9,19 +9,19 @@
 //   PATCH  /api/events?id=…  { revision?, …fields }   → edit; a stale revision gets 409 + current
 //   DELETE /api/events?id=…                           → deleting twice is fine
 //
-// Campaign planning (same rules as the Mac, _lib/event-rules.js):
+// Campaign planning (same rules as the Mac, shared/event-rules.js):
 //   POST   /api/events?type=campaign|slot { profile_id, id?, request_id?, …fields } → create (idempotent)
 //   PATCH  /api/events?type=campaign|slot&id=… { revision?, …fields }               → edit (409 + current)
 //   DELETE /api/events?type=campaign|slot&id=…  → a campaign's events and slots keep existing, unlinked
 // GET also returns { campaigns, slots }; an import may carry them too.
 //
-// Event times are Malta wall-clock strings (see _lib/event-rules.js); the server never
+// Event times are Malta wall-clock strings (see shared/event-rules.js); the server never
 // converts them.
 import { createClient } from '@supabase/supabase-js';
 import { cors } from './_lib/cors.js';
 import { requireAuth } from './_lib/auth.js';
 import { knownProfileIds } from './_lib/profiles.js';
-import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS, validUuid } from './_lib/event-rules.js';
+import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS, validUuid } from '../../shared/event-rules.js';
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE);
 

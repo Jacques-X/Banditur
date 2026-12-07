@@ -6,6 +6,7 @@ mod ui_loader;
 mod image_processor;
 mod jpeg;
 mod models;
+mod one_shot;
 mod platform;
 mod photo_cache;
 mod photo_jobs;
