@@ -2,11 +2,11 @@
 // Method names and fields follow what a server endpoint would take (list / create / update
 // with a revision / remove), so moving the calendar to your own server means swapping this
 // module for api('/api/events', …) and nothing else. Same idea as xoghol/local-store.js.
-// Events, campaigns and slots (planned posts) are per profile; labels are shared.
+// Events, campaigns and slots (planned posts) are per profile. (Colour labels are gone: a campaign gives the colour.)
 // Tested in local-store.test.mjs.
-import { cleanEvent, cleanLabels, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_LABELS, MAX_CAMPAIGNS, MAX_SLOTS, DEFAULT_LABELS } from '../../../backend/api/_lib/event-rules.js';
+import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS } from '../../../backend/api/_lib/event-rules.js';
 
-export { MAX_EVENTS, MAX_LABELS, DEFAULT_LABELS };
+export { MAX_EVENTS };
 export const STORAGE_KEY = 'banditur_calendar';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -18,11 +18,11 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
       const d = JSON.parse(storage.getItem(STORAGE_KEY) || 'null');
       if (d && Array.isArray(d.events))
         return {
-          version: 1, events: d.events, labels: Array.isArray(d.labels) ? d.labels : clone(DEFAULT_LABELS),
+          version: 1, events: d.events,
           campaigns: Array.isArray(d.campaigns) ? d.campaigns : [], slots: Array.isArray(d.slots) ? d.slots : [],
         };
     } catch { /* unreadable: start empty rather than crash */ }
-    return { version: 1, events: [], labels: clone(DEFAULT_LABELS), campaigns: [], slots: [] };
+    return { version: 1, events: [], campaigns: [], slots: [] };
   }
   function write(db) {
     try {
@@ -68,7 +68,7 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
     list(profileId) {
       const db = read();
       const mine = (x) => x.profile_id === profileId;
-      return { events: clone(db.events.filter(mine)), labels: clone(db.labels), campaigns: clone(db.campaigns.filter(mine)), slots: clone(db.slots.filter(mine)) };
+      return { events: clone(db.events.filter(mine)), campaigns: clone(db.campaigns.filter(mine)), slots: clone(db.slots.filter(mine)) };
     },
     get(id) {
       const e = read().events.find((x) => x.id === id);
@@ -128,20 +128,6 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
       const left = db.slots.filter((x) => x.id !== id);
       if (left.length !== db.slots.length) write({ ...db, slots: left });
       return { ok: true };
-    },
-    labels() {
-      return clone(read().labels);
-    },
-    /** Replace the label list (names unique ignoring case, colours #rrggbb). Events whose label vanished lose it. */
-    saveLabels(labels) {
-      const { labels: clean, error } = cleanLabels(labels);
-      if (error) throw fail(400, error);
-      const db = read();
-      const names = new Set(clean.map((l) => l.name));
-      db.events = db.events.map((e) => (e.label && !names.has(e.label) ? { ...e, label: '' } : e));
-      db.labels = clean;
-      write(db);
-      return clone(clean);
     },
   };
 }

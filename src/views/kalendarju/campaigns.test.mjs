@@ -60,7 +60,7 @@ test('campaign and slot validation', () => {
   assert.ok(cleanCampaign({ name: '', from: '2026-06-03', to: '2026-06-03' }).error);
   const id = '11111111-2222-4333-8444-555555555555';
   const s = cleanSlot({ title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['ig', 'fb'], campaign: id }).slot;
-  assert.deepEqual(s, { title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['fb', 'ig'], status: 'idea', campaign: id, event: '', notes: '', post_id: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '', auto: false });
+  assert.deepEqual(s, { title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['fb', 'ig'], status: 'idea', campaign: id, event: '', notes: '', post_id: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' });
   assert.deepEqual(cleanSlot({ title: 'X', day: '2026-06-10', owner: ' Marija ', due: '2026-06-08', category: ' Reel ' }).slot.owner, 'Marija');
   assert.ok(cleanSlot({ title: 'X', day: '2026-06-10', due: '8 June' }).error);
   assert.ok(cleanSlot({ title: 'X', day: '2026-06-10', time: '25:00' }).error);

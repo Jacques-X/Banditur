@@ -8,7 +8,7 @@ const { createEventsHandler } = await import('../api/events.js');
 
 // In-memory stand-in for the parts of supabase-js the handler uses, with the revision trigger.
 function database() {
-  const tables = { calendar_events: [], calendar_settings: [], calendar_campaigns: [], calendar_slots: [] };
+  const tables = { calendar_events: [], calendar_campaigns: [], calendar_slots: [] };
   let n = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
   return {
@@ -74,9 +74,9 @@ function call(handler, { method = 'GET', query = {}, body } = {}) {
   });
 }
 
-const festa = { profile_id: 'main', title: 'Festa', allDay: false, start: '2026-08-15T19:00', end: '2026-08-15T19:30', label: 'Festa' };
+const festa = { profile_id: 'main', title: 'Festa', allDay: false, start: '2026-08-15T19:00', end: '2026-08-15T19:30' };
 
-test('create, list and default labels', async () => {
+test('create and list', async () => {
   const h = createEventsHandler(database());
   const made = await call(h, { method: 'POST', body: { ...festa, request_id: 'r-1' } });
   assert.equal(made.status, 201);
@@ -88,7 +88,7 @@ test('create, list and default labels', async () => {
   assert.equal(again.body.id, made.body.id);
   const list = await call(h, { query: { profile_id: 'main' } });
   assert.equal(list.body.events.length, 1);
-  assert.deepEqual(list.body.labels.map((l) => l.name), ['Festa', 'Quddiesa', 'Prova']);
+  assert.equal('labels' in list.body, false);
   assert.equal((await call(h, { query: { profile_id: 'banda' } })).body.events.length, 0);
 });
 
@@ -119,28 +119,16 @@ test('deleting twice is fine', async () => {
   assert.equal((await call(h, { query: { profile_id: 'main' } })).body.events.length, 0);
 });
 
-test('saving labels drops vanished ones from events', async () => {
-  const db = database();
-  const h = createEventsHandler(db);
-  await call(h, { method: 'POST', body: festa });
-  const r = await call(h, { method: 'PUT', query: { type: 'labels' }, body: { labels: [{ name: 'Prova', color: '#6D28D9' }] } });
-  assert.deepEqual(r.body.map((l) => l.name), ['Prova']);
-  const list = await call(h, { query: { profile_id: 'main' } });
-  assert.equal(list.body.events[0].label, '');
-  assert.equal((await call(h, { method: 'PUT', query: { type: 'labels' }, body: { labels: [{ name: 'A' }, { name: 'a' }] } })).status, 400);
-});
-
-test('import keeps ids, skips what is already there and merges labels', async () => {
+test('import keeps ids, skips what is already there', async () => {
   const h = createEventsHandler(database());
   const id = '11111111-2222-4333-8444-555555555555';
   const events = [{ ...festa, id }, { ...festa, id: 'bad', title: 'Bad id' }, { ...festa, id: '11111111-2222-4333-8444-666666666666', start: 'nope' }];
-  const first = await call(h, { method: 'POST', query: { type: 'import' }, body: { profile_id: 'main', events, labels: [{ name: 'Purċissjoni', color: '#123456' }, { name: 'festa', color: '#000000' }] } });
+  const first = await call(h, { method: 'POST', query: { type: 'import' }, body: { profile_id: 'main', events } });
   assert.deepEqual([first.body.imported, first.body.skipped, first.body.bad.length], [1, 0, 2]);
   const second = await call(h, { method: 'POST', query: { type: 'import' }, body: { profile_id: 'main', events: [{ ...festa, id }] } });
   assert.deepEqual([second.body.imported, second.body.skipped], [0, 1]);
   const list = await call(h, { query: { profile_id: 'main' } });
   assert.equal(list.body.events[0].id, id);
-  assert.deepEqual(list.body.labels.map((l) => l.name), ['Festa', 'Quddiesa', 'Prova', 'Purċissjoni']);
 });
 
 test('campaigns and slots: create, list, revisions, links', async () => {
@@ -153,9 +141,9 @@ test('campaigns and slots: create, list, revisions, links', async () => {
   assert.equal((await call(h, { method: 'POST', query: { type: 'campaign' }, body: { profile_id: 'main', name: 'X', from: '2027-06-02', to: '2027-06-01' } })).status, 400);
   const e = await call(h, { method: 'POST', body: { ...festa, campaign: c.body.id } });
   assert.equal(e.body.campaign, c.body.id);
-  const s = await call(h, { method: 'POST', query: { type: 'slot' }, body: { profile_id: 'main', title: 'Teaser', day: '2027-06-10', time: '18:30', platforms: ['ig'], campaign: c.body.id, event: e.body.id, owner: 'Marija', due: '2027-06-08', category: 'Reel', caption: 'Bonġu', media_url: 'https://drive.google.com/file/d/abc/view', media_name: 'teaser.mp4', auto: true } });
+  const s = await call(h, { method: 'POST', query: { type: 'slot' }, body: { profile_id: 'main', title: 'Teaser', day: '2027-06-10', time: '18:30', platforms: ['ig'], campaign: c.body.id, event: e.body.id, owner: 'Marija', due: '2027-06-08', category: 'Reel', caption: 'Bonġu', media_url: 'https://drive.google.com/file/d/abc/view', media_name: 'teaser.mp4' } });
   assert.deepEqual([s.body.owner, s.body.due, s.body.category], ['Marija', '2027-06-08', 'Reel']);
-  assert.deepEqual([s.body.caption, s.body.media_url, s.body.media_name, s.body.auto], ['Bonġu', 'https://drive.google.com/file/d/abc/view', 'teaser.mp4', true]);
+  assert.deepEqual([s.body.caption, s.body.media_url, s.body.media_name], ['Bonġu', 'https://drive.google.com/file/d/abc/view', 'teaser.mp4']);
   assert.equal(s.status, 201);
   assert.deepEqual([s.body.status, s.body.campaign, s.body.event, s.body.time], ['idea', c.body.id, e.body.id, '18:30']);
   const done = await call(h, { method: 'PATCH', query: { type: 'slot', id: s.body.id }, body: { status: 'done', post_id: 'post-1', revision: 0 } });
