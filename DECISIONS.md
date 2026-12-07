@@ -1007,3 +1007,11 @@ Decided with Jacques (asked for a brand guide with logos, colours, fonts, format
 - **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
 - **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
 - **Campaign colours are read from Kalendarju**, not copied: they change there.
+
+## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
+
+Decided with Jacques (search was very slow).
+- **A search never waits for the daily yt-dlp update or for Deno.** It uses the app's existing yt-dlp file as is, needs no JavaScript runtime (a flat search is one request), and the due update runs in the background after the search (`update_in_background`). Downloads are unchanged (they still update first and look for Deno).
+- **yt-dlp is unpacked, not imported from the zip.** Python cannot cache bytecode for zip imports, so the whole package was recompiled on every run. `ytdlp_run.py` unpacks the file into `<file>.unpacked` (marker with the file's size and time; a re-downloaded file is unpacked again; unsafe zip paths refused; falls back to the zip). Not measured on the build machine: check one search on the Mac.
+- **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
+- Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).
