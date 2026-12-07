@@ -30,6 +30,7 @@
     { key: 'tool:traskrittura', load: () => import('./views/Traskrittura.svelte') },
     { key: 'tool:murtali', load: () => import('./views/Murtali.svelte') },
     { key: 'tool:awdjo', load: () => import('./views/Awdjo.svelte') },
+    { key: 'tool:ordna', load: () => import('./views/Ordna.svelte') },
     { key: 'tool:posts', load: () => import('./views/Posts.svelte') },
     { key: 'tool:ritratti', load: () => import('./views/Ritratti.svelte') },
     { key: 'tool:youtube', load: () => import('./views/YouTube.svelte') },
@@ -113,9 +114,9 @@
   onMount(() => startUpdateChecks()); // GitHub: now and every 3 hours (Settings → Aġġornamenti)
 
   // Files dropped on a screen that has no drop target of its own go where they belong
-  // (lib/drop-route.js). Traskrittura, Murtali, Awdjo and Ritratti handle their own drops.
+  // (lib/drop-route.js). Traskrittura, Murtali, Awdjo, Ordna and Ritratti handle their own drops.
   let dragging = $state(false);
-  const ownsDrop = () => (app.view === 'studio' && ['traskrittura', 'murtali', 'awdjo', 'ritratti'].includes(app.tool));
+  const ownsDrop = () => (app.view === 'studio' && ['traskrittura', 'murtali', 'awdjo', 'ordna', 'ritratti'].includes(app.tool));
   onMount(() => onDragDrop(p => {
     if (ownsDrop() || anyModalOpen()) { dragging = false; return; }
     if (p.type === 'enter' || p.type === 'over') { dragging = true; return; }

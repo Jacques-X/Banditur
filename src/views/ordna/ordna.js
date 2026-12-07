@@ -1,0 +1,250 @@
+// Ordna (Studio → Ordna): the pure rules. The screen is views/Ordna.svelte, the measuring is sidecar/footage.py.
+// A pile of footage becomes three timelines: Main (the continuous camera), Secondary (the other camera's detached
+// clips, placed where they belong against Main) and B-roll (everything else, one after the other). Each timeline is
+// written as an FCPXML 1.9 file, which DaVinci Resolve imports (File → Import → Timeline).
+
+import { basename, stem, ext, fileUrl } from '../../lib/paths.js';
+
+export const VIDEO_EXT = ['mov', 'mp4', 'm4v', 'mxf', 'mkv', 'avi', 'mts', 'm2ts', 'mpg', 'mpeg', 'webm', '3gp'];
+export const ROLES = ['main', 'secondary', 'broll'];
+/** Clips of the main camera closer than this (s) are one continuous take (cameras split files at 4 GB). */
+export const MAIN_GAP = 4;
+/** A clip starting up to this long (s) outside the main camera's recording still counts as shot at the same time (clock drift). */
+export const SPAN_SLACK = 120;
+/** A clip must lie at least this much (share of its own length) inside the main recording to be Secondary. */
+export const MIN_OVERLAP = 0.5;
+export const SYNC_WINDOW = 90;
+
+export const isVideo = (p) => VIDEO_EXT.includes(ext(p));
+
+/** Paths → the video files among them, without repeats, in the order given. */
+export function videoPaths(paths) {
+  const seen = new Set();
+  const out = [];
+  for (const p of paths ?? []) {
+    const k = String(p);
+    if (isVideo(k) && !seen.has(k)) { seen.add(k); out.push(k); }
+  }
+  return out;
+}
+
+/** A probe result from the engine → a clip; one with an `error` becomes { path, error }. */
+export function clipFrom(raw, id) {
+  if (!raw || raw.error) return { id, path: raw?.path ?? '', name: basename(raw?.path ?? ''), error: raw?.error ?? 'error' };
+  return {
+    id, path: raw.path, name: basename(raw.path),
+    duration: Number(raw.duration) || 0, start: Number(raw.start) || 0, startSource: raw.start_source === 'metadata' ? 'metadata' : 'file',
+    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '',
+    role: 'broll', sync: null,
+  };
+}
+
+/** What identifies one camera: the file-name letters (C0001 → "C", IMG_1 → "IMG_"), picture format, codec and model. */
+export function signature(c) {
+  const letters = /^[A-Za-z_]+/.exec(stem(c.path))?.[0].toUpperCase() ?? '';
+  return [letters, `${c.width}x${c.height}`, Math.round(c.fps * 100) / 100, c.codec, c.model].join('|');
+}
+
+const endOf = (c) => c.start + c.duration;
+
+/** The longest recording made of one camera's clips that follow each other (gap ≤ MAIN_GAP): [clips], or []. */
+export function longestChain(clips, gap = MAIN_GAP) {
+  const sorted = [...clips].sort((a, b) => a.start - b.start);
+  let best = [], run = [], runLen = 0, bestLen = 0, end = -Infinity;
+  for (const c of sorted) {
+    if (run.length && c.start - end > gap) { run = []; runLen = 0; }
+    run.push(c); runLen += c.duration; end = Math.max(end, endOf(c));
+    if (runLen > bestLen) { best = [...run]; bestLen = runLen; }
+  }
+  return best;
+}
+
+/** Sets every clip's role: the camera with the longest continuous recording is Main; clips of another camera that were
+ *  shot while Main was recording are Secondary; everything else (also the main camera's own loose clips) is B-roll.
+ *  Returns the ids of the clips that were set (unreadable files stay out). */
+export function classify(clips) {
+  const ok = clips.filter((c) => !c.error);
+  const bySig = new Map();
+  for (const c of ok) { const k = signature(c); bySig.set(k, [...(bySig.get(k) ?? []), c]); }
+  let chain = [], mainSig = null;
+  for (const [k, group] of bySig) {
+    const ch = longestChain(group);
+    const total = ch.reduce((n, c) => n + c.duration, 0);
+    if (total > chain.reduce((n, c) => n + c.duration, 0)) { chain = ch; mainSig = k; }
+  }
+  const mainIds = new Set(chain.map((c) => c.id));
+  const from = chain.length ? Math.min(...chain.map((c) => c.start)) - SPAN_SLACK : 0;
+  const to = chain.length ? Math.max(...chain.map(endOf)) + SPAN_SLACK : 0;
+  for (const c of ok) {
+    c.sync = null;
+    if (mainIds.has(c.id)) { c.role = 'main'; continue; }
+    const inside = Math.min(endOf(c), to) - Math.max(c.start, from);
+    c.role = chain.length && signature(c) !== mainSig && inside >= c.duration * MIN_OVERLAP ? 'secondary' : 'broll';
+  }
+  return ok.map((c) => c.id);
+}
+
+/** Where a clip sits on the main timeline (s, may be negative before sync is shifted): the sound match if there is one, else its time stamp. */
+export function offsetOf(c, t0) {
+  return c.sync?.method === 'audio' ? c.sync.offset : c.start - t0;
+}
+
+/** The sync job for the engine: Main clips at their time-stamp offsets, and the Secondary clips that have no answer yet. */
+export function syncJob(clips) {
+  const main = clips.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
+  if (!main.length) return null;
+  const t0 = main[0].start;
+  const todo = clips.filter((c) => c.role === 'secondary' && c.audio && !c.sync);
+  if (!todo.length || !main.some((m) => m.audio)) return null;
+  return {
+    op: 'sync', window: SYNC_WINDOW,
+    main: main.filter((m) => m.audio).map((m) => ({ path: m.path, offset: m.start - t0 })),
+    clips: todo.map((c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration })),
+  };
+}
+
+/** Stores the engine's answers on the clips (by id). */
+export function applySync(clips, results) {
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  for (const r of results ?? []) {
+    const c = byId.get(r.id);
+    if (c) c.sync = { method: r.method === 'audio' ? 'audio' : 'time', offset: Number(r.offset) || 0, shift: Number(r.shift) || 0, confidence: Number(r.confidence) || 0 };
+  }
+}
+
+/** Seconds → "1:02:03" / "2:03". */
+export function clock(s) {
+  const t = Math.max(0, Math.round(s));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
+}
+
+// ── timelines ────────────────────────────────────────────────────────────────
+
+/** The three timelines as { main, secondary, broll }: each { name, items: [{ clip, at }], length } with `at` in seconds.
+ *  Main and Secondary share one time line (a clip of Secondary sits at the same time as the Main it was shot beside);
+ *  B-roll is its clips back to back in the order they were shot. */
+export function timelines(clips) {
+  const ok = clips.filter((c) => !c.error);
+  const main = ok.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
+  const sec = ok.filter((c) => c.role === 'secondary');
+  const t0 = main[0]?.start ?? Math.min(...sec.map((c) => c.start), 0);
+  const placed = (list) => list.map((clip) => ({ clip, at: offsetOf(clip, t0) }));
+  let m = placed(main), s = placed(sec).sort((a, b) => a.at - b.at);
+  const lead = Math.min(0, ...m.map((x) => x.at), ...s.map((x) => x.at));
+  m = m.map((x) => ({ ...x, at: x.at - lead }));
+  s = s.map((x) => ({ ...x, at: x.at - lead }));
+  const length = (items) => items.reduce((n, x) => Math.max(n, x.at + x.clip.duration), 0);
+  let at = 0;
+  const b = ok.filter((c) => c.role === 'broll').sort((x, y) => x.start - y.start).map((clip) => { const x = { clip, at }; at += clip.duration; return x; });
+  return {
+    main: { name: 'Main', items: m, length: length(m) },
+    secondary: { name: 'Secondary', items: s, length: length(s) },
+    broll: { name: 'B-roll', items: b, length: length(b) },
+  };
+}
+
+/** How many clips each role holds. */
+export function counts(clips) {
+  const n = { main: 0, secondary: 0, broll: 0, error: 0 };
+  for (const c of clips) { if (c.error) n.error++; else n[c.role]++; }
+  return n;
+}
+
+// ── FCPXML ───────────────────────────────────────────────────────────────────
+
+const RATES = [[24000, 1001, 23.976], [24, 1, 24], [25, 1, 25], [30000, 1001, 29.97], [30, 1, 30], [50, 1, 50], [60000, 1001, 59.94], [60, 1, 60]];
+
+/** The timeline's frame rate as { num, den } (frames per second = num / den), snapped to a standard rate. */
+export function frameRate(fps) {
+  const hit = RATES.reduce((a, b) => (Math.abs(b[2] - fps) < Math.abs(a[2] - fps) ? b : a));
+  return { num: hit[0], den: hit[1] };
+}
+
+export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The FCPXML 1.9 text of one timeline. `fmt` = { width, height, fps } of the sequence. */
+export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
+  const { num, den } = frameRate(fmt.fps);
+  const frames = (sec) => Math.max(0, Math.round((sec * num) / den));
+  const t = (f) => (f === 0 ? '0s' : `${f * den}/${num}s`);
+  const secs = (s) => `${Math.round(s * 1000)}/1000s`;
+  const w = fmt.width || 1920, h = fmt.height || 1080;
+  const fid = (c) => `${c.width}x${c.height}@${c.fps}`;
+  const formats = new Map([[`${w}x${h}@${fmt.fps}`, { id: 'r1', w, h, den, num }]]);
+  let n = 1;
+  const resources = [];
+  const assets = new Map();
+  for (const { clip: c } of tl.items) {
+    if (assets.has(c.id)) continue;
+    let fr = formats.get(fid(c));
+    if (!fr) { const r = frameRate(c.fps); fr = { id: `r${++n}`, w: c.width, h: c.height, den: r.den, num: r.num }; formats.set(fid(c), fr); }
+    assets.set(c.id, { id: `r${++n}`, fmt: fr });
+  }
+  const fmtXml = [...formats.values()].map((f) => `    <format id="${f.id}" name="FFVideoFormat${f.h}p" frameDuration="${f.den}/${f.num}s" width="${f.w}" height="${f.h}"/>`);
+  for (const { clip: c } of tl.items) {
+    const a = assets.get(c.id);
+    if (a.done) continue;
+    a.done = true;
+    resources.push(`    <asset id="${a.id}" name="${esc(stem(c.path))}" uid="${esc(c.id)}" src="${esc(fileUrl(c.path))}" start="0s" duration="${secs(c.duration)}" hasVideo="1"${c.audio ? ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' : ''} format="${a.fmt.id}"/>`);
+  }
+
+  // Spine: clips that fit one after another (with gaps between); a clip that overlaps an earlier one goes on a lane above it.
+  const sorted = [...tl.items].sort((x, y) => x.at - y.at);
+  const spine = [];
+  let cursor = 0;
+  for (const it of sorted) {
+    const at = frames(it.at), dur = Math.max(1, frames(it.clip.duration));
+    if (at >= cursor) { spine.push({ it, at, dur, kids: [] }); cursor = at + dur; }
+    else { const host = [...spine].reverse().find((s) => s.at <= at) ?? spine[0]; host.kids.push({ it, at, dur }); }
+  }
+  const clipXml = (x, extra = '') => {
+    const c = x.it.clip, a = assets.get(c.id);
+    return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="0s" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="NDF"${extra}`;
+  };
+  const body = [];
+  let pos = 0;
+  for (const s of spine) {
+    if (s.at > pos) body.push(`          <gap name="Gap" offset="${t(pos)}" start="0s" duration="${t(s.at - pos)}"/>`);
+    const kids = s.kids.map((k, i) => `\n            ${clipXml({ ...k, at: k.at - s.at }, ` lane="${i + 1}"`)}/>`).join('');
+    body.push(`          ${clipXml({ ...s, at: s.at }, '')}${kids ? `>${kids}\n          </asset-clip>` : '/>'}`);
+    pos = s.at + s.dur;
+  }
+  const total = Math.max(pos, 1);
+  const line = body.join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.9">
+  <resources>
+${fmtXml.join('\n')}
+${resources.join('\n')}
+  </resources>
+  <library>
+    <event name="${esc(eventName)}">
+      <project name="${esc(tl.name)}">
+        <sequence format="r1" duration="${t(total)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+${line}
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>
+`;
+}
+
+/** The picture format of the sequences: Main's first clip, else the first clip of any role, else 1080p25. */
+export function sequenceFormat(clips) {
+  const ok = clips.filter((c) => !c.error);
+  const c = ok.find((x) => x.role === 'main') ?? ok[0];
+  return c ? { width: c.width, height: c.height, fps: c.fps } : { width: 1920, height: 1080, fps: 25 };
+}
+
+/** The files to write: one FCPXML per non-empty timeline, as [{ label, text }]. */
+export function exportFiles(clips) {
+  const tls = timelines(clips);
+  const fmt = sequenceFormat(clips);
+  return ['main', 'secondary', 'broll'].filter((k) => tls[k].items.length).map((k) => ({ label: tls[k].name, text: fcpxml(tls[k], fmt) }));
+}

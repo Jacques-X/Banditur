@@ -14,6 +14,7 @@ export const SECTIONS = [
     { id: 'traskrittura', kind: 'tool', label: 'Traskrittura', icon: 'captions', desc: 'Subtitles minn video', key: '3' },
     { id: 'murtali', kind: 'tool', label: 'Murtali', icon: 'video', desc: 'Murtali → Reel' },
     { id: 'awdjo', kind: 'tool', label: 'Awdjo', icon: 'video', desc: 'Vuċi nadifa' },
+    { id: 'ordna', kind: 'tool', label: 'Ordna', icon: 'video', desc: 'Footage → Main, Secondary u B-roll għal DaVinci' },
     { id: 'ritratti', kind: 'tool', label: 'Album', icon: 'camera', desc: 'RAW → JPG, watermark, daqs u duplikati', key: '5' },
     { id: 'youtube', kind: 'tool', label: 'YouTube', icon: 'download', desc: 'Niżżel bħala MP4 jew MP3', key: '6' },
   ] },

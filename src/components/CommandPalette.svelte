@@ -12,6 +12,7 @@
 
   const TOOL_WORDS = {
     traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'ritratti photos album marka watermark raw jpg ssortja',
+    ordna: 'ordna footage sort main secondary b-roll broll davinci resolve timeline fcpxml camera multicam sinkronizza',
     awdjo: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve',
   };
 

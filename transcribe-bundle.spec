@@ -101,7 +101,7 @@ else:
     excludes += ['tokenizers']
 
 engine_modules = ['subtitle_render', 'maltese', 'peaks', 'fireworks', 'fireworks_render', 'lut', 'matte', 'asr_backend',
-                  'awdjo', 'awdjo_chunks', 'ytdlp_run', 'numba_shim']
+                  'awdjo', 'awdjo_chunks', 'footage', 'ytdlp_run', 'numba_shim']
 # yt-dlp itself is not bundled: the app downloads it as a plain-Python file (ytdlp_run.py) that imports these standard-library
 # modules, which PyInstaller cannot see from here.
 engine_modules += ['http.cookiejar', 'http.cookies', 'http.server', 'html.parser', 'xml.etree.ElementTree', 'xml.dom.minidom',

@@ -46,3 +46,9 @@ test('stem, ext, parentName, sepOf', () => {
   assert.equal(sepOf('C:\\a'), '\\');
   assert.equal(sepOf('/a'), '/');
 });
+
+test('fileUrl makes file:// URLs for both kinds of path', async () => {
+  const { fileUrl } = await import('./paths.js');
+  assert.equal(fileUrl('/a/b c.mp4'), 'file:///a/b%20c.mp4');
+  assert.equal(fileUrl('C:\\Clips\\x.mp4'), 'file:///C:/Clips/x.mp4');
+});
