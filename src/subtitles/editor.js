@@ -1,4 +1,4 @@
-import { projects, saveProject, removeProject, eventWork } from '../lib/projects.svelte.js';
+import { projects, saveProject, removeProject, eventWork, getProject } from '../lib/projects.svelte.js';
 import { replacePassage } from './import.js';
 import { createAutosave } from './autosave.js';
 // Traskrittura subtitle editor: cue list, timeline, keyboard editing, styles,
@@ -58,8 +58,10 @@ const unpackPeaks = p => {
 };
 
 /** Saved editing session for a media file, if any (cues, look, split settings). */
-export function loadSavedSession(videoPath) {
-  const native=projects.items.find(p=>p.kind==='subtitles' && p.mediaPath===videoPath);
+export async function loadSavedSession(videoPath) {
+  const found=projects.items.find(p=>p.kind==='subtitles' && p.mediaPath===videoPath);
+  // The list holds summaries; the cues and look come from the complete record, read on demand.
+  const native=found && await getProject(found.id).catch(()=>null);
   const legacy = store.get(SESSION_PREFIX + videoPath);
   const validLegacy = legacy && Array.isArray(legacy.cues) && legacy.cues.length;
   if (native) {
@@ -96,7 +98,7 @@ export function listRecentSessions(n = 4) {
     .filter(Boolean)
     .sort((a, b) => b.savedAt - a.savedAt)
     .slice(0, n);
-  const native=projects.items.filter(p=>p.kind==='subtitles').map(p=>({path:p.mediaPath,name:p.name,cues:p.data?.cues?.length || 0,savedAt:p.savedAt}));
+  const native=projects.items.filter(p=>p.kind==='subtitles').map(p=>({path:p.mediaPath,name:p.name,cues:p.summary?.cues || 0,savedAt:p.savedAt}));
   return [...native,...legacy.filter(p=>!native.some(n=>n.path===p.path))].sort((a,b)=>b.savedAt-a.savedAt).slice(0,n);
 }
 

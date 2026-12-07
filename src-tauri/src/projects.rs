@@ -22,6 +22,91 @@ fn valid_id(id: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
+/// A managed asset of a project (`<projects>/<id>/<name>`): a pinned overlay or a copied photo,
+/// named after the first 16 hex digits of its SHA-256 so the name verifies the bytes.
+fn asset_ok(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    let hash = stem.strip_prefix("overlay-").or_else(|| stem.strip_prefix("photo-"));
+    let kind_ok = (stem.starts_with("overlay-") && ext == "png")
+        || (stem.starts_with("photo-") && ext == "jpg");
+    kind_ok && hash.is_some_and(|h| h.len() == 16 && h.chars().all(|c| c.is_ascii_hexdigit()))
+}
+const MAX_OVERLAY: usize = 40 * 1024 * 1024;
+const MAX_PHOTO: usize = 64 * 1024 * 1024;
+fn asset_limit(name: &str) -> usize {
+    if name.starts_with("overlay-") { MAX_OVERLAY } else { MAX_PHOTO }
+}
+fn digest16(bytes: &[u8]) -> (String, String) {
+    use sha2::{Digest, Sha256};
+    let full = format!("{:x}", Sha256::digest(bytes));
+    let short = full[..16].to_owned();
+    (full, short)
+}
+fn asset_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err("Identifikatur mhux validu.".into());
+    }
+    Ok(root(app)?.join(id))
+}
+/// Writes `bytes` into the project's asset folder unless that exact file is already there.
+fn store_asset(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let dest = dir.join(name);
+    if dest.metadata().map(|m| m.len() == bytes.len() as u64).unwrap_or(false) {
+        return Ok(());
+    }
+    atomic(&dest, bytes)
+}
+/// The names of the assets a post project points at (`data.overlayRef.file`, `data.photoAsset.file`).
+fn referenced_assets(project: &Value) -> Vec<String> {
+    ["overlayRef", "photoAsset"]
+        .iter()
+        .filter_map(|k| project["data"][k]["file"].as_str())
+        .filter(|f| asset_ok(f))
+        .map(str::to_owned)
+        .collect()
+}
+/// Removes managed assets nothing refers to any more, but only ones older than a minute so a
+/// pin written just before its project record is never taken away.
+fn prune_assets(dir: &Path, keep: &[String]) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let old = e.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|d| d.as_secs() > 60);
+        if asset_ok(&name) && !keep.contains(&name) && old {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+/// What Home, the palette and the "recent" lists need from a project without its `data`:
+/// every top-level field but `data`, and a small `summary` (counts, owner profile, source path).
+fn summarize(project: &Value) -> Value {
+    let mut out = project.clone();
+    let data = out.as_object_mut().and_then(|o| o.remove("data")).unwrap_or(Value::Null);
+    let mut summary = serde_json::Map::new();
+    if let Some(p) = data["profileId"].as_str() {
+        summary.insert("profileId".into(), p.into());
+    }
+    match project["kind"].as_str() {
+        Some("subtitles") => {
+            summary.insert("cues".into(), data["cues"].as_array().map_or(0, Vec::len).into());
+        }
+        Some("fireworks") => {
+            summary.insert("items".into(), data["items"].as_array().map_or(0, Vec::len).into());
+            if let Some(p) = data["sources"][0]["path"].as_str() {
+                summary.insert("sourcePath".into(), p.into());
+            }
+        }
+        _ => {}
+    }
+    out["summary"] = Value::Object(summary);
+    out
+}
+fn meta_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.meta.json"))
+}
 fn validate(project: &Value) -> Result<String, String> {
     let id = project["id"]
         .as_str()
@@ -84,26 +169,57 @@ pub(crate) fn save_project(app: AppHandle, project: Value) -> Result<(), String>
     if bytes.len() as u64 > MAX_JSON {
         return Err("Il-proġett huwa kbir wisq.".into());
     }
-    atomic(&root(&app)?.join(format!("{id}.json")), &bytes)
+    let dir = root(&app)?;
+    atomic(&dir.join(format!("{id}.json")), &bytes)?;
+    // The summary file is only a cache of the record: a failed write is rebuilt by the next list.
+    if let Ok(meta) = serde_json::to_vec(&summarize(&project)) {
+        let _ = atomic(&meta_path(&dir, &id), &meta);
+    }
+    if project["kind"] == "post" {
+        prune_assets(&dir.join(&id), &referenced_assets(&project));
+    }
+    Ok(())
 }
+/// Summaries of every saved project (no `data`), newest first. Each project has a small
+/// `<id>.meta.json` next to its record; a project without one, or older than its record, is read
+/// whole once and its summary written, so the next start reads only the small files.
 #[tauri::command]
 pub(crate) fn list_projects(app: AppHandle) -> Result<Vec<Value>, String> {
+    let dir = root(&app)?;
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(root(&app)?)
-        .map_err(|e| e.to_string())?
-        .flatten()
-    {
+    for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+        let Some(id) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".json"))
+            .filter(|id| valid_id(id))
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.len() > MAX_JSON {
             continue;
         }
-        if entry.metadata().map(|m| m.len() > MAX_JSON).unwrap_or(true) {
+        let cached = std::fs::metadata(meta_path(&dir, &id))
+            .ok()
+            .filter(|m| m.modified().ok() >= meta.modified().ok())
+            .and_then(|_| std::fs::read_to_string(meta_path(&dir, &id)).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .filter(|v| v["id"] == id.as_str() && v["summary"].is_object());
+        if let Some(v) = cached {
+            out.push(v);
             continue;
         }
-        if let Ok(text) = std::fs::read_to_string(path) {
+        if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(p) = serde_json::from_str::<Value>(&text) {
                 if validate(&p).is_ok() {
-                    out.push(p);
+                    let summary = summarize(&p);
+                    if let Ok(bytes) = serde_json::to_vec(&summary) {
+                        let _ = atomic(&meta_path(&dir, &id), &bytes);
+                    }
+                    out.push(summary);
                 }
             }
         }
@@ -111,14 +227,99 @@ pub(crate) fn list_projects(app: AppHandle) -> Result<Vec<Value>, String> {
     out.sort_by_key(|p| std::cmp::Reverse(p["savedAt"].as_u64().unwrap_or(0)));
     Ok(out)
 }
+/// One complete record, fetched when a project is opened.
+#[tauri::command]
+pub(crate) fn read_project(app: AppHandle, id: String) -> Result<Value, String> {
+    if !valid_id(&id) {
+        return Err("Identifikatur mhux validu.".into());
+    }
+    let path = root(&app)?.join(format!("{id}.json"));
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > MAX_JSON {
+        return Err("Il-proġett huwa kbir wisq.".into());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let project: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    validate(&project)?;
+    Ok(project)
+}
+/// Pins the overlay a draft is made with: copies the template's current `overlay.png` into the
+/// project's folder as `overlay-<sha16>.png` and returns `{ file, sha256 }`. Later edits of the
+/// template then cannot change the draft.
+#[tauri::command]
+pub(crate) fn pin_post_overlay(app: AppHandle, project_id: String, template_id: String) -> Result<Value, String> {
+    let bytes = crate::post_templates::read_overlay(&app, &template_id)?;
+    if bytes.len() > MAX_OVERLAY {
+        return Err("L-overlay huwa kbir wisq.".into());
+    }
+    let (sha256, short) = digest16(&bytes);
+    let file = format!("overlay-{short}.png");
+    store_asset(&asset_dir(&app, &project_id)?, &file, &bytes)?;
+    Ok(serde_json::json!({ "file": file, "sha256": sha256 }))
+}
+/// Keeps an image of a draft as a managed file: the raw body is a JPEG (`kind` header `photo`: a
+/// photo that has no file on disk) or a PNG (`overlay`: an overlay revision). Header `project`
+/// names the draft. Stored as `<kind>-<sha16>.<ext>`; `{ file, sha256 }` comes back.
+#[tauri::command]
+pub(crate) fn save_project_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("save_project_asset: expected raw image data".into());
+    };
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let id = header("project").ok_or("save_project_asset: missing project")?;
+    let (prefix, ext, magic, limit): (&str, &str, &[u8], usize) = match header("kind").as_deref() {
+        Some("photo") => ("photo", "jpg", &[0xFF, 0xD8, 0xFF], MAX_PHOTO),
+        Some("overlay") => ("overlay", "png", &[0x89, b'P', b'N', b'G'], MAX_OVERLAY),
+        _ => return Err("save_project_asset: unknown kind".into()),
+    };
+    if data.len() < 8 || data.len() > limit || !data.starts_with(magic) {
+        return Err("save_project_asset: wrong image type or too large".into());
+    }
+    let (sha256, short) = digest16(data);
+    let file = format!("{prefix}-{short}.{ext}");
+    store_asset(&asset_dir(&app, &id)?, &file, data)?;
+    Ok(serde_json::json!({ "file": file, "sha256": sha256 }))
+}
+/// A managed asset as a `data:` URL (never taints the canvas), checked against its name's hash.
+#[tauri::command]
+pub(crate) fn read_project_asset(app: AppHandle, id: String, file: String) -> Result<String, String> {
+    if !asset_ok(&file) {
+        return Err("Isem tal-fajl mhux validu.".into());
+    }
+    let bytes = std::fs::read(asset_dir(&app, &id)?.join(&file))
+        .map_err(|e| format!("Ma nstabx il-fajl tal-proġett: {e}"))?;
+    let expect = file.rsplit_once('.').map(|(s, _)| s.rsplit('-').next().unwrap_or("")).unwrap_or("");
+    if digest16(&bytes).1 != expect {
+        return Err("Il-fajl tal-proġett inbidel jew għandu ħsara.".into());
+    }
+    let mime = if file.ends_with(".png") { "image/png" } else { "image/jpeg" };
+    Ok(format!("data:{mime};base64,{}", crate::post_templates::base64(&bytes)))
+}
+/// Size and modification time of a file a draft refers to, to tell later whether it is the same file.
+#[tauri::command]
+pub(crate) fn file_fingerprint(path: String) -> Result<Value, String> {
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    let mtime_ms = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64);
+    Ok(serde_json::json!({ "size": meta.len(), "mtimeMs": mtime_ms }))
+}
 #[tauri::command]
 pub(crate) fn delete_project(app: AppHandle, id: String) -> Result<(), String> {
     if !valid_id(&id) {
         return Err("Identifikatur mhux validu.".into());
     }
-    let path = root(&app)?.join(format!("{id}.json"));
+    let dir = root(&app)?;
+    let path = dir.join(format!("{id}.json"));
     if path.exists() {
         std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_file(meta_path(&dir, &id));
+    // Its managed assets and any media a portable import copied in.
+    let own = dir.join(&id);
+    if own.is_dir() {
+        let _ = std::fs::remove_dir_all(own);
     }
     Ok(())
 }
@@ -166,6 +367,24 @@ pub(crate) async fn export_project(
                     project[format!("{key}Included")] = Value::Bool(true);
                 }
             }
+            // Pinned overlay and copied photo of a Posts draft. The overlay is part of how the draft
+            // looks, so it always travels; the photo is media and travels only with it.
+            project["assetsIncluded"] = Value::Array(vec![]);
+            if project["kind"] == "post" {
+                let dir = asset_dir(&app, project["id"].as_str().unwrap_or(""))?;
+                let mut names = Vec::new();
+                for name in referenced_assets(&project) {
+                    if name.starts_with("photo-") && !include_media {
+                        continue;
+                    }
+                    let bytes = std::fs::read(dir.join(&name))
+                        .map_err(|e| format!("Ma nstabx fajl tal-proġett ({name}): {e}"))?;
+                    zip.start_file(format!("assets/{name}"), opt).map_err(|e| e.to_string())?;
+                    zip.write_all(&bytes).map_err(|e| e.to_string())?;
+                    names.push(Value::String(name));
+                }
+                project["assetsIncluded"] = Value::Array(names);
+            }
             zip.start_file("project.json", opt)
                 .map_err(|e| e.to_string())?;
             zip.write_all(&serde_json::to_vec(&project).map_err(|e| e.to_string())?)
@@ -177,7 +396,6 @@ pub(crate) async fn export_project(
         if result.is_err() {
             let _ = std::fs::remove_file(tmp);
         }
-        let _ = app;
         result
     })
     .await
@@ -239,6 +457,25 @@ pub(crate) async fn import_project(app: AppHandle, path: String) -> Result<Value
                     project[key] = Value::String(dest.to_string_lossy().into_owned());
                 }
             }
+            // Managed assets: only the names this project refers to, size-capped and checked
+            // against the hash in their name before they are written.
+            let wanted = referenced_assets(&project);
+            let included: Vec<String> = project["assetsIncluded"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default();
+            for name in included.iter().filter(|n| wanted.contains(n)) {
+                let entry = zip.by_name(&format!("assets/{name}")).map_err(|e| e.to_string())?;
+                let limit = asset_limit(name);
+                let mut bytes = Vec::new();
+                entry.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+                let expect = name.rsplit_once('.').and_then(|(s, _)| s.rsplit('-').next()).unwrap_or("");
+                if bytes.len() > limit || digest16(&bytes).1 != expect {
+                    return Err("Fajl tal-proġett mhux validu.".into());
+                }
+                store_asset(&dir, name, &bytes)?;
+            }
+            project["assetsIncluded"] = Value::Array(included.iter().filter(|n| wanted.contains(n)).cloned().map(Value::String).collect());
             save_project(app, project.clone())?;
             Ok(project)
         })();
@@ -323,6 +560,47 @@ mod tests {
             validate(&serde_json::json!({"id":"fw","version":1,"kind":"fireworks","data":{}}))
                 .is_err()
         );
+    }
+    #[test]
+    fn asset_names_are_hash_named_and_plain() {
+        assert!(asset_ok("overlay-0123456789abcdef.png"));
+        assert!(asset_ok("photo-0123456789ABCDEF.jpg"));
+        for bad in ["overlay-0123456789abcdef.jpg", "photo-0123456789abcdef.png", "../photo-0123456789abcdef.jpg",
+                    "overlay-short.png", "media.bin", "overlay-0123456789abcdeg.png", "overlay-0123456789abcdef"] {
+            assert!(!asset_ok(bad), "{bad}");
+        }
+        let (full, short) = digest16(b"abc");
+        assert_eq!(&full[..16], short);
+        assert_eq!(short, "ba7816bf8f01cfea");
+    }
+    #[test]
+    fn summary_drops_data_and_keeps_counts() {
+        let sub = summarize(&serde_json::json!({"id":"a","version":1,"kind":"subtitles","name":"n","mediaPath":"/x.mp4","savedAt":5,
+            "data":{"cues":[{},{}],"profileId":"p1"}}));
+        assert!(sub.get("data").is_none());
+        assert_eq!(sub["summary"]["cues"], 2);
+        assert_eq!(sub["summary"]["profileId"], "p1");
+        assert_eq!(sub["mediaPath"], "/x.mp4");
+        let fw = summarize(&serde_json::json!({"id":"f","version":1,"kind":"fireworks","data":{"items":[{}],"sources":[{"path":"/v.mp4"}]}}));
+        assert_eq!(fw["summary"]["items"], 1);
+        assert_eq!(fw["summary"]["sourcePath"], "/v.mp4");
+        let post = summarize(&serde_json::json!({"id":"p","version":1,"kind":"post","data":{"template":{},"photo":"data:big"}}));
+        assert!(post["summary"].as_object().unwrap().is_empty());
+    }
+    #[test]
+    fn referenced_assets_come_from_the_draft_only() {
+        let p = serde_json::json!({"data":{"overlayRef":{"file":"overlay-0123456789abcdef.png"},"photoAsset":{"file":"../evil.jpg"}}});
+        assert_eq!(referenced_assets(&p), vec!["overlay-0123456789abcdef.png".to_owned()]);
+    }
+    #[test]
+    fn stored_asset_is_written_once_and_pruned_when_unreferenced() {
+        let dir = std::env::temp_dir().join(format!("banditur-assets-test-{}", std::process::id()));
+        store_asset(&dir, "photo-0123456789abcdef.jpg", b"abc").unwrap();
+        store_asset(&dir, "photo-0123456789abcdef.jpg", b"abc").unwrap();
+        // Fresh files survive a prune even when unreferenced.
+        prune_assets(&dir, &[]);
+        assert!(dir.join("photo-0123456789abcdef.jpg").exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
     fn atomic_project_write_replaces_complete_json() {

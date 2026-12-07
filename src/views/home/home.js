@@ -14,7 +14,7 @@ const TOOL_OF = { subtitles: 'Traskrittura', fireworks: 'Murtali' };
  */
 export function resumeCards(items, profileId, max = 3) {
   return [...(items || [])]
-    .filter((p) => p && p.kind !== 'event' && (!p.data?.profileId || p.data.profileId === profileId))
+    .filter((p) => p && p.kind !== 'event' && (!p.summary?.profileId || p.summary.profileId === profileId))
     .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
     .slice(0, max)
     .map((p) => ({ project: p, tool: TOOL_OF[p.kind] || 'Posts', name: p.name || 'Proġett bla isem' }));

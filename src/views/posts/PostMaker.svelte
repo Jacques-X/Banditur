@@ -9,6 +9,7 @@
     initialPhoto, clampPhoto, panPhoto, zoomPhotoAt, resolutionLevel,
   } from '../../postmaker/model.js';
   import { drawPost, loadFonts } from '../../postmaker/render.js';
+  import { overlaySource, photoSource, sourceState } from '../../postmaker/draft.js';
   import { ensureFonts } from '../../subtitles/preview.js';
   import { invoke, saveDialog, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm, ls } from '../../lib/app.svelte.js';
@@ -26,6 +27,12 @@
   let current = $state.raw(null);         // the selected template
   const overlays = new Map();             // template id → overlay image
   let overlayTick = $state(0);            // bumps when an overlay finishes loading
+  // The overlay revision an opened draft was made with ({ tid, img, url }): drawn instead of the
+  // template's current overlay for that template only, until another template is chosen or the
+  // template is edited, so editing a template never changes an existing draft.
+  let pinned = null;
+  let epoch = 0;                          // bumps whenever the overlay in use may have changed
+  const overlayOf = id => (pinned?.tid === id ? pinned.img : overlays.get(id) || null);
   let photo = $state.raw(null);           // { bitmap, w, h, path, name, state }
   let texts = $state({});                 // zone id → typed text
   let hideOverlay = $state(false);
@@ -49,7 +56,7 @@
     if (!current) { ctx.clearRect(0, 0, W, H); report = {}; return; }
     overlayTick;
     report = drawPost(ctx, {
-      photo, overlay: overlays.get(current.id) || null, template: current, texts: $state.snapshot(texts),
+      photo, overlay: overlayOf(current.id), template: current, texts: $state.snapshot(texts),
       showOverlay: !hideOverlay, ghost: true, guides: true,
     });
   }
@@ -81,6 +88,7 @@
 
   async function overlayFor(tpl) {
     if (!tpl) return null;
+    if (pinned?.tid === tpl.id) return pinned.img;
     if (overlays.has(tpl.id)) return overlays.get(tpl.id);
     try {
       const img = await loadImage(await invoke('get_post_template_overlay', { id: tpl.id }));
@@ -94,6 +102,8 @@
   }
 
   async function select(tpl) {
+    if (pinned && pinned.tid !== tpl?.id) pinned = null;
+    epoch++;
     setCurrent(tpl);
     texts = {};
     if (tpl) ls.set(LAST_TEMPLATE_KEY, tpl.id);
@@ -108,6 +118,8 @@
       const id = current.id;
       await invoke('delete_post_template', { id });
       overlays.delete(id);
+      if (pinned?.tid === id) pinned = null;
+      epoch++;
       current = null;
       toast(S.deleted, 'ok');
       await reload();
@@ -120,7 +132,7 @@
 
   async function closeEditor(savedId) {
     editing = undefined;
-    if (savedId) { overlays.delete(savedId); await reload(savedId); }
+    if (savedId) { overlays.delete(savedId); if (pinned?.tid === savedId) pinned = null; epoch++; await reload(savedId); }
   }
 
   // ── Photo: load, pan, zoom ─────────────────────────────────────────────────
@@ -226,7 +238,7 @@
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     drawPost(c.getContext('2d'), {
-      photo, overlay: overlays.get(current.id) || null, template: current, texts: $state.snapshot(texts), showOverlay: true, ghost: false,
+      photo, overlay: overlayOf(current.id), template: current, texts: $state.snapshot(texts), showOverlay: true, ghost: false,
     });
     return new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('toBlob failed'))), 'image/jpeg', 0.93));
   }
@@ -250,20 +262,44 @@
   const maker = {
     state: () => ({ current, photo, texts: $state.snapshot(texts), templates, frameW: W, frameH: H }),
     loadPhoto, renderBlob, reload, overlayFor,
-    newProject: () => { clearPhoto(); texts = {}; },
+    newProject: () => { clearPhoto(); texts = {}; pinned = null; epoch++; },
+    /** The data URL of the overlay revision an opened draft carries (empty: the template's own). */
+    pinnedOverlay: id => (pinned?.tid === id ? pinned.url : ''),
+    overlayEpoch: () => epoch,
     restore: async p => {
       clearPhoto();
+      pinned = null;
       const tpl = normalizeTemplate(p.data.template);
       if (!tpl) throw new Error('Template mhux valida.');
-      if (p.data.overlay) overlays.set(tpl.id, await loadImage(p.data.overlay));
       await select(tpl);
+      // The overlay revision the draft was made with: its pinned file (or an old inline copy).
+      const from = overlaySource(p.data);
+      if (from !== 'template') {
+        try {
+          const url = from === 'pinned' ? await invoke('read_project_asset', { id: p.id, file: p.data.overlayRef.file }) : p.data.overlay;
+          pinned = { tid: tpl.id, img: await loadImage(url), url };
+          overlayTick++;
+        } catch { toast(S.draftOverlayLost, 'warn'); }
+      }
       texts = p.data.texts || {};
-      if (p.mediaPath) {
-        await allowFolder(p.mediaPath);
-        const file = await (await fetch(fileSrc(p.mediaPath))).blob();
-        file.sourcePath = p.mediaPath;
-        await loadPhoto(file);
-      } else if (p.data.photo) await loadPhoto(await (await fetch(p.data.photo)).blob());
+      const where = photoSource(p);
+      if (where === 'file') {
+        // A reference to a file on disk: verified before it is used.
+        let fp = null;
+        try { fp = await invoke('file_fingerprint', { path: p.mediaPath }); } catch { /* gone */ }
+        const state = sourceState(p.data.photoSource, fp);
+        if (state === 'missing') toast(S.draftPhotoGone, 'warn');
+        else {
+          if (state === 'changed') toast(S.draftPhotoChanged, 'warn');
+          await allowFolder(p.mediaPath);
+          const file = await (await fetch(fileSrc(p.mediaPath))).blob();
+          file.sourcePath = p.mediaPath;
+          await loadPhoto(file);
+        }
+      } else if (where === 'asset') {
+        try { await loadPhoto(await (await fetch(await invoke('read_project_asset', { id: p.id, file: p.data.photoAsset.file }))).blob()); }
+        catch { toast(S.draftPhotoCopyLost, 'warn'); }
+      } else if (where === 'inline') await loadPhoto(await (await fetch(p.data.photo)).blob());
       if (photo && p.data.placement) setState(clampPhoto(photo.w, photo.h, p.data.placement, W, H));
     },
     setFormat: height => {

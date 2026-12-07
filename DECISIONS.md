@@ -1015,3 +1015,11 @@ Decided with Jacques (search was very slow).
 - **yt-dlp is unpacked, not imported from the zip.** Python cannot cache bytecode for zip imports, so the whole package was recompiled on every run. `ytdlp_run.py` unpacks the file into `<file>.unpacked` (marker with the file's size and time; a re-downloaded file is unpacked again; unsafe zip paths refused; falls back to the zip). Not measured on the build machine: check one search on the Mac.
 - **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
 - Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).
+
+## 2026-12-07 — Home reads project summaries; Posts drafts keep images as files
+
+- **Home and the lists read summaries, whole records on demand.** `list_projects` returns each project without `data` plus a small `summary` (profile, cue or item count, source path), read from a `<id>.meta.json` cache beside the record; the cache is only a copy and is rebuilt when missing or older than the record. Opening a project calls `read_project`. Trade-off: Traskrittura's saved-session lookup became asynchronous.
+- **A Posts draft's images are files, not data URLs.** The overlay revision is pinned per draft (`overlay-<sha16>.png`, content-named so it verifies itself), so a template edit never changes an existing draft; a photo with no file on disk is copied once as `photo-<sha16>.jpg`; a photo that is a file keeps a reference with size and modification time, checked when the draft is opened. Old drafts open unchanged and convert on their next save.
+- **Portable export follows the option.** The pinned overlay always travels (appearance is not media); a copied photo travels only with *Esporta bil-media*, like any other source file. Before this change a photo without a source file was always inside the JSON, so a no-media export of such a draft now opens without its photo.
+- Unreferenced assets are removed only when a minute old, so a pin written just before its record is saved is never taken away.
+

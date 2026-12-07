@@ -67,6 +67,7 @@ async function invoke(cmd, args) {
     case 'yt_search': return /^xejn/i.test(args?.query || '') ? [] : mockSongs(args?.query || '', args?.limit ?? 5);
     case 'process_video': fakeTranscribe(args?.requestId); return args?.requestId || 'req-mock';
     case 'cancel_transcribe': return null;
+    case 'file_fingerprint': return { size: 1_200_000, mtimeMs: 1_700_000_000_000 };
     case 'fireworks_fingerprint': return { size: 4_200_000_000, mtimeMs: 1_700_000_000_000 };
     case 'analyse_fireworks': fakeAnalyse(args?.requestId); return null;
     case 'fireworks_thumbs': setTimeout(() => emit('fireworks-update', { type: 'done', files: (args?.times || []).map(() => null), id: args?.requestId }), 150); return null;
