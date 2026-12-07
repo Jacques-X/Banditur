@@ -20,7 +20,7 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'studio', 'backend', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'brand', 'studio', 'backend', 'settings'];
 export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },

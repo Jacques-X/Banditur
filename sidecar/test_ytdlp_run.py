@@ -49,6 +49,30 @@ class RunYtdlpTests(unittest.TestCase):
             f.write(b"not a zip")
         self.assertEqual(self.run_it([])[0], 1)
 
+    def test_unpacks_once_and_again_when_the_file_changes(self):
+        fake_zipapp(self.zip, "def main(argv):\n    print('one')\n")
+        folder = ytdlp_run.unpacked_source(self.zip)
+        self.assertEqual(folder, self.zip + ".unpacked")
+        init = os.path.join(folder, "yt_dlp", "__init__.py")
+        self.assertTrue(os.path.isfile(init))
+        mtime = os.path.getmtime(init)
+        self.assertEqual(ytdlp_run.unpacked_source(self.zip), folder)
+        self.assertEqual(os.path.getmtime(init), mtime)  # not unpacked a second time
+        fake_zipapp(self.zip, "def main(argv):\n    print('two')\n")
+        os.utime(self.zip, (1, 1))
+        ytdlp_run.unpacked_source(self.zip)
+        with open(init, encoding="utf-8") as f:
+            self.assertIn("two", f.read())
+        code, out = self.run_it([])
+        self.assertEqual((code, out.strip()), (0, "two"))
+
+    def test_an_unsafe_zip_is_not_unpacked(self):
+        with zipfile.ZipFile(self.zip, "w") as z:
+            z.writestr("../evil.py", "x")
+            z.writestr("yt_dlp/__init__.py", "def main(argv): pass\n")
+        self.assertEqual(ytdlp_run.unpacked_source(self.zip), self.zip)
+        self.assertFalse(os.path.exists(self.zip + ".unpacked"))
+
 
 if __name__ == "__main__":
     unittest.main()

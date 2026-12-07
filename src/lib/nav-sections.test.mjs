@@ -28,3 +28,10 @@ test('the section holding the open page is the active one', () => {
   assert.ok(itemActive({ kind: 'backend', id: 'website' }, { view: 'backend', backendPart: 'website' }));
   assert.ok(!itemActive({ kind: 'backend', id: 'website' }, { view: 'backend', backendPart: 'screen' }));
 });
+
+test('Brand guide is a Soċjali page without a shortcut', () => {
+  const brand = SECTIONS.find((s) => s.id === 'social').items.find((i) => i.id === 'brand');
+  assert.equal(brand.kind, 'view');
+  assert.equal(brand.key, undefined);
+  assert.equal(activeSection({ view: 'brand' }), 'social');
+});

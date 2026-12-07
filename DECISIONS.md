@@ -1008,3 +1008,19 @@ Decided with Jacques: "remove labels, they are kampanja now".
 Decided with Jacques ("remove auto-schedule, if all fields full, schedule").
 - The `auto` switch and field are gone (and `calendar_slots.auto`, migration `20261207_drop_slot_auto.sql`, reference only). Filling caption, Drive file and platform (a post always has a day) is the trigger: `isQueued()` in `kalendarju/scheduling.js`.
 - **Still frontend only.** With no server nothing is sent, so a complete post shows as *Fil-kju* but its status stays whatever it was (not *Skedat*): marking it scheduled would claim something that did not happen. When the server exists, `submitSchedule()` is called for queued posts and moves them to *Skedat*. Trade-off: a complete post can no longer be held back by leaving a switch off; to hold one, leave a field empty or keep it out of the day's platforms.
+
+## 2026-12-07 — Brand guide in Soċjali; its files are pasted Drive links
+
+Decided with Jacques (asked for a brand guide with logos, colours, fonts, formats, tone, do/don't and a LUT folder, everything hosted on Google Drive).
+- **A Soċjali page, editable in the app.** Colours, fonts, sizes, tone and do/don't are text kept per profile on this computer (`banditur_brand:<profile>`); placeholders ship as the defaults until the real brand is entered. It is a view (`brand`), no shortcut digit.
+- **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
+- **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
+- **Campaign colours are read from Kalendarju**, not copied: they change there.
+
+## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
+
+Decided with Jacques (search was very slow).
+- **A search never waits for the daily yt-dlp update or for Deno.** It uses the app's existing yt-dlp file as is, needs no JavaScript runtime (a flat search is one request), and the due update runs in the background after the search (`update_in_background`). Downloads are unchanged (they still update first and look for Deno).
+- **yt-dlp is unpacked, not imported from the zip.** Python cannot cache bytecode for zip imports, so the whole package was recompiled on every run. `ytdlp_run.py` unpacks the file into `<file>.unpacked` (marker with the file's size and time; a re-downloaded file is unpacked again; unsafe zip paths refused; falls back to the zip). Not measured on the build machine: check one search on the Mac.
+- **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
+- Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).

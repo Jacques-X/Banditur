@@ -9,6 +9,7 @@ export const SECTIONS = [
   { id: 'social', label: 'Soċjali', items: [
     { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', key: '1' },
     { id: 'posts', kind: 'tool', label: 'Posts', icon: 'template', key: '4' },
+    { id: 'brand', kind: 'view', label: 'Brand guide', icon: 'flag' },
   ] },
   { id: 'studio', label: 'Studio', items: [
     { id: 'traskrittura', kind: 'tool', label: 'Traskrittura', icon: 'captions', key: '3' },
