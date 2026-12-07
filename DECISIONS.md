@@ -1031,3 +1031,6 @@ Decided with Jacques (search was very slow).
 - **Portable export follows the option.** The pinned overlay always travels (appearance is not media); a copied photo travels only with *Esporta bil-media*, like any other source file. Before this change a photo without a source file was always inside the JSON, so a no-media export of such a draft now opens without its photo.
 - Unreferenced assets are removed only when a minute old, so a pin written just before its record is saved is never taken away.
 
+## 2026-12-07 — Update prompt at launch, once per launch, with the release notes
+
+Opening the app now shows a dialog when the launch check finds a newer release (or a staged one): version, the tag's message as bullets, download size, *Aġġorna* / *Aktar tard*. It reuses the existing manifest `notes`, so no new asset and no `CORE_API` change. Asked **once per launch** (the first check that finds something); the 3-hourly checks only light the dot, so a long session is never interrupted. "Aktar tard" is not remembered across launches: the user asked to be told on opening the app. The cost is that every release should have a useful tag message (RELEASE.md).

@@ -64,7 +64,7 @@ For trial builds, CI builds the Windows engine and installer when their respecti
 
 1. Run the checks: `npm run check`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when `src-tauri/` changed.
 2. Bump the version in the five places (see "Version numbers" below) and commit it on `main`.
-3. Tag it **annotated** (the message becomes the release notes shown in Settings: write what changed, in Maltese or English):
+3. Tag it **annotated** (the message becomes the release notes shown in Settings **and in the dialog every user sees at launch**: write what changed for the user, one short line per change, in Maltese or English; an empty message shows "no notes"):
    `git tag -a vX.Y.Z -m "<what changed>"`.
 4. `git push origin main vX.Y.Z`. The *Release* workflow starts on the tag: both builds (tests, engine, interface, app or installer, packing), then publish (`release-pack.mjs merge`, `gh release create --draft`, upload, publish). Watch it in the repository's **Actions** tab; do not run `gh release create` by hand.
 5. When it is green, the release is public. Macs and Windows PCs see it in Settings → Aġġornamenti within 3 hours (a dot on the Settings

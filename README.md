@@ -102,7 +102,9 @@ There is no signed (Tauri) updater: the app updates itself from GitHub releases 
 Any Mac or Windows PC with Banditur installed can update itself: no clone, no toolchain, no GitHub account or token. A new version is
 published as a **GitHub release** (built by GitHub Actions when a tag `vX.Y.Z` is pushed; RELEASE.md). Banditur checks the
 latest release at launch and every 3 hours (Settings → Aġġornamenti; "Iċċekkja issa" does it on demand) and shows a dot on
-the Settings button when something waits. The card says the version (`2.4.0 → 2.4.1`), what changed (the tag's message),
+the Settings button when something waits. When the **launch** check finds an update (or one already staged), a dialog opens once
+per launch (`components/UpdatePrompt.svelte`): the version, **what changed** (the release notes, one bullet per line) and what will download, with *Aġġorna*
+(or *Erġa' ibda biex tispiċċa* for a staged app) and *Aktar tard*. Later finds, during the 3-hourly checks, only light the dot. The card says the version (`2.4.0 → 2.4.1`), what changed (the tag's message),
 what will download and how big it is.
 
 **What Aġġorna does**: it downloads only the pieces that changed, each checked by size and SHA-256:
