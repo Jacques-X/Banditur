@@ -57,7 +57,7 @@
             <div class="chip" class:post={it.kind === 'post'} class:slot={it.kind === 'slot'} class:video={it.format === 'video'} class:poster={it.format === 'poster'} class:finished={it.finished} class:fixed={!it.movable} style:--c={it.color} role="button" tabindex="0"
               onpointerdown={(e) => down(e, it, d)} onpointermove={move} onpointerup={up} onpointercancel={cancel}
               onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onopen(it); } }}>
-              {#if it.kind === 'slot' && it.format}<span class="fmt" title={it.format === 'video' ? 'Video' : 'Poster'}><Icon name={it.format === 'video' ? 'video' : 'image'} size={11} /></span>{/if}{#if !it.allDay && it.first === d}<span class="t">{timeOf(it.start)}</span>{/if}<span class="x">{it.title}</span>{#if it.kind === 'slot'}<span class="st">{it.status}</span>{/if}
+              {#if it.kind === 'slot' && it.format}<span class="fmt" title={it.format === 'video' ? 'Video' : 'Poster'}><Icon name={it.format === 'video' ? 'video' : 'image'} size={11} /></span>{/if}{#if !it.allDay && it.first === d}<span class="t">{timeOf(it.start)}</span>{/if}<span class="x">{it.title}</span>{#if it.tasks?.open}<span class="tk" title="Kompiti miftuħa">☐{it.tasks.open}</span>{/if}{#if it.kind === 'slot'}<span class="st">{it.status}</span>{/if}
             </div>
           {/each}
           {#if list.length > MAX}<button class="more" type="button" onclick={(e) => { e.stopPropagation(); onselect(d); }}>+{list.length - MAX} oħra</button>{/if}
@@ -89,6 +89,8 @@
   .chip.slot.video { border-radius: 999px; padding: 1px 8px; }
   .chip.slot.finished { opacity: .6; }
   .chip.slot .t { color: inherit; opacity: .85; }
+  .chip .tk { font-size: 10px; font-weight: 700; opacity: .9; margin-left: auto; }
+  .chip .tk + .st { margin-left: 4px; }
   .chip .fmt { display: inline-flex; align-self: center; flex-shrink: 0; }
   .chip .st { font-size: 9.5px; font-weight: 700; color: inherit; opacity: .8; text-transform: uppercase; margin-left: auto; }
   /* Events are the quieter layer. */

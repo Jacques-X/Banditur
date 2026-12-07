@@ -1057,6 +1057,13 @@ Requested by Jacques (backlog item "Ritratti large folders and watermark packs")
 - **Packs are streamed to a hidden staging folder, validated there, then swapped in whole.** This replaces holding every PNG of a pack (up to 1 GiB) in memory; the validation, replacement confirmation and atomic installation are unchanged, and the old pack stays untouched until the new one is complete. A preview of a pack costs a temporary copy on disk, removed straight away.
 - Not measured on real hardware: frame times of the windowed grid in the Mac webview, and a real 10,000-RAW scan, were not run (the fixture is the mock scan, `?mock&photos=10000`, and unit tests with 10,000 states).
 
+## 2026-12-07 — To-do is the calendar's task list; Xogħol boards become Pjana
+
+Decided with Jacques ("tasks tied to what is in the Kalendarju; take the board and Gantt somewhere else", "keep to-do, to-do and rename Xogħol to Pjana"). Supersedes the 2026-12-06 move of the Xogħol boards into a Kalendarju To-do tab.
+- **To-do = tasks tied to the calendar.** A small task (title, done, due day, owner, note) with at most one link to a post, event or campaign, or none (*Ġenerali*), stored with the calendar data and validated by `cleanTodo`. It is added inside the post, event and campaign it belongs to and listed together in the Kalendarju To-do tab, grouped by due day; chips and Home show what is open or due. Deleting the target keeps the task, unlinked. Trade-off: two task systems (To-do for calendar work, Pjana boards for everything else); the old "Kard fit-To-do" copy from a post is gone.
+- **Pjana is the old Xogħol, its own page** in Soċjali (`⌘2`), Board and Gantt unchanged. Only the label changed: the view id `xoghol`, `views/xoghol/` and the `banditur_xoghol*` keys stay, so no saved board moves.
+- The reference backend has no to-dos yet (the rules in `shared/event-rules.js` are ready for it).
+
 ## 2026-12-07 — The bar follows where you are; a section name opens a home page; no Video tab strip
 
 Decided with Jacques, after using the hover version (the animation stuttered, and what was open depended on timers and earlier pointer moves). **Supersedes** the hover (150 ms), pinned and folded states and the per-frame anchoring in the two entries above.

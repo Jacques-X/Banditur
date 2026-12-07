@@ -11,11 +11,17 @@ test('two sections, each page in exactly one', () => {
 test('shortcut digits are unique and the Studio keys stay ⌘3–⌘6', () => {
   const keyed = SECTIONS.flatMap((s) => s.items).filter((i) => i.key);
   assert.equal(new Set(keyed.map((i) => i.key)).size, keyed.length);
-  assert.deepEqual(Object.fromEntries(keyed.map((i) => [i.id, i.key])), { kalendarju: '1', traskrittura: '3', posts: '4', ritratti: '5', youtube: '6' });
+  assert.deepEqual(Object.fromEntries(keyed.map((i) => [i.id, i.key])), { kalendarju: '1', xoghol: '2', traskrittura: '3', posts: '4', ritratti: '5', youtube: '6' });
+});
+
+test('Pjana (the Xogħol boards and Gantt) is a page of Soċjali', () => {
+  const social = SECTIONS.find((s) => s.id === 'social');
+  assert.deepEqual(social.items.filter((i) => i.id === 'xoghol').map((i) => i.label), ['Pjana']);
 });
 
 test('the section holding the open page is the active one', () => {
   assert.equal(activeSection({ view: 'kalendarju' }), 'social');
+  assert.equal(activeSection({ view: 'xoghol' }), 'social');
   assert.equal(activeSection({ view: 'studio', tool: 'posts' }), 'social');
   assert.equal(activeSection({ view: 'studio', tool: 'murtali' }), 'studio');
   assert.equal(activeSection({ view: 'home' }), null);
