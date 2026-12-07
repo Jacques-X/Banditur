@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SECTIONS, BACKEND_PAGES, itemActive, activeSection } from './nav-sections.js';
 
 test('three sections, each page in exactly one', () => {
-  assert.deepEqual(SECTIONS.map((s) => s.id), ['social', 'studio', 'backend']);
+  assert.deepEqual(SECTIONS.map((s) => s.id), ['social', 'backend', 'studio']);
   const ids = SECTIONS.flatMap((s) => s.items.map((i) => `${i.kind}:${i.id}`));
   assert.equal(new Set(ids).size, ids.length);
 });

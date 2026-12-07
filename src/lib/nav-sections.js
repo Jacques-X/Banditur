@@ -1,4 +1,4 @@
-// The toolbar's sections (Soċjali, Studio, Backend). Each one is a name in the bar; its pages slide out
+// The toolbar's sections (Soċjali, Backend, Studio). Each one is a name in the bar; its pages slide out
 // sideways next to it. Pure, so it can be tested; the state lives in app.svelte.js, the markup in
 // components/Toolbar.svelte.
 
@@ -11,16 +11,16 @@ export const SECTIONS = [
     { id: 'posts', kind: 'tool', label: 'Posts', icon: 'template', key: '4' },
     { id: 'brand', kind: 'view', label: 'Brand guide', icon: 'flag' },
   ] },
+  { id: 'backend', label: 'Backend', items: [
+    { id: 'website', kind: 'backend', label: 'Website', icon: 'link' },
+    { id: 'screen', kind: 'backend', label: 'Screen', icon: 'grid' },
+  ] },
   { id: 'studio', label: 'Studio', items: [
     { id: 'traskrittura', kind: 'tool', label: 'Traskrittura', icon: 'captions', key: '3' },
     { id: 'murtali', kind: 'tool', label: 'Murtali', icon: 'video' },
     { id: 'awdjo', kind: 'tool', label: 'Awdjo', icon: 'video' },
     { id: 'ritratti', kind: 'tool', label: 'Album', icon: 'camera', key: '5' },
     { id: 'youtube', kind: 'tool', label: 'YouTube', icon: 'download', key: '6' },
-  ] },
-  { id: 'backend', label: 'Backend', items: [
-    { id: 'website', kind: 'backend', label: 'Website', icon: 'link' },
-    { id: 'screen', kind: 'backend', label: 'Screen', icon: 'grid' },
   ] },
 ];
 
