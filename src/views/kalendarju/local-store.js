@@ -2,9 +2,9 @@
 // Method names and fields follow what a server endpoint would take (list / create / update
 // with a revision / remove), so moving the calendar to your own server means swapping this
 // module for api('/api/events', …) and nothing else. Same idea as xoghol/local-store.js.
-// Events, campaigns and slots (planned posts) are per profile. (Colour labels are gone: a campaign gives the colour.)
+// Events, campaigns, slots (planned posts) and to-dos (tasks tied to a post, event or campaign) are per profile. (Colour labels are gone: a campaign gives the colour.)
 // Tested in local-store.test.mjs.
-import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS } from '../../../shared/event-rules.js';
+import { cleanEvent, cleanCampaign, cleanSlot, cleanTodo, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS, MAX_TODOS } from '../../../shared/event-rules.js';
 
 export { MAX_EVENTS };
 export const STORAGE_KEY = 'banditur_calendar';
@@ -20,13 +20,13 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
     let raw = null;
     try { raw = storage.getItem(STORAGE_KEY); } catch { /* unreadable: start empty */ }
     if (last && last.raw === raw) return last.db;
-    let db = { version: 1, events: [], campaigns: [], slots: [] };
+    let db = { version: 1, events: [], campaigns: [], slots: [], todos: [] };
     try {
       const d = JSON.parse(raw || 'null');
       if (d && Array.isArray(d.events))
         db = {
           version: 1, events: d.events,
-          campaigns: Array.isArray(d.campaigns) ? d.campaigns : [], slots: Array.isArray(d.slots) ? d.slots : [],
+          campaigns: Array.isArray(d.campaigns) ? d.campaigns : [], slots: Array.isArray(d.slots) ? d.slots : [], todos: Array.isArray(d.todos) ? d.todos : [],
         };
     } catch { /* unreadable: start empty rather than crash */ }
     last = { raw, db };
@@ -46,6 +46,7 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
   const KINDS = {
     campaigns: { clean: (b) => { const r = cleanCampaign(b); return { item: r.campaign, error: r.error }; }, max: MAX_CAMPAIGNS, many: 'kampanji', gone: 'Il-kampanja tneħħiet.' },
     slots: { clean: (b) => { const r = cleanSlot(b); return { item: r.slot, error: r.error }; }, max: MAX_SLOTS, many: 'posts ippjanati', gone: 'Il-post ippjanat tneħħa.' },
+    todos: { clean: (b) => { const r = cleanTodo(b); return { item: r.todo, error: r.error }; }, max: MAX_TODOS, many: 'kompiti', gone: 'Il-kompitu tneħħa.' },
   };
   function add(kind, profileId, body) {
     const K = KINDS[kind], db = read(), list = db[kind];
@@ -79,7 +80,7 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
     list(profileId) {
       const db = read();
       const mine = (x) => x.profile_id === profileId;
-      return { events: clone(db.events.filter(mine)), campaigns: clone(db.campaigns.filter(mine)), slots: clone(db.slots.filter(mine)) };
+      return { events: clone(db.events.filter(mine)), campaigns: clone(db.campaigns.filter(mine)), slots: clone(db.slots.filter(mine)), todos: clone(db.todos.filter(mine)) };
     },
     get(id) {
       const e = read().events.find((x) => x.id === id);
@@ -118,7 +119,7 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
     remove(id) {
       const db = read();
       const left = db.events.filter((e) => e.id !== id);
-      if (left.length !== db.events.length) write({ ...db, events: left, slots: db.slots.map((x) => (x.event === id ? { ...x, event: '' } : x)) });
+      if (left.length !== db.events.length) write({ ...db, events: left, slots: db.slots.map((x) => (x.event === id ? { ...x, event: '' } : x)), todos: db.todos.map((x) => (x.event === id ? { ...x, event: '' } : x)) });
       return { ok: true };
     },
     // Campaigns and slots: same create / update-with-revision / remove as events.
@@ -129,7 +130,7 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
       const db = read();
       if (!db.campaigns.some((c) => c.id === id)) return { ok: true };
       const unlink = (x) => (x.campaign === id ? { ...x, campaign: '' } : x);
-      write({ ...db, campaigns: db.campaigns.filter((c) => c.id !== id), events: db.events.map(unlink), slots: db.slots.map(unlink) });
+      write({ ...db, campaigns: db.campaigns.filter((c) => c.id !== id), events: db.events.map(unlink), slots: db.slots.map(unlink), todos: db.todos.map(unlink) });
       return { ok: true };
     },
     createSlot: (profileId, body) => add('slots', profileId, body),
@@ -137,7 +138,16 @@ export function createCalendarStore(storage, { newId = () => crypto.randomUUID()
     removeSlot(id) {
       const db = read();
       const left = db.slots.filter((x) => x.id !== id);
-      if (left.length !== db.slots.length) write({ ...db, slots: left });
+      if (left.length !== db.slots.length) write({ ...db, slots: left, todos: db.todos.map((x) => (x.slot === id ? { ...x, slot: '' } : x)) });
+      return { ok: true };
+    },
+    // To-dos: same create / update-with-revision / remove. A task whose post, event or campaign is deleted stays, as a general task.
+    createTodo: (profileId, body) => add('todos', profileId, body),
+    updateTodo: (id, patch) => change('todos', id, patch),
+    removeTodo(id) {
+      const db = read();
+      const left = db.todos.filter((x) => x.id !== id);
+      if (left.length !== db.todos.length) write({ ...db, todos: left });
       return { ok: true };
     },
   };

@@ -25,6 +25,7 @@
   import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
+    { key: 'xoghol', load: () => import('./views/Xoghol.svelte') },
     { key: 'brand', load: () => import('./views/Brand.svelte') },
     { key: 'tool:traskrittura', load: () => import('./views/Traskrittura.svelte') },
     { key: 'tool:murtali', load: () => import('./views/Murtali.svelte') },
@@ -136,13 +137,13 @@
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
       if (tool) { e.preventDefault(); openTool(tool.id); return; }
-      const top = { 0: 'home', 1: 'kalendarju' }[e.key];
+      const top = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' }[e.key];
       if (top) { e.preventDefault(); if (top === 'home') openTool(null); else go(top); return; }
     }
     if (typing || mod || e.altKey) return;
     // Plain number keys switch tabs — but not inside Studio tools, where the editor uses them.
     if (app.view === 'studio' && app.tool) return;
-    const views = { 0: 'home', 1: 'kalendarju' };
+    const views = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' };
     if (views[e.key]) go(views[e.key]);
   }
 </script>

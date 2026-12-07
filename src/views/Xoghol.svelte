@@ -1,5 +1,5 @@
 <script>
-  // To-do (Xogħol) — boards, shown inside Kalendarju's To-do tab. Each profile has any number of boards the user
+  // Pjana (Xogħol) — boards of work, its own page in the Soċjali section. Each profile has any number of boards the user
   // creates (e.g. Videos, Elementi), each with columns of cards; drag a card
   // (or Alt+arrows) to move it. The Gantt view shows the same cards on a
   // calendar (xoghol/GanttView.svelte). Kept on this computer (xoghol/local-store.js).
@@ -247,7 +247,7 @@
 
 <div class="xg">
   <div class="page-head head">
-    <h1>To-do</h1>
+    <h1>Pjana</h1>
     {#if board.loaded && current}<span class="muted">{openCount === 1 ? '1 kompitu miftuħ' : `${openCount} kompiti miftuħa`}</span>{/if}
     {#if money.count}
       <span class="budget" class:over={money.left < 0} title="Total tal-kompiti b’ammont f’dan il-board ({money.count})">
