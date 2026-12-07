@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ASSETS, ASSETS_BY_PLATFORM, MAX_ASSET_BYTES, adoptSharedUi, assetsFor, buildManifest, checkAssetSize, checkTag, cleanNotes,
-  manifestName, platformFromNode,
+  engineFilesName, manifestName, platformFromNode,
 } from './release.mjs';
 
 const sha = (c) => c.repeat(64);
@@ -104,4 +104,16 @@ test('the Windows manifest adopts the Mac interface asset when both built the sa
   const other = good(); other.fingerprints.ui = 'different';
   assert.throws(() => adoptSharedUi(buildManifest({ platform: 'windows-x86_64', ...other }), mac), /different interfaces/);
   assert.throws(() => adoptSharedUi({ ...win, version: '2.4.2' }, mac), /disagree on version/);
+});
+
+test('the manifest points at the engine file list only when there is one', () => {
+  assert.equal(buildManifest(good()).pieces.engine.files, undefined);
+  const m = buildManifest({ ...good(), engineFiles: { bytes: 500, sha256: sha('d') } });
+  assert.deepEqual(m.pieces.engine.files, { asset: 'engine-files.json', bytes: 500, sha256: sha('d') });
+  assert.equal(m.schema, 1, 'older apps ignore the field');
+  const w = buildManifest({ ...good(), platform: 'windows-x86_64', fingerprints: { platform: 'windows-x86_64', ui: 'a', core: 'b', engine: 'c' }, engineFiles: { bytes: 5, sha256: sha('e') } });
+  assert.equal(w.pieces.engine.files.asset, 'engine-files-windows-x86_64.json');
+  assert.equal(engineFilesName('macos-aarch64'), 'engine-files.json');
+  assert.throws(() => buildManifest({ ...good(), engineFiles: { bytes: 0, sha256: sha('d') } }), /file list is empty/);
+  assert.throws(() => buildManifest({ ...good(), engineFiles: { bytes: 5, sha256: 'zz' } }), /not a SHA-256/);
 });

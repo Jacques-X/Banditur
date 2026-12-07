@@ -39,6 +39,12 @@ export function scheduleRequest(slot, defaultTime = DEFAULT_POST_TIME) {
   };
 }
 
+/** Publish right now: the schedule request with `when: 'now'`, or null when something is missing. */
+export function postNowRequest(slot) {
+  const r = scheduleRequest(slot);
+  return r && { ...r, when: 'now' };
+}
+
 /** No server yet: nothing is sent. Replace with the real call when the own server exists. */
 export const SERVER_READY = false;
 export async function submitSchedule() {

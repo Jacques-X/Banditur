@@ -299,7 +299,7 @@
   .gbar .seg > button { padding: 4px 12px; }
   .none { flex: 1; padding: 24px; }
   .gantt {
-    --gantt-bar: #5B6B82;
+    --gantt-bar: #7A7064;
     flex: 1; min-height: 0; overflow: auto; margin: 0 24px 24px;
     border: 1px solid var(--line-soft); border-radius: 12px; background: var(--card);
   }

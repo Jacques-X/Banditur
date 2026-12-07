@@ -29,9 +29,9 @@
     if (l.kind === 'slot') {
       const s = slots.find((x) => x.id === l.id);
       const c = s && campaigns.find((x) => x.id === s.campaign);
-      return s ? { text: s.title, color: c?.color || '#7B808A', kind: 'Post' } : null;
+      return s ? { text: s.title, color: c?.color || '#8A8379', kind: 'Post' } : null;
     }
-    if (l.kind === 'event') { const e = events.find((x) => x.id === l.id); return e ? { text: e.title, color: '#7B808A', kind: 'Avveniment' } : null; }
+    if (l.kind === 'event') { const e = events.find((x) => x.id === l.id); return e ? { text: e.title, color: '#8A8379', kind: 'Avveniment' } : null; }
     if (l.kind === 'campaign') { const c = campaigns.find((x) => x.id === l.id); return c ? { text: c.name, color: c.color, kind: 'Kampanja' } : null; }
     return null;
   }

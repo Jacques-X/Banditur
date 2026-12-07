@@ -16,6 +16,7 @@
 //!     writes the same result file and starts the app again.
 //! Integrity is the SHA-256 in the manifest (it protects against a damaged download, not against someone who
 //! can publish releases). See README → Build internals → In-app updates and DECISIONS.md (2026-12-01).
+use crate::engine_delta;
 use crate::models;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -43,6 +44,11 @@ const NOTHING_STAGED: &str = "M'hemm ebda app ġdida lesta biex tinbidel. Agħfa
 const BAD_PIECE: &str = "Il-fajl imniżżel ma fihx dak li kien mistenni. Erġa' pprova.";
 const UNZIP_FAILED: &str = "Ma stajtx niftaħ il-fajl imniżżel. Erġa' pprova.";
 
+/// An engine file list above this is not believed (the real one is a few hundred KB).
+const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
+/// A delta that would still fetch this share (in tenths) of the zip is not worth the many requests: take the zip.
+const DELTA_WORTH_TENTHS: u64 = 7;
+
 const STAGED: &str = "staged-app";
 const PIECES: &str = "pieces.json";
 const PIECES_NEXT: &str = "pieces.next.json";
@@ -60,6 +66,17 @@ static INSTALLING: AtomicBool = AtomicBool::new(false);
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct PieceInfo {
     fingerprint: String,
+    asset: String,
+    bytes: u64,
+    sha256: String,
+    /// The engine's file list (delta updates), when the release has one. Other pieces never carry it.
+    files: Option<ListRef>,
+}
+
+/// The engine file list asset: `engine-files.json` (see `engine_delta.rs`).
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub(crate) struct ListRef {
     asset: String,
     bytes: u64,
     sha256: String,
@@ -172,6 +189,13 @@ fn valid_piece(p: &PieceInfo) -> bool {
         && p.sha256.len() == 64
         && p.sha256.chars().all(|c| c.is_ascii_hexdigit())
         && !p.fingerprint.is_empty()
+}
+
+/// The engine's file list reference, when it is well formed (a bad one means "no delta", never a bad manifest).
+pub(crate) fn list_ref(p: &PieceInfo) -> Option<&ListRef> {
+    p.files
+        .as_ref()
+        .filter(|f| models::safe_name(&f.asset) && f.bytes > 0 && f.bytes <= MAX_LIST_BYTES && f.sha256.len() == 64 && f.sha256.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 pub(crate) fn parse_manifest(text: &str) -> Result<Manifest, String> {
@@ -429,6 +453,12 @@ fn equivalent_trees(a: &Path, b: &Path) -> bool {
 /// Install an engine or interface zip as `<base>/<kind>/<n>/` and switch `installed.json` to it (last).
 /// Older versions are pruned except the previous one, as in scripts/lib/components.mjs.
 fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u32>) -> Result<(), String> {
+    install_with(base, kind, ui_core_api, &|partial| extract(zip, partial))
+}
+
+/// `install_piece_dir` with the way the folder is made left to `build(partial)`: unpacking a zip, or (engine) the delta.
+/// `partial` does not exist when `build` is called; on an error it is removed and nothing else changes.
+fn install_with(base: &Path, kind: &str, ui_core_api: Option<u32>, build: &dyn Fn(&Path) -> Result<(), String>) -> Result<(), String> {
     let parent = base.join(kind);
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let mut installed = read_installed_value(base);
@@ -437,7 +467,11 @@ fn install_piece_dir(base: &Path, kind: &str, zip: &Path, ui_core_api: Option<u3
     let target = parent.join(n.to_string());
     let partial = parent.join(format!("{n}.partial"));
 
-    extract(zip, &partial)?;
+    let _ = std::fs::remove_dir_all(&partial);
+    if let Err(e) = build(&partial) {
+        let _ = std::fs::remove_dir_all(&partial);
+        return Err(e);
+    }
     let marker = if kind == "engine" { crate::components::ENGINE_EXE } else { "index.html" };
     if !partial.join(marker).is_file() {
         let _ = std::fs::remove_dir_all(&partial);
@@ -556,6 +590,11 @@ fn status_blocking(base: &Path, configured: bool) -> Status {
                     s.available = true;
                     s.pieces = ch;
                     s.bytes = download_bytes(&m, &ch);
+                    if ch.engine && engine_there {
+                        if let Some(delta) = delta_estimate(&m, base) {
+                            s.bytes = s.bytes - m.pieces.engine.bytes + delta;
+                        }
+                    }
                 }
             }
         }
@@ -614,6 +653,77 @@ fn fetch_piece(app: &AppHandle, m: &Manifest, piece: &str, info: &PieceInfo, dow
     Ok(part)
 }
 
+// ── Delta engine ──────────────────────────────────────────────────────────────
+
+/// The new engine's file list and what this PC lacks of it. `Err` = take the whole zip instead (no list, no installed
+/// engine, a list that does not check out, or a delta that would still fetch most of the zip).
+fn prepare_delta(m: &Manifest, base: &Path) -> Result<(engine_delta::List, engine_delta::Plan, PathBuf), String> {
+    let info = list_ref(&m.pieces.engine).ok_or("this release has no engine file list")?;
+    let installed = crate::components::read_installed(base);
+    let old = crate::components::engine_dir(base, &installed).ok_or("no installed engine to start from")?;
+    let part = base.join("engine-files.part");
+    let result = (|| -> Result<(engine_delta::List, engine_delta::Plan), String> {
+        models::curl_download(&models::asset_url(REPO, &m.tag, &info.asset), &part, info.bytes, &mut |_| {})?;
+        models::verify_file(&part, info.bytes, &info.sha256)?;
+        let list = engine_delta::parse_list(&std::fs::read_to_string(&part).map_err(|e| e.to_string())?)?;
+        let plan = engine_delta::plan(&list, &old);
+        Ok((list, plan))
+    })();
+    let _ = std::fs::remove_file(&part);
+    let (list, plan) = result?;
+    if engine_delta::fetch_bytes(&list, &plan).saturating_mul(10) >= m.pieces.engine.bytes.saturating_mul(DELTA_WORTH_TENTHS) {
+        return Err("the delta would be about as big as the whole engine".into());
+    }
+    Ok((list, plan, old))
+}
+
+/// What the engine part of the update would download: the delta's size when there is one, else None.
+/// Remembered per (release, installed engine) so Settings can ask every few hours without hashing again.
+fn delta_estimate(m: &Manifest, base: &Path) -> Option<u64> {
+    static CACHE: std::sync::Mutex<Option<(String, PathBuf, Option<u64>)>> = std::sync::Mutex::new(None);
+    let installed = crate::components::read_installed(base);
+    let old = crate::components::engine_dir(base, &installed)?;
+    let key = (m.tag.clone(), old);
+    if let Some((tag, dir, v)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if *tag == key.0 && *dir == key.1 {
+            return *v;
+        }
+    }
+    let v = prepare_delta(m, base).ok().map(|(list, plan, _)| engine_delta::fetch_bytes(&list, &plan));
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((key.0, key.1, v));
+    v
+}
+
+/// Install the engine by the delta: the installed files that still match, plus the changed ones read out of the
+/// release's `engine.zip` by byte range. Any `Err` leaves nothing behind and the caller downloads the whole zip.
+fn install_engine_delta(app: &AppHandle, base: &Path, m: &Manifest) -> Result<(), String> {
+    let (list, plan, old) = prepare_delta(m, base)?;
+    let total = engine_delta::fetch_bytes(&list, &plan).max(1);
+    let url = models::asset_url(REPO, &m.tag, &m.pieces.engine.asset);
+    emit_progress(app, "engine", 0.0);
+    let last = std::cell::Cell::new(-1.0);
+    let result = install_with(base, "engine", None, &|partial| {
+        engine_delta::build(
+            &list,
+            &plan,
+            &old,
+            partial,
+            &|start, len| crate::platform::open_range(&url, start, len),
+            &mut |done| {
+                let pct = (done as f64 / total as f64 * 100.0).round();
+                if pct != last.get() {
+                    last.set(pct);
+                    emit_progress(app, "engine", pct);
+                }
+            },
+        )
+    });
+    if result.is_ok() {
+        emit_progress(app, "engine", 100.0);
+    }
+    result
+}
+
 fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
     let _guard = InstallGuard::take()?;
     let rec = read_recorded(&base.join(PIECES));
@@ -633,9 +743,16 @@ fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
     let result = (|| -> Result<(), String> {
         if ch.engine {
-            let zip = fetch_piece(app, &m, "engine", &m.pieces.engine, &downloads)?;
-            install_piece_dir(base, "engine", &zip, None)?;
-            let _ = std::fs::remove_file(zip);
+            // Only the changed files when the release lists them; any trouble at all and it is the whole zip, as before.
+            let delta = install_engine_delta(app, base, &m);
+            if let Err(e) = &delta {
+                eprintln!("[update] delta engine not used: {e}");
+            }
+            if delta.is_err() {
+                let zip = fetch_piece(app, &m, "engine", &m.pieces.engine, &downloads)?;
+                install_piece_dir(base, "engine", &zip, None)?;
+                let _ = std::fs::remove_file(zip);
+            }
         }
         if ch.ui {
             let zip = fetch_piece(app, &m, "ui", &m.pieces.ui, &downloads)?;
@@ -1078,6 +1195,54 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_may_point_at_an_engine_file_list() {
+        let plain = parse_manifest(&manifest_json("2.7.1")).unwrap();
+        assert!(list_ref(&plain.pieces.engine).is_none(), "an older release has none");
+        let with = manifest_json("2.7.1").replace(
+            r#""asset":"engine.zip","bytes":30000,"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc""#,
+            &format!(r#""asset":"engine.zip","bytes":30000,"sha256":"{c}","files":{{"asset":"engine-files.json","bytes":900,"sha256":"{d}"}}"#, c = sha('c'), d = sha('d')),
+        );
+        let m = parse_manifest(&with).unwrap();
+        assert_eq!(list_ref(&m.pieces.engine).unwrap().asset, "engine-files.json");
+        // A damaged pointer means "no delta", not a refused manifest.
+        let bad = parse_manifest(&with.replace("engine-files.json", "../x.json")).unwrap();
+        assert!(list_ref(&bad.pieces.engine).is_none());
+        assert!(list_ref(&parse_manifest(&with.replace(&sha('d'), "zz")).unwrap().pieces.engine).is_none());
+    }
+
+    #[test]
+    fn a_delta_engine_install_keeps_the_rollback_and_a_failed_one_changes_nothing() {
+        let base = scratch("delta-install");
+        let exe = crate::components::ENGINE_EXE;
+        let make = |n: &str, payload: &[u8]| {
+            let d = base.join("engine").join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(exe), payload).unwrap();
+        };
+        make("1", b"old");
+        std::fs::write(base.join("installed.json"), r#"{"engine":1}"#).unwrap();
+        // The build step fails: no new folder, no partial, the pointer still says 1.
+        let e = install_with(&base, "engine", None, &|p| {
+            std::fs::create_dir_all(p).unwrap();
+            Err("offline".into())
+        });
+        assert_eq!(e.unwrap_err(), "offline");
+        assert!(!base.join("engine/2").exists() && !base.join("engine/2.partial").exists());
+        assert_eq!(parse_installed_for_test(&base).0, Some(1));
+        // It works: 2 becomes current and 1 stays as the rollback.
+        install_with(&base, "engine", None, &|p| {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join(exe), b"new").unwrap();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(parse_installed_for_test(&base).0, Some(2));
+        assert_eq!(std::fs::read(base.join("engine/1").join(exe)).unwrap(), b"old");
+        assert_eq!(std::fs::read(base.join("engine/2").join(exe)).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
     fn engine_tree_equality_checks_contents_directories_and_links() {
         let a = scratch("tree-a");
         let b = scratch("tree-b");
@@ -1318,7 +1483,7 @@ mod tests {
         let part = base.join("downloads").join("Banditur-setup-windows-x86_64.exe.part");
         std::fs::create_dir_all(part.parent().unwrap()).unwrap();
         std::fs::write(&part, b"MZ-installer").unwrap();
-        let info = PieceInfo { asset: "Banditur-setup-windows-x86_64.exe".into(), bytes: 12, sha256: sha('A'), fingerprint: "fc".into() };
+        let info = PieceInfo { asset: "Banditur-setup-windows-x86_64.exe".into(), bytes: 12, sha256: sha('A'), fingerprint: "fc".into(), ..Default::default() };
         assert!(!staged_installer_ok(&base));
         stage_installer(&base, &part, &info).unwrap();
         assert!(staged_installer_ok(&base));
