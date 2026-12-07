@@ -267,6 +267,9 @@
   border-bottom: 1px solid var(--border);
   font-size: 13px;
   line-height: 1.45;
+  /* a 3,000-line transcript: rows off screen skip layout and paint (size remembered once seen) */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
 }
 .sub-row:last-child { border-bottom: 0; }
 .sub-row:hover { background: var(--hover-bg); }

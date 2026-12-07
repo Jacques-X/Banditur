@@ -170,9 +170,14 @@ fn validate_manifest(m: &Manifest) -> Result<(), String> {
 
 /// Checks one overlay: real PNG, has transparency, right orientation, 2:3 / 3:2.
 pub fn check_png(bytes: &[u8], orientation: &str, label: &str) -> Result<(), String> {
+    check_png_reader(Cursor::new(bytes), orientation, label)
+}
+
+/// Same checks on any seekable source (a staged file): only the PNG header is decoded, never the pixels.
+pub fn check_png_reader<R: std::io::BufRead + std::io::Seek>(source: R, orientation: &str, label: &str) -> Result<(), String> {
     use image::{ImageDecoder, ImageFormat, ImageReader};
 
-    let reader = ImageReader::new(Cursor::new(bytes))
+    let reader = ImageReader::new(source)
         .with_guessed_format()
         .map_err(|e| format!("{label}: ma setax jinqara ({e})."))?;
     if reader.format() != Some(ImageFormat::Png) {
@@ -296,11 +301,26 @@ pub fn resolve_watermark(root: &Path, selection: &str) -> Result<(PathBuf, Strin
 
 // ── Reading a pack file ───────────────────────────────────────────────────────
 
-/// A fully validated pack held in memory, ready to be installed.
-pub struct LoadedPack {
+/// A fully validated pack, already streamed to a staging folder next to the installed packs (laid out like an
+/// installed pack, without its manifest yet). Nothing is held in memory but one copy buffer. Dropping it removes
+/// the staging folder, so a failed or cancelled import leaves nothing behind.
+pub struct StagedPack {
     pub manifest: Manifest,
-    /// (watermark id, orientation, png bytes)
-    pub files: Vec<(String, &'static str, Vec<u8>)>,
+    staging: Option<PathBuf>,
+}
+
+impl StagedPack {
+    fn dir(&self) -> &Path {
+        self.staging.as_deref().expect("staging is present until installed")
+    }
+}
+
+impl Drop for StagedPack {
+    fn drop(&mut self) {
+        if let Some(dir) = self.staging.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }
 
 fn is_junk(path: &Path) -> bool {
@@ -313,10 +333,26 @@ fn is_junk(path: &Path) -> bool {
     })
 }
 
-/// Opens and fully validates a `.bwpack`/`.zip` without touching the install dir.
-pub fn read_pack_file(path: &Path) -> Result<LoadedPack, String> {
+/// Streams `entry` to `dest`, refusing more than `cap` bytes (a lying size header included) and counting into `total`.
+fn stream_entry(entry: impl Read, dest: &Path, cap: u64, total: &mut u64, name: &str) -> Result<(), String> {
+    let mut out = std::io::BufWriter::new(std::fs::File::create(dest).map_err(|e| e.to_string())?);
+    let n = std::io::copy(&mut entry.take(cap + 1), &mut out).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())?;
+    if n > cap {
+        return Err(format!("'{name}' huwa kbir wisq."));
+    }
+    *total += n;
+    if *total > MAX_TOTAL_BYTES {
+        return Err("Il-pack huwa kbir wisq.".to_string());
+    }
+    Ok(())
+}
+
+/// Opens and fully validates a `.bwpack`/`.zip`, streaming each file into a staging folder under `root`. The installed
+/// packs are not touched: `install_pack` swaps the staging folder in, dropping the result discards it.
+pub fn read_pack_file(root: &Path, path: &Path) -> Result<StagedPack, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("Ma setax jiftaħ il-fajl: {e}"))?;
-    let mut zip = zip::ZipArchive::new(file)
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
         .map_err(|_| "Il-fajl mhux pack validu (mhux zip).".to_string())?;
     if zip.len() > MAX_ZIP_ENTRIES {
         return Err("Il-pack fih wisq fajls.".into());
@@ -348,31 +384,21 @@ pub fn read_pack_file(path: &Path) -> Result<LoadedPack, String> {
         [] => return Err("Il-pack m'għandux manifest.json.".into()),
         _ => return Err("Il-pack fih aktar minn manifest.json wieħed.".into()),
     };
-
-    // Pass 2: read manifest + the PNGs it references.
-    let mut total: u64 = 0;
-    let mut read_entry = |zip: &mut zip::ZipArchive<std::fs::File>, idx: usize, cap: u64| {
-        let f = zip.by_index(idx).map_err(|e| e.to_string())?;
-        if f.size() > cap {
-            return Err(format!("'{}' huwa kbir wisq.", f.name()));
-        }
-        let mut buf = Vec::with_capacity(f.size() as usize);
-        // `take` guards against a lying size header.
-        f.take(cap + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
-        if buf.len() as u64 > cap {
-            return Err("Fajl fil-pack huwa kbir wisq.".to_string());
-        }
-        total += buf.len() as u64;
-        if total > MAX_TOTAL_BYTES {
-            return Err("Il-pack huwa kbir wisq.".to_string());
-        }
-        Ok(buf)
-    };
-
     let find = |rel: &Path| names.iter().find(|(_, p)| p == &prefix.join(rel)).map(|(i, _)| *i);
 
+    // Pass 2: the manifest is the only entry read into memory (256 KB at most); the PNGs go straight to staging.
     let mi = find(Path::new("manifest.json")).expect("found above");
-    let mbytes = read_entry(&mut zip, mi, MAX_MANIFEST_BYTES)?;
+    let mut mbytes = Vec::new();
+    {
+        let f = zip.by_index(mi).map_err(|e| e.to_string())?;
+        if f.size() > MAX_MANIFEST_BYTES {
+            return Err(format!("'{}' huwa kbir wisq.", f.name()));
+        }
+        f.take(MAX_MANIFEST_BYTES + 1).read_to_end(&mut mbytes).map_err(|e| e.to_string())?;
+        if mbytes.len() as u64 > MAX_MANIFEST_BYTES {
+            return Err("Fajl fil-pack huwa kbir wisq.".to_string());
+        }
+    }
     let manifest: Manifest = serde_json::from_slice(&mbytes)
         .map_err(|e| format!("manifest.json invalidu: {e}"))?;
     validate_manifest(&manifest)?;
@@ -380,15 +406,27 @@ pub fn read_pack_file(path: &Path) -> Result<LoadedPack, String> {
         return Err("Il-pack m'għandu l-ebda marka.".into());
     }
 
-    let mut files = Vec::new();
-    for w in &manifest.watermarks {
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    let staging = unique_tmp(root, "staging");
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    // From here on an early return drops `staged`, which removes the staging folder.
+    let staged = StagedPack { manifest, staging: Some(staging.clone()) };
+    let mut total = mbytes.len() as u64;
+    for w in &staged.manifest.watermarks {
+        std::fs::create_dir_all(staging.join(&w.id)).map_err(|e| e.to_string())?;
         let mut found = 0;
         for orient in ORIENTATIONS {
             let rel = PathBuf::from(&w.id).join(format!("{orient}.png"));
             if let Some(idx) = find(&rel) {
-                let bytes = read_entry(&mut zip, idx, MAX_FILE_BYTES)?;
-                check_png(&bytes, orient, &format!("{} ({orient})", w.name))?;
-                files.push((w.id.clone(), orient, bytes));
+                let f = zip.by_index(idx).map_err(|e| e.to_string())?;
+                if f.size() > MAX_FILE_BYTES {
+                    return Err(format!("'{}' huwa kbir wisq.", f.name()));
+                }
+                let dest = staging.join(&w.id).join(format!("{orient}.png"));
+                let name = f.name().to_string();
+                stream_entry(f, &dest, MAX_FILE_BYTES, &mut total, &name)?;
+                let staged_file = std::io::BufReader::new(std::fs::File::open(&dest).map_err(|e| e.to_string())?);
+                check_png_reader(staged_file, orient, &format!("{} ({orient})", w.name))?;
                 found += 1;
             }
         }
@@ -400,13 +438,15 @@ pub fn read_pack_file(path: &Path) -> Result<LoadedPack, String> {
             ));
         }
     }
-    Ok(LoadedPack { manifest, files })
+    Ok(staged)
 }
 
+/// Validates a pack file (streaming it through a staging folder that is removed again) and reports what it
+/// contains and whether it would replace an installed pack.
 pub fn preview_pack_file(root: &Path, path: &Path) -> Result<PackPreview, String> {
-    let loaded = read_pack_file(path)?;
-    let m = &loaded.manifest;
-    let has = |id: &str, o: &str| loaded.files.iter().any(|(w, or, _)| w == id && *or == o);
+    let staged = read_pack_file(root, path)?;
+    let m = &staged.manifest;
+    let has = |id: &str, o: &str| staged.dir().join(id).join(format!("{o}.png")).is_file();
     let installed_version = read_manifest(&root.join(&m.id)).ok().map(|x| x.version);
     Ok(PackPreview {
         pack: pack_info(m, has),
@@ -416,30 +456,16 @@ pub fn preview_pack_file(root: &Path, path: &Path) -> Result<PackPreview, String
 
 // ── Installing / removing ─────────────────────────────────────────────────────
 
-/// Writes the pack to a staging folder, then swaps it into place, so a failed
-/// import never leaves a half-installed pack. Replaces an existing pack with
-/// the same id (the UI asks the user first).
-pub fn install_pack(root: &Path, loaded: LoadedPack) -> Result<PackInfo, String> {
-    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let staging = unique_tmp(root, "staging");
-    let result = (|| {
-        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
-        for w in &loaded.manifest.watermarks {
-            std::fs::create_dir_all(staging.join(&w.id)).map_err(|e| e.to_string())?;
-        }
-        for (id, orient, bytes) in &loaded.files {
-            std::fs::write(staging.join(id).join(format!("{orient}.png")), bytes)
-                .map_err(|e| e.to_string())?;
-        }
-        write_manifest(&staging, &loaded.manifest)?;
-        swap_into_place(root, &staging, &loaded.manifest.id)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_dir_all(&staging);
-    }
-    result?;
-    let dir = root.join(&loaded.manifest.id);
-    Ok(info_for(&dir, &loaded.manifest))
+/// Completes a staged pack (writes its manifest) and swaps the staging folder into place, so a failed import never
+/// leaves a half-installed pack and the old pack stays until the new one is complete. Replaces an existing pack
+/// with the same id (the UI asks the user first).
+pub fn install_pack(root: &Path, mut staged: StagedPack) -> Result<PackInfo, String> {
+    let staging = staged.dir().to_path_buf();
+    write_manifest(&staging, &staged.manifest)?;
+    swap_into_place(root, &staging, &staged.manifest.id)?;
+    staged.staging = None; // moved into place: nothing for Drop to remove
+    let dir = root.join(&staged.manifest.id);
+    Ok(info_for(&dir, &staged.manifest))
 }
 
 fn swap_into_place(root: &Path, staging: &Path, id: &str) -> Result<(), String> {
@@ -701,7 +727,7 @@ mod tests {
         assert_eq!(prev.installed_version, None);
         assert_eq!(prev.pack.watermarks.len(), 2);
 
-        install_pack(&root, read_pack_file(&pack).unwrap()).unwrap();
+        install_pack(&root, read_pack_file(&root, &pack).unwrap()).unwrap();
         let packs = list_packs(&root);
         assert_eq!(packs.len(), 1);
         assert!(packs[0].watermarks[1].landscape && !packs[0].watermarks[1].portrait);
@@ -726,7 +752,7 @@ mod tests {
         let prev = preview_pack_file(&root, &out).unwrap();
         assert_eq!(prev.installed_version, Some(2));
         assert_eq!(prev.pack.watermarks.len(), 3);
-        install_pack(&root, read_pack_file(&out).unwrap()).unwrap();
+        install_pack(&root, read_pack_file(&root, &out).unwrap()).unwrap();
 
         remove_watermark(&root, "test", "ben").unwrap();
         assert_eq!(list_packs(&root)[0].watermarks.len(), 2);
@@ -755,7 +781,7 @@ mod tests {
                 ("My Pack/anna/landscape.png", png(300, 200, true)),
             ],
         );
-        install_pack(&root, read_pack_file(&pack).unwrap()).unwrap();
+        install_pack(&root, read_pack_file(&root, &pack).unwrap()).unwrap();
         assert_eq!(list_packs(&root)[0].id, "wrapped");
     }
 
@@ -785,12 +811,60 @@ mod tests {
                 ],
             ),
         ];
+        let root = work.join("installed");
         for (label, entries) in cases {
             let p = work.join(format!("{}.bwpack", slugify(label)));
             make_zip(&p, &entries);
-            assert!(read_pack_file(&p).is_err(), "{label} should fail");
+            assert!(read_pack_file(&root, &p).is_err(), "{label} should fail");
         }
         std::fs::write(work.join("junk.bwpack"), b"hello").unwrap();
-        assert!(read_pack_file(&work.join("junk.bwpack")).is_err());
+        assert!(read_pack_file(&root, &work.join("junk.bwpack")).is_err());
+        assert!(leftovers(&root).is_empty(), "a rejected pack leaves no staging folder: {:?}", leftovers(&root));
+    }
+
+    /// Hidden staging / old folders left in the packs folder.
+    fn leftovers(root: &Path) -> Vec<String> {
+        std::fs::read_dir(root)
+            .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with('.')).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_pack_streams_to_staging_and_a_preview_or_failed_import_leaves_nothing() {
+        let work = tmpdir("stream");
+        let root = work.join("installed");
+        let pack = work.join("p.bwpack");
+        make_zip(
+            &pack,
+            &[
+                ("manifest.json", manifest_json("big", &[("anna", "Anna")])),
+                ("anna/landscape.png", png(3000, 2000, true)),
+                ("anna/portrait.png", png(2000, 3000, true)),
+            ],
+        );
+        // staged: the files are on disk before anything is installed, and the installed pack list is still empty
+        let staged = read_pack_file(&root, &pack).unwrap();
+        assert!(staged.dir().join("anna/landscape.png").is_file());
+        assert!(list_packs(&root).is_empty());
+        drop(staged);
+        assert!(leftovers(&root).is_empty());
+        // a preview stages and cleans up after itself
+        assert_eq!(preview_pack_file(&root, &pack).unwrap().pack.watermarks.len(), 1);
+        assert!(leftovers(&root).is_empty());
+        // a second pack with a bad second file: the installed pack of the same id is untouched
+        install_pack(&root, read_pack_file(&root, &pack).unwrap()).unwrap();
+        let bad = work.join("bad.bwpack");
+        make_zip(
+            &bad,
+            &[
+                ("manifest.json", manifest_json("big", &[("anna", "Anna"), ("ben", "Ben")])),
+                ("anna/landscape.png", png(3000, 2000, true)),
+                ("ben/landscape.png", png(300, 200, false)),
+            ],
+        );
+        assert!(read_pack_file(&root, &bad).is_err());
+        assert!(leftovers(&root).is_empty());
+        assert_eq!(list_packs(&root)[0].watermarks.len(), 1);
+        assert!(root.join("big/anna/landscape.png").is_file());
     }
 }

@@ -6,7 +6,7 @@ import { createAutosave } from './autosave.js';
 // module also runs in a plain browser (see the test harness notes in AGENTS.md).
 
 import {
-  SubtitleDoc, wordsFromSidecar, buildCues, flattenWords, cueIndexAt, wordIndexAt,
+  SubtitleDoc, EDIT_RANGE, wordsFromSidecar, buildCues, flattenWords, cueIndexAt, wordIndexAt,
   splitAt, applyGaps, joinNext, trimIn, trimOut, rollIn, rollOut, moveFirstWordToPrev,
   moveLastWordToNext, deleteCue, setCueText, toggleKeyword, setCueStyle, setCueLook, resetCueLook, nextUnsure,
   findNameVariants, replaceVariants, replaceText, buildSrt, cueText, clone,
@@ -17,7 +17,7 @@ import { findArticleIssues } from './maltese.js';
 import { nameList, findCaseFixes, applyCaseFixes } from './names.js';
 import {
   PUNCH, PRESETS, PRESET_BY_ID, FONTS, ENTRIES, WORD_EFFECTS, EMPHASES, DEFAULT_LOOK,
-  normalizeLook, lookFromPreset, restoreLook, DEFAULT_PRESET, buildAss, layoutFor, cueCharBudget, fitLimits, migrateCueStyles, formatOf, effectiveLook, CUE_LOOK_KEYS, cueAnchor, behindCues, behindRanges,
+  normalizeLook, lookFromPreset, restoreLook, DEFAULT_PRESET, prepareAss, layoutFor, cueCharBudget, fitLimits, migrateCueStyles, formatOf, effectiveLook, CUE_LOOK_KEYS, cueAnchor, behindCues, behindRanges,
 } from './styles.js';
 import { createPreview, createTiles } from './preview.js';
 import { createTimeline } from './timeline.js';
@@ -139,6 +139,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
   let sel = { i: -1, k: -1 };
   let target = -1;
   let capFixes = [];
+  let capsTimer = 0;   // pending refresh of the capital-letter badge
   let myNames = (store.get(NAMES_KEY) || []).filter(n => typeof n === 'string');
   const capOff = new Set();   // names the user unticked this session
   let editing = -1;
@@ -254,6 +255,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     cancelAnimationFrame(raf);
     raf = 0;
     list.innerHTML = '';
+    clearTimeout(capsTimer);
     preview.setCues([]);
     tiles?.stop();
     doc = new SubtitleDoc([]);
@@ -261,7 +263,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     closeMenus();
   }
 
-  function changed(kind, label) {
+  function changed(kind, label, info = null) {
     projectState='working';
     if (sel.i >= doc.cues.length) sel = { i: doc.cues.length - 1, k: -1 };
     if (kind === 'live') {
@@ -269,7 +271,9 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       updateRows([sel.i - 1, sel.i, sel.i + 1]);
       return;
     }
-    renderAll();
+    // an ordinary edit says which cues it replaced: only those rows and blocks are drawn again
+    if (info && patchLists(info)) { updateTarget(true); updateMeta(); updateAvailability(); renderPresets(); }
+    else renderAll();
     preview.setCues(doc.cues);
     updateMatteBar();
     if (scope === 'cue') syncControls();
@@ -349,6 +353,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     const showSpk = speakers();
     const opts = lookOpts();
     list.innerHTML = doc.cues.map((c, i) => rowHtml(c, i, showSpk, opts)).join('');
+    rowsSpk = showSpk;
     activeWord = -1;
     highlightPlayback(true);
   }
@@ -362,15 +367,68 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     }
   }
 
+  let rowsSpk = false;   // whether the rows were drawn with a speaker label
+  /**
+   * Draw only the rows and timeline blocks of an edit that replaced `removed` cues at `at` with `inserted` new ones.
+   * Returns false when the lists need a full redraw instead (the speaker labels came or went, or the rows are out of step).
+   */
+  function patchLists({ at, removed, inserted }) {
+    const n = doc.cues.length;
+    const rows = list.children;
+    if (speakers() !== rowsSpk || rows.length !== n - inserted + removed) return false;
+    const showSpk = rowsSpk;
+    const opts = lookOpts();
+    // the rows next to the edit change too: first / last words are only draggable towards a neighbour
+    const from = Math.max(0, at - 1), to = Math.min(n - 1, at + inserted);
+    const html = [];
+    for (let i = from; i <= to; i++) html.push(rowHtml(doc.cues[i], i, showSpk, opts));
+    const oldTo = Math.min(rows.length - 1, at + removed);
+    const after = oldTo + 1 < rows.length ? rows[oldTo + 1] : null;
+    for (let k = oldTo; k >= from; k--) rows[k]?.remove();
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html.join('');
+    list.insertBefore(tpl.content, after);
+    if (inserted !== removed) {
+      for (let i = to + 1; i < n; i++) {
+        const el = rows[i];
+        el.dataset.i = i;
+        el.firstElementChild.textContent = i + 1;
+      }
+    }
+    // classes that follow an index were set for the old numbering
+    for (const el of list.querySelectorAll('.is-sel,.is-target,.is-active')) {
+      const i = Number(el.dataset.i);
+      el.classList.toggle('is-sel', i === sel.i);
+      el.classList.toggle('is-target', i === target);
+      el.classList.toggle('is-active', i === activeIdx);
+    }
+    rowEl(sel.i)?.classList.add('is-sel');
+    rowEl(activeIdx)?.classList.add('is-active');
+    timeline.patch({ at, removed, inserted });
+    highlightPlayback(true);
+    return true;
+  }
+
+  // The capital-letter count needs a pass over every word against ~140 names (~30 ms on 3,000 cues): it waits for
+  // a pause in editing instead of running after every edit.
+  function refreshCapsBadge() {
+    capsTimer = 0;
+    capFixes = findCaseFixes(doc.cues, nameList(myNames));
+    $('#sub-caps-n').textContent = capFixes.length ? `· ${capFixes.length}` : '';
+    $('#sub-caps-n').title = capFixes.length ? S.caps_badge(capFixes.length) : '';
+  }
+  function scheduleCapsBadge() {
+    clearTimeout(capsTimer);
+    capsTimer = setTimeout(refreshCapsBadge, 150);
+  }
+
   function updateMeta() {
     const unsure = doc.cues.reduce((n, c) => n + c.words.filter(w => w.prob < LOW_CONFIDENCE).length, 0);
     const opts = lookOpts();
     const problems = doc.cues.filter(c => cueIssues(c, opts).length).length;
     const extra = metaExtra();
     $('#sub-file-meta').textContent = S.cue_count(doc.cues.length) + (extra ? ` · ${extra}` : '');
-    capFixes = findCaseFixes(doc.cues, nameList(myNames));
-    $('#sub-caps-n').textContent = capFixes.length ? `· ${capFixes.length}` : '';
-    $('#sub-caps-n').title = capFixes.length ? S.caps_badge(capFixes.length) : '';
+    scheduleCapsBadge();
     $('#sub-unsure-n').textContent = unsure;
     const u = $('#sub-next-unsure');
     u.disabled = !unsure;
@@ -513,7 +571,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       const text = box.textContent;
       editing = -1;
       box.contentEditable = 'false';
-      if (!(commit && doc.apply(c => setCueText(c, i, text, { keepArticles: split.keepArticles }), S.l_edit))) renderAll();
+      if (!(commit && doc.apply(c => setCueText(c, i, text, { keepArticles: split.keepArticles }), S.l_edit, EDIT_RANGE.cue(i)))) renderAll();
       list.focus({ preventScroll: true });
     };
     const onKey = e => {
@@ -668,7 +726,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
 
   function runAt(name, i) {
     const t = video.currentTime;
-    const ok = doc.apply(c => OPS[name](c, i, t), LABEL[name]());
+    const ok = doc.apply(c => OPS[name](c, i, t), LABEL[name](), EDIT_RANGE[name](i));
     if (!ok) { toast(reason(name) || S.cant, 'warn'); return false; }
     if (name === 'split') select(i + 1, -1, { scroll: true });
     else if (name === 'join' || name === 'wordPrev' || name === 'wordNext' || name === 'delete') select(Math.min(i, doc.cues.length - 1), -1);
@@ -699,7 +757,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       const i = placeIndex();
       if (i < 0) return toast(S.no_cue, 'warn');
       const on = !effectiveLook(doc.cues[i], look).behind;
-      doc.apply(c => setCueLook(c, i, { behind: on ? true : null }), S.l_behind);
+      doc.apply(c => setCueLook(c, i, { behind: on ? true : null }), S.l_behind, EDIT_RANGE.cue(i));
     },
     keyword() {
       let { i, k } = sel;
@@ -708,7 +766,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
         k = i >= 0 ? wordIndexAt(doc.cues[i], video.currentTime) : -1;
       }
       if (i < 0 || k < 0) return toast(S.no_word, 'warn');
-      if (doc.apply(c => toggleKeyword(c, i, k), S.l_keyword)) select(i, k, { scroll: false });
+      if (doc.apply(c => toggleKeyword(c, i, k), S.l_keyword, EDIT_RANGE.cue(i))) select(i, k, { scroll: false });
     },
     // Big line: this caption becomes a large, slanted, upper-case phrase in the middle of the frame.
     bigLine() {
@@ -768,7 +826,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
 
   function toggleBig(i) {
     const on = doc.cues[i]?.style === PUNCH;
-    doc.apply(c => setCueStyle(c, i, on ? null : PUNCH), S.l_big);
+    doc.apply(c => setCueStyle(c, i, on ? null : PUNCH), S.l_big, EDIT_RANGE.cue(i));
     if (!on) {
       select(i, -1, { scroll: false });
       const c = doc.cues[i];
@@ -783,7 +841,7 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     const w = doc.cues[i]?.words[k];
     if (!w) return;
     const target = w.start + dt;
-    if (!doc.apply(c => setWordStart(c, i, k, target), S.l_wordtime)) return toast(S.word_limit, 'info');
+    if (!doc.apply(c => setWordStart(c, i, k, target), S.l_wordtime, EDIT_RANGE.cue(i))) return toast(S.word_limit, 'info');
     select(i, k, { scroll: false });
     const playing = !video.paused && !nudgeStop;
     video.currentTime = Math.max(0, doc.cues[i].words[k].start - 0.25);
@@ -823,12 +881,12 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     if (i < 0 || !doc.cues[i]) return toast(S.no_cue, 'warn');
     const f = frame();
     const a = cueAnchor(doc.cues, i, look, f.w, f.h);
-    doc.apply(c => setCueLook(c, i, { posX: round3(a.x + dx / 100), posY: round3(a.y + dy / 100) }), S.l_place);
+    doc.apply(c => setCueLook(c, i, { posX: round3(a.x + dx / 100), posY: round3(a.y + dy / 100) }), S.l_place, EDIT_RANGE.cue(i));
   }
   function resetPlace() {
     const i = placeIndex();
     if (i < 0 || !doc.cues[i]?.look || !('posX' in doc.cues[i].look)) return toast(S.place_auto, 'info');
-    doc.apply(c => setCueLook(c, i, { posX: null, posY: null }), S.l_place);
+    doc.apply(c => setCueLook(c, i, { posX: null, posY: null }), S.l_place, EDIT_RANGE.cue(i));
   }
   $('#sub-place-reset')?.addEventListener('click', () => actions.resetCaptionPlace());
 
@@ -1011,14 +1069,14 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     preview.setTempLook(null);
     if (key === 'reset') {
       const i = sel.i;
-      return doc.apply(c => resetCueLook(c, i), S.l_style);
+      return doc.apply(c => resetCueLook(c, i), S.l_style, EDIT_RANGE.cue(i));
     }
     const [kind, id] = key.split(':');
     if (scope === 'cue') {
       if (kind !== 'p') return;
       if (sel.i < 0) return toast(S.no_cue, 'warn');
       const i = sel.i;
-      doc.apply(c => setCueStyle(c, i, id === look.preset ? null : id), S.l_style);
+      doc.apply(c => setCueStyle(c, i, id === look.preset ? null : id), S.l_style, EDIT_RANGE.cue(i));
       return;
     }
     if (kind === 'p') { setLook(lookFromPreset(id), true); offerResplit(PRESET_BY_ID.get(id)); }
@@ -1453,8 +1511,8 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     if (e.target.closest('[data-goto]')) return select(a.i, a.k, { seek: true });
     if (e.target.closest('[data-fix]')) {
       const ok = a.kind === 'dangling'
-        ? doc.apply(c => joinWordWithNext(c, a.i, a.k), S.l_articles)
-        : doc.apply(c => setWordText(c, a.i, a.k, a.fix), S.l_articles);
+        ? doc.apply(c => joinWordWithNext(c, a.i, a.k), S.l_articles, EDIT_RANGE.cueJoin(a.i))
+        : doc.apply(c => setWordText(c, a.i, a.k, a.fix), S.l_articles, EDIT_RANGE.cue(a.i));
       if (ok) renderNames();
     }
   });
@@ -1542,16 +1600,17 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
 
   const endSeconds = () => (endCard.text.trim() ? Math.max(1, Math.min(8, Number(endCard.seconds) || 3)) : 0);
 
-  function assFor(layer = 'all') {
+  // the caption layout is worked out once; the front and behind files of one export are written from it
+  function assLayers() {
     const { w, h } = frame();
     const secs = endSeconds();
     const dur = video.duration || 0;
-    return buildAss(doc.cues, look, {
+    return prepareAss(doc.cues, look, {
       width: w, height: h, title: videoPath ? baseName(videoPath) : 'Banditur',
       endCard: secs && dur ? { text: endCard.text.trim(), start: dur, end: dur + secs } : null,
-      layer,
     });
   }
+  const assFor = (layer = 'all') => assLayers().build(layer);
 
   async function saveText(path, content) {
     try {
@@ -1641,9 +1700,10 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
       const hasBehind = behindCues(doc.cues, look).length > 0;
       const split2 = mode === 'burn' && hasBehind && matte?.video && matteMissing() === 0;
       if (hasBehind && !split2) toast(mode === 'burn' ? S.matte_missing : S.matte_mov, 'warn');
+      const layers = assLayers();
       await invoke('render_subtitles', {
-        videoPath, ass: assFor(split2 ? 'front' : 'all'), outputPath: out, mode, fonts: [look.font], logo: lg, endCardSeconds: endSeconds(),
-        assBehind: split2 ? assFor('behind') : null, matte: split2 ? matte.video : null,
+        videoPath, ass: layers.build(split2 ? 'front' : 'all'), outputPath: out, mode, fonts: [look.font], logo: lg, endCardSeconds: endSeconds(),
+        assBehind: split2 ? layers.build('behind') : null, matte: split2 ? matte.video : null,
       });
     } catch (e) {
       exportStatus(S.export_err(String(e)), null, { error: true });
@@ -1706,8 +1766,8 @@ export function createSubtitleEditor({ root, video, invoke, saveDialog, openDial
     getProject:()=>({id:projectId,version:1,kind:'subtitles',status:projectState,name:baseName(videoPath),mediaPath:videoPath,eventId:projectEventId,logoPath:logo?.path || '',data:snapshot()}),
     get selection() {return doc.cues[sel.i] || null;},
     refreshMeta: updateMeta,
-    replacePassage(start,end,words) {const next=replacePassage(doc.cues,start,end,words,{maxWords:split.maxWords,maxPause:split.maxPause,...fitOpts(frame().w,frame().h)});doc.apply(c=>{c.splice(0,c.length,...next);return true;},'Erġa’ traskrivi l-passaġġ');},
-    importCues(cues) {doc.apply(c=>{c.splice(0,c.length,...clone(cues));return true;},'Import SRT');},
+    replacePassage(start,end,words) {const next=replacePassage(doc.cues,start,end,words,{maxWords:split.maxWords,maxPause:split.maxPause,...fitOpts(frame().w,frame().h)});doc.replace(next,'Erġa’ traskrivi l-passaġġ');},
+    importCues(cues) {doc.replace(clone(cues),'Import SRT');},
     review:()=>{
       const articles=findArticleIssues(doc.cues), caps=findCaseFixes(doc.cues,nameList(myNames));
       const variants=findNameVariants(doc.cues).flatMap(g=>g.variants.map(v=>v.text));

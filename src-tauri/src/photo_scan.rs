@@ -57,6 +57,7 @@ fn cached_measurement(path: &Path, thumbs: &Path, fingerprint: &str) -> Option<s
     for key in ["sharp", "median", "w", "h", "taken", "size", "mtime"] { item[key].as_number()?; }
     let thumb = thumbs.join(format!("{}.jpg", file_key(path)));
     if item["thumb"].as_str()? != thumb.to_string_lossy() || !thumb.is_file() { return None; }
+    crate::photo_cache::touch(&thumb); // recently used: the size limit removes it last
     Some(item.clone())
 }
 
@@ -201,6 +202,7 @@ fn run_scan(app: &AppHandle, input_dir: &str, source: Option<&str>, id: &str) ->
         std::collections::HashMap::new();
     let mut count = 0usize;
     let mut cancelled = false;
+    let mut protect: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
 
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -244,6 +246,7 @@ fn run_scan(app: &AppHandle, input_dir: &str, source: Option<&str>, id: &str) ->
                     "error": e,
                 }),
             };
+            if let Some(t) = item["thumb"].as_str() { protect.insert(PathBuf::from(t)); }
             count += 1;
             app.emit("photo-scan", serde_json::json!({ "id": id, "i": i, "total": total, "item": item })).ok();
         }
@@ -252,8 +255,12 @@ fn run_scan(app: &AppHandle, input_dir: &str, source: Option<&str>, id: &str) ->
         cancelled = true;
     }
     app.emit("photo-scan-done", serde_json::json!({ "id": id, "count": count, "cancelled": cancelled })).ok();
+    // Keep the rebuildable cache within its limit; the thumbnails of this folder stay.
+    crate::photo_cache::prune(&thumbs, crate::photo_cache::LIMIT_BYTES, crate::photo_cache::Scope::All, &protect);
     Ok(())
 }
+
+static PREVIEWS_MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// A 2048 px, correctly oriented JPEG of one photo for the loupe (a RAW file's embedded preview, or a JPG/PNG
 /// normalised in size and orientation), made on demand and cached. Returns its path.
@@ -270,6 +277,7 @@ pub(crate) async fn photo_preview(app: AppHandle, path: String) -> Result<String
         }
         let out = dir.join(format!("{}-{PREVIEW}.jpg", file_key(&src)));
         if out.is_file() {
+            crate::photo_cache::touch(&out);
             return Ok(out.to_string_lossy().into_owned());
         }
         let bytes = load_bytes(&src)?;
@@ -278,7 +286,31 @@ pub(crate) async fn photo_preview(app: AppHandle, path: String) -> Result<String
             img = img.resize(PREVIEW, PREVIEW, image::imageops::FilterType::Triangle);
         }
         write_atomic(&out, &encode_jpeg_moz(&img.to_rgb8(), 85)?)?;
+        // Every 16th new preview: keep the cache within its limit, touching only previews (the grid's thumbnails are on screen).
+        if PREVIEWS_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 16 == 15 {
+            crate::photo_cache::prune(&dir, crate::photo_cache::LIMIT_BYTES, crate::photo_cache::Scope::PreviewsOnly, &std::collections::HashSet::new());
+        }
         Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Size of the rebuildable photo cache (thumbnails, loupe previews, measurements) and its limit.
+#[tauri::command]
+pub(crate) async fn photo_cache_info(app: AppHandle) -> Result<crate::photo_cache::CacheInfo, String> {
+    let dir = cache_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || crate::photo_cache::info(&dir)).await.map_err(|e| e.to_string())
+}
+
+/// Delete the photo cache; the next scan or loupe makes what it needs again. Refused while a scan or run is going,
+/// because the grid on screen is showing those thumbnails. Returns the bytes freed.
+#[tauri::command]
+pub(crate) async fn photo_cache_clear(app: AppHandle) -> Result<u64, String> {
+    let dir = cache_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lane = crate::photo_jobs::begin("cache-clear".into())?;
+        Ok(crate::photo_cache::clear(&dir))
     })
     .await
     .map_err(|e| e.to_string())?
