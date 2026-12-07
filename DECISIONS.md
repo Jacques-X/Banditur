@@ -1095,3 +1095,10 @@ Decided with Jacques, after using the hover version (the animation stuttered, an
 Decided with Jacques ("a small divider" between To-do and the other views; "creating a post, but then posting. It's only just a button for now").
 - **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
 - **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
+
+## 2026-12-07 — Warm Charcoal palette (dark and light neutrals)
+
+Decided with Jacques, who disliked the cool grey-black dark mode; he picked option A of three (warm charcoal, midnight navy, wine) from a side-by-side of Home and Kalendarju.
+- **Neutrals warmed in both themes.** Dark is warm brown-grey (`--bg` `#1B1917`, cards `#211F1C`); light gets a faint warm paper tint (`--bg` `#FFFDFB`). Dark accent text is a softer rose (`#F0899F`, filled buttons `#A3173F`).
+- **Unchanged:** the brand red in light (`#830026`), the white-on-accent button text, campaign colours (fixed picker, same on every background) and the status hues, which were only retuned per background. Dark contrast stays WCAG AA (body 14.5:1, muted 6.9:1, accent text 7.3:1, white on filled buttons 7.6:1).
+- **Supersedes** the dark values in the 2026-11-29 entry (`#E5728E`, `#9E1239`). Everything is in `src/styles/tokens.css`; the Settings theme swatches follow it. The Murtali video stage stays neutral black on purpose.
