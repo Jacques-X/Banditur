@@ -974,7 +974,7 @@ Decided with Jacques.
 
 Decided with Jacques.
 - **Soċjali · Studio · Backend.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Studio = Traskrittura, Murtali, Awdjo, Ritratti, YouTube, Backend = Website + Screen.
-- **Backend is empty for now.** Website and Screen are placeholder pages (`views/Backend.svelte`); nothing is built behind them.
+- **Backend started.** Website and Screen were placeholders; see "Backend pages" below (2026-12-07).
 - **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali, Awdjo and the Backend pages have no digit.
 - **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
 
@@ -982,3 +982,11 @@ Decided with Jacques.
 
 Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
 
+
+## 2026-12-07 — Backend pages: Website and Screen, built against mock stores
+
+Decided with Jacques.
+- **Website** administers the Każin website (news, pages, contact-form messages, site settings, Publish); **Screen** controls several notice-board screens (a playlist of poster / splash / text views, "show now" notices, per-screen on/off). Posters and campaigns from Kalendarju are meant to be pushable to both; the contract already carries `source`, the Kalendarju buttons are not built yet.
+- **Neither real API exists.** Each page talks to `views/backend/api.js`; with no address set it uses a mock store kept in localStorage that answers the same paths and shapes (`website-store.js`, `screen-store.js`), the pattern Xogħol and Kalendarju use. Setting an address in Backend → Konnessjoni switches that page to `fetch`.
+- **No user logins** (anyone with the app may use it), but every request carries an app-level key (`X-Banditur-Key`) so the future APIs are not open to the internet. It is a shared secret stored in the app, not real authentication: anyone who extracts it can call the API.
+- **First server calls the app makes** (supersedes "no server calls"); a real connection still needs a Tauri decision (allow the hosts for `fetch`, or send calls through a Rust command to avoid CORS).
