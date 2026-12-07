@@ -26,7 +26,7 @@ export const TOOLS = [
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
   { id: 'awdjo', label: 'Awdjo', desc: 'Vuċi nadifa', icon: 'video' },
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },
-  { id: 'ritratti', label: 'Ritratti', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
+  { id: 'ritratti', label: 'Album', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
   { id: 'youtube', label: 'YouTube', desc: 'Niżżel bħala MP4 jew MP3', icon: 'download', key: '6' },
 ];
 /** Studio tools drawn on a dark stage when "Studio dejjem skur" is on. */

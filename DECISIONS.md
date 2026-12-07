@@ -977,3 +977,8 @@ Decided with Jacques.
 - **Backend is empty for now.** Website and Screen are placeholder pages (`views/Backend.svelte`); nothing is built behind them.
 - **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali, Awdjo and the Backend pages have no digit.
 - **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
+
+## 2026-12-07 — Ritratti is called Album
+
+Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
+
