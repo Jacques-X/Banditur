@@ -461,9 +461,11 @@ mod tests {
 
     fn sample() -> (Fixture, Vec<u8>, Vec<u8>, Vec<u8>) {
         let (a, b, c) = (data(3, 5000), data(7, 80_000), data(11, 300));
+        let links: &[(&str, &str)] = if cfg!(unix) { &[("lib/big.so.1", "big.so")] } else { &[] };
         let fx = fixture(
             &[("run", a.clone(), true, 0o755), ("lib/big.so", b.clone(), true, 0o644), ("lib/sub/c.txt", c.clone(), false, 0o644), ("empty", vec![], false, 0o644)],
-            &[("lib/big.so.1", "big.so")],
+            // Windows engines have no symlinks, and a list with one is refused there (test below).
+            links,
         );
         (fx, a, b, c)
     }
@@ -639,6 +641,15 @@ mod tests {
         ] {
             assert!(parse_list(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[cfg(not(unix))]
+    #[test]
+    fn a_list_with_symlinks_is_refused_where_none_can_be_made() {
+        let fx = fixture(&[("a", b"x".to_vec(), false, 0o644)], &[("l", "a")]);
+        let p = plan(&fx.list, &scratch("nolink-old"));
+        let dest = scratch("nolink-new").join("n");
+        assert!(build(&fx.list, &p, &scratch("nolink-old"), &dest, &opener(fx.blob.clone()), &mut |_| {}).is_err());
     }
 
     #[test]
