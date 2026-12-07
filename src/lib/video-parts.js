@@ -1,4 +1,4 @@
-// The Studio's Video tab holds three screens: Traskrittura, Murtali and Awdjo (components/VideoTabs.svelte).
+// The Studio's Video tab holds three screens: Traskrittura, Murtali and Awdjo.
 // `app.tool` always names the screen actually open; the toolbar button is the group 'video'.
 // Pure, so it can be tested; the state lives in app.svelte.js.
 
