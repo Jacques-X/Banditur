@@ -5,7 +5,6 @@ import { seedProfiles } from './profiles.js';
 import { VIDEO_PARTS, resolveTool, restoreTool, isVideoPart } from './video-parts.js';
 import { caps, awdjoOk } from './capabilities.svelte.js';
 import { screenFor } from './capabilities.js';
-import { BACKEND_PAGES } from './nav-sections.js';
 
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
@@ -20,7 +19,7 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'studio', 'backend', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'studio', 'settings'];
 export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
@@ -39,7 +38,6 @@ const savedVideoPart = isVideoPart(ls.get('banditur_video_part', '')) ? ls.get('
 export const app = $state({
   view: 'home',                  // the app always opens on the Home screen
   tool: restoreTool(savedTool, TOOLS.map(t => t.id), savedVideoPart),   // the screen open in Studio (a VIDEO_PARTS id, never 'video'); null = no tool open
-  backendPart: 'website',        // the Backend screen's open page (lib/nav-sections.js)
   videoPart: savedVideoPart,     // the Video tab's last part
   settingsSection: 'sistema',
   palette: false, // the ⌘K box (Ctrl+K on Windows)
@@ -75,12 +73,6 @@ export function settleCapabilities() {
   if (awdjoOk()) return;
   if (app.videoPart === 'awdjo') { app.videoPart = 'traskrittura'; ls.set('banditur_video_part', 'traskrittura'); }
   if (app.tool === 'awdjo') { app.tool = 'traskrittura'; ls.set('banditur_tool', 'traskrittura'); }
-}
-/** Open a Backend page ('website' or 'screen'). Placeholders for now (views/Backend.svelte). */
-export function openBackend(part) {
-  if (!BACKEND_PAGES.includes(part)) return;
-  app.backendPart = part;
-  app.view = 'backend';
 }
 export function openSettings(section) {
   if (section) app.settingsSection = section;

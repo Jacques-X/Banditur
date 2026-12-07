@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
-  import { app, go, openTool, openBackend, openSettings } from '../lib/app.svelte.js';
+  import { app, go, openTool, openSettings } from '../lib/app.svelte.js';
   import { SECTIONS, itemActive, activeSection } from '../lib/nav-sections.js';
   import { awdjoOk } from '../lib/capabilities.svelte.js';
   import { keys, isMac } from '../lib/platform.js';
@@ -13,7 +13,7 @@
   // A dot on the Settings button while commits wait on GitHub or an update was built but not installed.
   const update = $derived(needsAttention(upd.status) && !upd.running);
 
-  // Three sections (lib/nav-sections.js). Only the names show; hovering (after a short delay) or clicking a name
+  // Two sections (lib/nav-sections.js). Only the names show; hovering (after a short delay) or clicking a name
   // slides its pages out sideways, inline in the bar. One section is open at a time. Awdjo only shows when this engine has it.
   const sections = $derived(SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== 'awdjo' || awdjoOk()) })));
   const here = $derived(activeSection(app));
@@ -51,8 +51,7 @@
   function pick(item) {
     close();
     if (item.kind === 'view') go(item.id);
-    else if (item.kind === 'tool') openTool(item.id);
-    else openBackend(item.id);
+    else openTool(item.id);
   }
   /** Keyboard: → on a name opens its section and moves in; ← / → walk the pages; Esc folds and returns to the name. */
   function navkey(e) {
