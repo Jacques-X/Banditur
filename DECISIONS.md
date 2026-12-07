@@ -1120,3 +1120,10 @@ Decided with Jacques, who disliked the cool grey-black dark mode; he picked opti
 - **Unchanged:** the brand red in light (`#830026`), the white-on-accent button text, campaign colours (fixed picker, same on every background) and the status hues, which were only retuned per background. Dark contrast stays WCAG AA (body 14.5:1, muted 6.9:1, accent text 7.3:1, white on filled buttons 7.6:1).
 - **Supersedes** the dark values in the 2026-11-29 entry (`#E5728E`, `#9E1239`). Everything is in `src/styles/tokens.css`; the Settings theme swatches follow it. The Murtali video stage stays neutral black on purpose.
 - **App-wide.** Dark-only hard-coded greys were warmed to match (active tab and segmented control `#3A3631`, subtitle timeline ticks and wave, Gantt bar, the neutral colour of items without a campaign `#8A8379`); toast dots and the video stage use the tokens (`--ok`, `--warn`, `--danger`, `--stage`). Colours on video overlays, subtitle previews and white-on-colour chips stay as they were.
+
+## 2026-12-07 — Anything server-related ships in 3.0.0; 2.x stays local-only
+
+Decided with Jacques while closing 2.7.0.
+- **What.** Every feature that needs a server, including the `backend` branch's Website and Screen pages and anything built on `backend/`, is held for **3.0.0**. The 2.x line stays fully local (no account, no hosted service), as since 2.2.0.
+- **Why.** A server changes what the app is (hosting, accounts, privacy, running costs), so it gets a major version rather than arriving piecemeal in a minor release.
+- **Consequence.** `backend/` stays a reference folder and is not released (2026-11-27); 2.7.0 contains no server-related UI.
