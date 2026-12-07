@@ -405,6 +405,10 @@ export const PM = {
   badImage:       'Ma stajtx niftaħ dan ir-ritratt. Prova JPG jew PNG.',
   loadFail:       'Ma stajtx ingħabbi t-templates.',
   overlayLoadFail:'Ma stajtx ingħabbi l-overlay.',
+  draftOverlayLost:'L-overlay iffissat ta’ dan id-draft ma nstabx: qed jintuża l-overlay kurrenti tat-template.',
+  draftPhotoGone:'Ir-ritratt oriġinali ma nstabx: id-draft jinfetaħ mingħajru.',
+  draftPhotoChanged:'Ir-ritratt oriġinali nbidel minn mindu ssejvjat id-draft.',
+  draftPhotoCopyLost:'Il-kopja tar-ritratt ta’ dan id-draft ma nstabitx.',
   deleteConfirm:  name => `Tħassar it-template "${name}"? Ma terġax tinkiseb.`,
   deleted:        'Template mħassra.',
   // Editor
