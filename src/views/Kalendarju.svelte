@@ -15,7 +15,7 @@
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
   import TodoView from './kalendarju/TodoView.svelte';
-  import { isQueued } from './kalendarju/scheduling.js';
+  import { isQueued, postNowRequest, submitSchedule } from './kalendarju/scheduling.js';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
@@ -205,11 +205,22 @@
   const slotFields = (f) => Object.fromEntries(SLOT_FIELDS.map((k) => [k, f[k]]));
   function openSlot(s) { closePanels(); cal.day = s.day; slotForm = { ...s }; slotKey++; }
   function newSlot(day = cal.day) {
+    if (cal.view === 'todo') setView('month'); // the post form lives beside the calendar
     closePanels();
     cal.day = day;
     const ev = occurrences(cal.events, day, addDays(day, 1))[0]?.event;
     slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' };
     slotKey++;
+  }
+  /** "Poste issa": a new post for today; its form has the Poste issa action (refused until the server exists). */
+  function postNowStart() { newSlot(todayStr); }
+  async function postNowSlot(f) {
+    const s = storeSlot(f);
+    if (!s) return;
+    cal.day = s.day;
+    slotForm = null;
+    try { await submitSchedule(postNowRequest(s)); toast('Il-post ippubblikat.', 'ok'); }
+    catch (e) { toast(`Il-post issejvjat, imma ma ppubblikax: ${e.message}`, 'error'); }
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
   function storeSlot(f, extra = {}) {
@@ -312,30 +323,36 @@
 <div class="cal">
   <section class="main">
     <div class="head">
+      {#if cal.view !== 'todo'}<h1 class="title" title={title}>{title}</h1>{/if}
+      <div class="seg" role="group" aria-label="Veduta">
+        {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
+      </div>
+      <span class="vdiv" aria-hidden="true"></span>
+      <div class="seg" role="group" aria-label="Xogħol">
+        <button type="button" aria-pressed={cal.view === 'todo'} onclick={() => setView('todo')} title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
+      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ is-server tagħna)"><Icon name="send" size={15} />Poste issa</button>
       {#if cal.view !== 'todo'}
-        <h1 class="title" title={title}>{title}</h1>
+      <div class="filters">
         <div class="nav">
           <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
           <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
           <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
         </div>
-      {/if}
-      <div class="seg" role="group" aria-label="Veduta">
-        {#each VIEWS as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
-      </div>
-      <span class="spacer"></span>
-      {#if cal.campaigns.length && cal.view !== 'todo'}
-        <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
-          <option value="">Kampanji kollha</option>
-          {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-        </select>
-      {/if}
-      {#if cal.view !== 'todo'}
+        {#if cal.campaigns.length}
+          <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
+            <option value="">Kampanji kollha</option>
+            {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+          </select>
+        {/if}
         <div class="seg fmt" role="group" aria-label="Format">
           {#each FORMATS as [f, label]}<button type="button" aria-pressed={formatFilter === f} onclick={() => setFormatFilter(f)} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})"><Icon name={f === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
         </div>
-        <button class="btn primary" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
+        <span class="spacer"></span>
         <button class="btn" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+      </div>
       {/if}
     </div>
     {#if cal.view === 'todo'}
@@ -361,7 +378,7 @@
   <aside class="side" aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
-        <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />
+        <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onpostnow={postNowSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />
       {/key}
     {:else if campaignForm}
       {#key campKey}
@@ -472,6 +489,8 @@
   .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; min-width: 0; }
   .head > * { flex-shrink: 0; }
+  .vdiv { width: 1px; align-self: stretch; min-height: 22px; background: var(--line); margin: 0 6px; }
+  .filters { flex-basis: 100%; display: flex; align-items: center; gap: 6px; }
   .head .spacer { flex: 1 1 0; min-width: 0; }
   .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }
   .title { font-size: 20px; margin: 0 8px 0 0; width: 176px; flex-shrink: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

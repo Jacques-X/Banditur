@@ -12,7 +12,7 @@
   import TodoList from './TodoList.svelte';
 
   // owners / categories: names and types already used, offered while typing.
-  let { value, campaigns, events, owners = [], categories = [], onsave, onremove, onclose, todos = [], today = '', onaddtodo, ontoggletodo, onremovetodo } = $props();
+  let { value, campaigns, events, owners = [], categories = [], onsave, onpostnow, onremove, onclose, todos = [], today = '', onaddtodo, ontoggletodo, onremovetodo } = $props();
 
   // A copy to edit; the parent re-creates this component ({#key}) for another slot.
   let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])], caption: value.caption || '', media_url: value.media_url || '', media_name: value.media_name || '' })));
@@ -97,6 +97,7 @@
   {#if !isNew}<TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />{/if}
   <div class="insp-actions">
     <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
+    {#if onpostnow}<button class="btn" type="button" disabled={!!missing.length || !f.title.trim()} title={missing.length ? `Nieqes: ${missing.map((m) => MISSING_NAMES[m]).join(', ')}` : 'Ippubblika issa (jeħtieġ is-server tagħna)'} onclick={() => onpostnow($state.snapshot(f))}><Icon name="send" size={14} />Poste issa</button>{/if}
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>
