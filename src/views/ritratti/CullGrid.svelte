@@ -281,7 +281,7 @@
         title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</button>
       <label class="check small"><input type="checkbox" bind:checked={hideOff} />Aħbi l-imwarrba</label>
     </div>
-    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Ritratti" aria-rowcount={Math.ceil(vis.length / lay.cols)}
+    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Album" aria-rowcount={Math.ceil(vis.length / lay.cols)}
       bind:clientWidth={viewW} bind:clientHeight={viewH} onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
      <div class="cells" style:--cols={lay.cols} style:--rowh="{lay.rowH}px" style:padding-top="{PAD + win.padTop}px" style:padding-bottom="{PAD + win.padBottom}px">
       {#each vis.slice(win.first, win.last) as i (items[i].path)}

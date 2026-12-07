@@ -967,8 +967,54 @@ Decided with Jacques.
 - **Posts are the main layer.** A planned post is a deliverable, not an event: solid chip in its campaign's colour, a poster/video icon and shape, events drawn quieter, *Post* the primary button. Poster or video is stored in the existing type text (`category`) instead of a new column, so old data and the content mix keep working; Story is not a suggested type.
 - **No separate to-do list: Xogħol moves into Kalendarju as the To-do tab**, Gantt included (Board / Gantt switch kept). The toolbar's Xogħol tab and key `2` are gone; the stored data (`banditur_xoghol`) is untouched. Trade-off: one place for non-post tasks, but Xogħol is one click deeper.
 - **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
-- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
+- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
+
+## 2026-12-07 — The toolbar groups pages into sideways sections
+
+Decided with Jacques.
+- **Soċjali · Studio.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Studio = Traskrittura, Murtali, Awdjo, Ritratti, YouTube.
+- **Backend lives on its own branch.** A third section, Backend (Website, Screen), is developed on the long-lived `backend` branch until it is fleshed out; `main` only gets the bar's new style and animation.
+- **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali and Awdjo have no digit.
+- **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
+
+## 2026-12-07 — Ritratti is called Album
+
+Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
+
+## 2026-12-07 — The open page's section stays out; the pressed name stays put
+
+Decided with Jacques after trying the bar. The section holding the current page stays expanded (hovering another one swaps it, and it comes back when the pointer leaves). The name that was hovered or pressed stays under the pointer while the others slide around it; the cost is a small drift when the widest section (Studio) opens near the right-hand buttons, where the bar has no room to keep it exactly still.
+
+
+## 2026-12-06 — Colour labels removed from Kalendarju
+
+Decided with Jacques: "remove labels, they are kampanja now".
+- **A campaign gives the colour.** Events take their campaign's colour (neutral grey without one); the label list, its colour and show/hide toggles, the label picker on events and the Labels section of the side panel are gone, as are `cleanLabels`, `DEFAULT_LABELS` and the server's `PUT ?type=labels`, `calendar_settings` and `calendar_events.label` (migration `20261206_drop_labels.sql`, reference only).
+- **Lossy, on purpose.** The label list (names, colours, visibility) is dropped from the saved calendar the next time anything is saved. An event's old `label` text may stay in the stored row but nothing reads or shows it; no label was turned into a campaign, because a campaign needs a date range a label does not have. Events that were coloured only by a label turn grey until they are added to a campaign.
+- Xogħol's card colours (`TASK_LABELS`) are a different feature and stay.
+
+## 2026-12-07 — No auto-schedule switch: a complete post queues itself
+
+Decided with Jacques ("remove auto-schedule, if all fields full, schedule").
+- The `auto` switch and field are gone (and `calendar_slots.auto`, migration `20261207_drop_slot_auto.sql`, reference only). Filling caption, Drive file and platform (a post always has a day) is the trigger: `isQueued()` in `kalendarju/scheduling.js`.
+- **Still frontend only.** With no server nothing is sent, so a complete post shows as *Fil-kju* but its status stays whatever it was (not *Skedat*): marking it scheduled would claim something that did not happen. When the server exists, `submitSchedule()` is called for queued posts and moves them to *Skedat*. Trade-off: a complete post can no longer be held back by leaving a switch off; to hold one, leave a field empty or keep it out of the day's platforms.
+
+## 2026-12-07 — Brand guide in Soċjali; its files are pasted Drive links
+
+Decided with Jacques (asked for a brand guide with logos, colours, fonts, formats, tone, do/don't and a LUT folder, everything hosted on Google Drive).
+- **A Soċjali page, editable in the app.** Colours, fonts, sizes, tone and do/don't are text kept per profile on this computer (`banditur_brand:<profile>`); placeholders ship as the defaults until the real brand is entered. It is a view (`brand`), no shortcut digit.
+- **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
+- **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
+- **Campaign colours are read from Kalendarju**, not copied: they change there.
+
+## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
+
+Decided with Jacques (search was very slow).
+- **A search never waits for the daily yt-dlp update or for Deno.** It uses the app's existing yt-dlp file as is, needs no JavaScript runtime (a flat search is one request), and the due update runs in the background after the search (`update_in_background`). Downloads are unchanged (they still update first and look for Deno).
+- **yt-dlp is unpacked, not imported from the zip.** Python cannot cache bytecode for zip imports, so the whole package was recompiled on every run. `ytdlp_run.py` unpacks the file into `<file>.unpacked` (marker with the file's size and time; a re-downloaded file is unpacked again; unsafe zip paths refused; falls back to the zip). Not measured on the build machine: check one search on the Mac.
+- **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
+- Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).
 
 ## 2026-12-07 — Ritratti: a windowed grid, a bounded cache, packs streamed to staging
 
