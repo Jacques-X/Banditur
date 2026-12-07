@@ -970,6 +970,23 @@ Decided with Jacques.
 - **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
 
+## 2026-12-07 — The toolbar groups pages into sideways sections
+
+Decided with Jacques.
+- **Soċjali · Studio.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Studio = Traskrittura, Murtali, Awdjo, Ritratti, YouTube.
+- **Backend lives on its own branch.** A third section, Backend (Website, Screen), is developed on the long-lived `backend` branch until it is fleshed out; `main` only gets the bar's new style and animation.
+- **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali and Awdjo have no digit.
+- **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
+
+## 2026-12-07 — Ritratti is called Album
+
+Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
+
+## 2026-12-07 — The open page's section stays out; the pressed name stays put
+
+Decided with Jacques after trying the bar. The section holding the current page stays expanded (hovering another one swaps it, and it comes back when the pointer leaves). The name that was hovered or pressed stays under the pointer while the others slide around it; the cost is a small drift when the widest section (Studio) opens near the right-hand buttons, where the bar has no room to keep it exactly still.
+
+
 ## 2026-12-06 — Colour labels removed from Kalendarju
 
 Decided with Jacques: "remove labels, they are kampanja now".
@@ -982,6 +999,14 @@ Decided with Jacques: "remove labels, they are kampanja now".
 Decided with Jacques ("remove auto-schedule, if all fields full, schedule").
 - The `auto` switch and field are gone (and `calendar_slots.auto`, migration `20261207_drop_slot_auto.sql`, reference only). Filling caption, Drive file and platform (a post always has a day) is the trigger: `isQueued()` in `kalendarju/scheduling.js`.
 - **Still frontend only.** With no server nothing is sent, so a complete post shows as *Fil-kju* but its status stays whatever it was (not *Skedat*): marking it scheduled would claim something that did not happen. When the server exists, `submitSchedule()` is called for queued posts and moves them to *Skedat*. Trade-off: a complete post can no longer be held back by leaving a switch off; to hold one, leave a field empty or keep it out of the day's platforms.
+
+## 2026-12-07 — Brand guide in Soċjali; its files are pasted Drive links
+
+Decided with Jacques (asked for a brand guide with logos, colours, fonts, formats, tone, do/don't and a LUT folder, everything hosted on Google Drive).
+- **A Soċjali page, editable in the app.** Colours, fonts, sizes, tone and do/don't are text kept per profile on this computer (`banditur_brand:<profile>`); placeholders ship as the defaults until the real brand is entered. It is a view (`brand`), no shortcut digit.
+- **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
+- **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
+- **Campaign colours are read from Kalendarju**, not copied: they change there.
 
 ## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
 

@@ -19,11 +19,13 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'studio', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'brand', 'studio', 'settings'];
 export const TOOLS = [
-  { id: 'video', label: 'Video', desc: 'Traskrittura (subtitles) · Murtali (murtali → Reel) · Awdjo (vuċi nadifa)', icon: 'video', key: '3' }, // three screens: VIDEO_PARTS
+  { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
+  { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
+  { id: 'awdjo', label: 'Awdjo', desc: 'Vuċi nadifa', icon: 'video' },
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },
-  { id: 'ritratti', label: 'Ritratti', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
+  { id: 'ritratti', label: 'Album', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
   { id: 'youtube', label: 'YouTube', desc: 'Niżżel bħala MP4 jew MP3', icon: 'download', key: '6' },
 ];
 /** Studio tools drawn on a dark stage when "Studio dejjem skur" is on. */
@@ -57,7 +59,7 @@ export function go(view) {
   if (!VIEWS.includes(view)) return;
   app.view = view;
 }
-/** Open a Studio screen. 'video' (the toolbar button, ⌘5) opens the Video part used last; 'traskrittura', 'murtali' and 'awdjo' open that part. */
+/** Open a Studio screen. 'traskrittura', 'murtali' and 'awdjo' open that Video part; 'video' (no button any more) still opens the part used last. */
 export function openTool(id) {
   // "Last used" never lands on Awdjo when the engine cannot run it (the Awdjo tab itself still opens, with its message).
   const screen = id === 'video' ? screenFor(resolveTool(id, app.videoPart), caps.value) : resolveTool(id, app.videoPart);

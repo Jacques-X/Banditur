@@ -15,7 +15,7 @@ test('a video goes to Traskrittura, even with photos alongside', () => {
 });
 
 test('RAW files go to Ritratti with their folder', () => {
-  assert.deepEqual(routeDrop(['/r/A.CR3', '/r/B.CR3']), { to: 'ritratti', paths: ['/r'], label: 'Ritratti' });
+  assert.deepEqual(routeDrop(['/r/A.CR3', '/r/B.CR3']), { to: 'ritratti', paths: ['/r'], label: 'Album' });
 });
 
 test('loose photos are not routed anywhere', () => {
@@ -23,7 +23,7 @@ test('loose photos are not routed anywhere', () => {
 });
 
 test('a folder goes to Ritratti', () => {
-  assert.deepEqual(routeDrop(['/Users/x/Festa']), { to: 'ritratti', paths: ['/Users/x/Festa'], label: 'Ritratti' });
+  assert.deepEqual(routeDrop(['/Users/x/Festa']), { to: 'ritratti', paths: ['/Users/x/Festa'], label: 'Album' });
 });
 
 test('nothing usable', () => {
@@ -33,6 +33,6 @@ test('nothing usable', () => {
 
 test('Windows paths route like the others', () => {
   assert.deepEqual(routeDrop(['C:\\v\\clip.MP4']), { to: 'traskrittura', paths: ['C:\\v\\clip.MP4'], label: 'Traskrittura' });
-  assert.deepEqual(routeDrop(['D:\\Raw\\A.CR3']), { to: 'ritratti', paths: ['D:\\Raw'], label: 'Ritratti' });
+  assert.deepEqual(routeDrop(['D:\\Raw\\A.CR3']), { to: 'ritratti', paths: ['D:\\Raw'], label: 'Album' });
   assert.equal(parentOf('C:\\a\\b\\'), 'C:\\a');
 });

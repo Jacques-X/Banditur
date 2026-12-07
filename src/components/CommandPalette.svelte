@@ -10,6 +10,11 @@
   import { openProject } from '../lib/handoff.svelte.js';
   import { cal, eventsFor, today, openTodo } from '../views/kalendarju/calendar.svelte.js';
 
+  const TOOL_WORDS = {
+    traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'ritratti photos album marka watermark raw jpg ssortja',
+    awdjo: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve',
+  };
+
   let { onclose } = $props();
   let q = $state('');
   let sel = $state(0);
@@ -23,11 +28,9 @@
     const out = [
       { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
+      { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
       { title: 'To-do', hint: 'Kalendarju', icon: 'grid', keywords: 'xoghol boards tasks kanban gantt kompiti', rank: 0, run: run(() => openTodo()) },
-      ...TOOLS.map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: keys(`⌘${t.key}`), keywords: t.id === 'ritratti' ? 'marka watermark raw jpg ssortja' : '', rank: 0, run: run(() => openTool(t.id)) })),
-      { title: 'Traskrittura', hint: 'Video', icon: 'captions', keywords: 'subtitles srt video', rank: 0, run: run(() => openTool('traskrittura')) },
-      { title: 'Murtali', hint: 'Video → Reel', icon: 'video', keywords: 'murtali fireworks reel', rank: 0, run: run(() => openTool('murtali')) },
-      ...(awdjoOk() ? [{ title: 'Awdjo', hint: 'Video → vuċi nadifa', icon: 'video', keywords: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve', rank: 0, run: run(() => openTool('awdjo')) }] : []),
+      ...TOOLS.filter((t) => t.id !== 'awdjo' || awdjoOk()).map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: t.key ? keys(`⌘${t.key}`) : '', keywords: TOOL_WORDS[t.id] ?? '', rank: 0, run: run(() => openTool(t.id)) })),
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
       { title: 'Import watermark pack', hint: 'Settings → Watermarks', icon: 'drop', keywords: 'bwpack', rank: 1, run: run(() => openSettings('marki')) },
       ...[['sistema', 'Sistema'], ['dehra', 'Dehra'], ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts']]
