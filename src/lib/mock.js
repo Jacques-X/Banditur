@@ -2,6 +2,7 @@
 //   npm run dev → http://127.0.0.1:5173/?mock
 // Never imported by the production build (see main.js).
 
+import mockIcon from './mock-assets/icon.png';
 import { setMock } from './tauri.js';
 
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -318,15 +319,15 @@ export function installMock() {
     openDialog: async opts => {
       if (opts?.directory) return wp('/Users/jacques/Pictures/Purċissjoni 2026');
       if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'].map(wp);
-      // Photo pickers get the app icon (served from public/), so image flows can run in the preview.
-      if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? ['/icon.png', '/icon.png'] : '/icon.png';
+      // Photo pickers get the app icon (bundled with the mock), so image flows can run in the preview.
+      if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? [mockIcon, mockIcon] : mockIcon;
       return wp('/Users/jacques/Movies/festa-2026-intervista.mp4');
     },
     saveDialog: async () => wp('/Users/jacques/Desktop/out.jpg'),
     // Traskrittura at ?mock: a sample video next to the page (/mock-festa.mp4, when one is served) and a drawn person-shaped matte
     fileSrc: path => {
       const p = String(path);
-      if (p.startsWith('/icon')) return p;
+      if (p === mockIcon) return p;
       if (p.startsWith('/mock-overlay/')) return mockAlbumOverlay();
       if (p.startsWith('/mock-photo/')) return mockPhotoSvg(+p.slice(12).split('?')[0] || 0, p.includes('?big'));
       if (p.startsWith('/mock-matte/')) return mockMatteUrl();
