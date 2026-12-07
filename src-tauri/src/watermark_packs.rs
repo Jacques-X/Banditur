@@ -49,8 +49,8 @@ pub(crate) async fn inspect_watermark_pack(
 #[tauri::command]
 pub(crate) async fn import_watermark_pack(app: AppHandle, path: String) -> Result<PackInfo, String> {
     blocking(app, move |root| {
-        let loaded = wm_pack::read_pack_file(Path::new(&path))?;
-        wm_pack::install_pack(root, loaded)
+        let staged = wm_pack::read_pack_file(root, Path::new(&path))?;
+        wm_pack::install_pack(root, staged)
     })
     .await
 }
