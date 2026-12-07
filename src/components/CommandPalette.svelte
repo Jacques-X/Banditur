@@ -45,7 +45,7 @@
       return fa !== fb ? (fa ? -1 : 1) : fa ? (a.start < b.start ? -1 : 1) : (a.start > b.start ? -1 : 1);
     });
     for (const e of events.slice(0, 300))
-      out.push({ title: e.title, hint: `Avveniment · ${dmy(e.start)}${e.location ? ` · ${e.location}` : ''}`, icon: 'calendar', rank: 3, keywords: e.label,
+      out.push({ title: e.title, hint: `Avveniment · ${dmy(e.start)}${e.location ? ` · ${e.location}` : ''}`, icon: 'calendar', rank: 3,
         run: run(() => { cal.day = e.start.slice(0, 10); cal.focus = e.id; go('kalendarju'); }) });
     for (const p of projects.items.filter((p) => p.kind !== 'event').slice(0, 100))
       out.push({ title: p.name, hint: p.kind === 'subtitles' ? 'Proġett · Traskrittura' : p.kind === 'fireworks' ? 'Proġett · Murtali' : 'Proġett · Posts', icon: p.kind === 'subtitles' ? 'captions' : p.kind === 'fireworks' ? 'video' : 'template', rank: 4, run: run(() => openProject(p)) });
