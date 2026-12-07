@@ -17,6 +17,7 @@ class Scan {
   count = $state(0);
   items = $state.raw([]);
   edits = $state.raw(emptyEdits());
+  epoch = $state(0);     // grows when the scan is forgotten, so the screen scans its folder again
 }
 export const scan = new Scan();
 
@@ -62,6 +63,7 @@ export function resetScan() {
   Object.assign(scan, { dir: '', source: '', id: '', running: false, done: false, cancelled: false, error: '', total: 0, count: 0, items: [], edits: emptyEdits() });
   buffer = [];
   history = [];
+  scan.epoch++;
 }
 
 /** Scan `dir` unless that is already scanned (or being scanned) for `source`; a failed scan is tried again. */
@@ -140,4 +142,21 @@ function saveNow() {
   const dir = scan.dir || wantDir;
   if (!dir) return;
   invoke('cull_save', { dir, json: serializeEdits(scan.edits) }).catch(() => {});
+}
+
+// ── the rebuildable photo cache (thumbnails, loupe previews, measurements; app cache folder) ──
+export const photoCache = $state({ bytes: 0, files: 0, limit: 0, loaded: false, busy: false });
+export async function refreshPhotoCache() {
+  try { Object.assign(photoCache, await invoke('photo_cache_info'), { loaded: true }); } catch { photoCache.loaded = true; }
+}
+/** Delete the cache and scan the open folder again (the grid showed the deleted thumbnails). Returns the bytes freed, or -1 when refused. */
+export async function clearPhotoCache() {
+  photoCache.busy = true;
+  try {
+    await stopScan();
+    const freed = await invoke('photo_cache_clear');
+    resetScan();
+    await refreshPhotoCache();
+    return freed;
+  } catch { return -1; } finally { photoCache.busy = false; }
 }

@@ -46,7 +46,7 @@
   $effect(() => { ls.set('banditur_keep_jpg', keepJpg ? '1' : '0'); });
 
   // The scan starts by itself when a folder (or RAW/JPG) is chosen; the grid shows it, the run reuses its decisions.
-  $effect(() => { const d = input, s = source; if (d && s) untrack(() => ensureScan(d, s)); });
+  $effect(() => { const d = input, s = source; void scan.epoch; if (d && s) untrack(() => ensureScan(d, s)); });
   const scanned = $derived(scan.dir === input && scan.source === source);
   let groups = $state.raw(null);
   $effect(() => {
