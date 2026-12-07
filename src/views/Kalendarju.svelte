@@ -43,7 +43,7 @@
   // ── Campaign filter (header) ──
   const filterC = $derived(cal.campaign ? campaignOf(cal.campaign) : null);
   const shownCampaigns = $derived(filterC ? [filterC] : cal.campaigns);
-  const slotColor = (s) => campaignOf(s.campaign)?.color || '#7B808A';
+  const slotColor = (s) => campaignOf(s.campaign)?.color || '#8A8379';
   // Posts are the main thing on the calendar. A Poster / Video filter narrows to one format
   // (events are hidden while it is on).
   let formatFilter = $state(ls.get('banditur_cal_format', ''));

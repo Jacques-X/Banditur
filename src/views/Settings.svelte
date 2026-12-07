@@ -268,9 +268,9 @@
   .theme { width: 160px; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-align: left; }
   .theme[aria-checked="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }
   .sw { height: 64px; border-radius: 7px; border: 1px solid var(--line); }
-  .sw.light { background: #F1F2F4; }
-  .sw.dark { background: #16171B; }
-  .sw.system { background: linear-gradient(90deg, #F1F2F4 50%, #16171B 50%); }
+  .sw.light { background: #F1EDE8; }
+  .sw.dark { background: #1B1917; }
+  .sw.system { background: linear-gradient(90deg, #F1EDE8 50%, #1B1917 50%); }
   .keys { padding: 8px 16px; }
   .krow { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
   .krow:last-child { border-bottom: 0; }

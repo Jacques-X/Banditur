@@ -40,9 +40,9 @@
     animation: up .16s ease-out; line-height: 1.4;
   }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); flex-shrink: 0; }
-  .ok .dot { background: #5BD18B; }
-  .warn .dot { background: #F2C14E; }
-  .error .dot { background: #FF6B5E; }
+  .ok .dot { background: var(--ok); }
+  .warn .dot { background: var(--warn); }
+  .error .dot { background: var(--danger); }
   .msg { flex: 1; }
   .link { color: inherit; text-decoration: underline; font-weight: 600; white-space: nowrap; }
   .x { border: 0; background: none; color: inherit; opacity: .7; padding: 4px; display: flex; border-radius: 6px; }
