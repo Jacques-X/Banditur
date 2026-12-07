@@ -5,6 +5,7 @@ import { seedProfiles } from './profiles.js';
 import { VIDEO_PARTS, resolveTool, restoreTool, isVideoPart } from './video-parts.js';
 import { caps, awdjoOk } from './capabilities.svelte.js';
 import { screenFor } from './capabilities.js';
+import { BACKEND_PAGES } from './nav-sections.js';
 
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
@@ -19,9 +20,11 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'studio', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'studio', 'backend', 'settings'];
 export const TOOLS = [
-  { id: 'video', label: 'Video', desc: 'Traskrittura (subtitles) · Murtali (murtali → Reel) · Awdjo (vuċi nadifa)', icon: 'video', key: '3' }, // three screens: VIDEO_PARTS
+  { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
+  { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
+  { id: 'awdjo', label: 'Awdjo', desc: 'Vuċi nadifa', icon: 'video' },
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },
   { id: 'ritratti', label: 'Ritratti', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
   { id: 'youtube', label: 'YouTube', desc: 'Niżżel bħala MP4 jew MP3', icon: 'download', key: '6' },
@@ -36,6 +39,7 @@ const savedVideoPart = isVideoPart(ls.get('banditur_video_part', '')) ? ls.get('
 export const app = $state({
   view: 'home',                  // the app always opens on the Home screen
   tool: restoreTool(savedTool, TOOLS.map(t => t.id), savedVideoPart),   // the screen open in Studio (a VIDEO_PARTS id, never 'video'); null = no tool open
+  backendPart: 'website',        // the Backend screen's open page (lib/nav-sections.js)
   videoPart: savedVideoPart,     // the Video tab's last part
   settingsSection: 'sistema',
   palette: false, // the ⌘K box (Ctrl+K on Windows)
@@ -57,7 +61,7 @@ export function go(view) {
   if (!VIEWS.includes(view)) return;
   app.view = view;
 }
-/** Open a Studio screen. 'video' (the toolbar button, ⌘5) opens the Video part used last; 'traskrittura', 'murtali' and 'awdjo' open that part. */
+/** Open a Studio screen. 'traskrittura', 'murtali' and 'awdjo' open that Video part; 'video' (no button any more) still opens the part used last. */
 export function openTool(id) {
   // "Last used" never lands on Awdjo when the engine cannot run it (the Awdjo tab itself still opens, with its message).
   const screen = id === 'video' ? screenFor(resolveTool(id, app.videoPart), caps.value) : resolveTool(id, app.videoPart);
@@ -71,6 +75,12 @@ export function settleCapabilities() {
   if (awdjoOk()) return;
   if (app.videoPart === 'awdjo') { app.videoPart = 'traskrittura'; ls.set('banditur_video_part', 'traskrittura'); }
   if (app.tool === 'awdjo') { app.tool = 'traskrittura'; ls.set('banditur_tool', 'traskrittura'); }
+}
+/** Open a Backend page ('website' or 'screen'). Placeholders for now (views/Backend.svelte). */
+export function openBackend(part) {
+  if (!BACKEND_PAGES.includes(part)) return;
+  app.backendPart = part;
+  app.view = 'backend';
 }
 export function openSettings(section) {
   if (section) app.settingsSection = section;

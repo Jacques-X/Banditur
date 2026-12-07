@@ -30,6 +30,7 @@
     { key: 'tool:posts', load: () => import('./views/Posts.svelte') },
     { key: 'tool:ritratti', load: () => import('./views/Ritratti.svelte') },
     { key: 'tool:youtube', load: () => import('./views/YouTube.svelte') },
+    { key: 'backend', load: () => import('./views/Backend.svelte') },
     { key: 'settings', load: () => import('./views/Settings.svelte') },
   ];
 

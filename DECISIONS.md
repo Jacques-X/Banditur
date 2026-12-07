@@ -969,3 +969,11 @@ Decided with Jacques.
 - **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
 - **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
+
+## 2026-12-07 — The toolbar groups pages into three sideways sections
+
+Decided with Jacques.
+- **Soċjali · Studio · Backend.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Studio = Traskrittura, Murtali, Awdjo, Ritratti, YouTube, Backend = Website + Screen.
+- **Backend is empty for now.** Website and Screen are placeholder pages (`views/Backend.svelte`); nothing is built behind them.
+- **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali, Awdjo and the Backend pages have no digit.
+- **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
