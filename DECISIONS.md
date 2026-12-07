@@ -1057,3 +1057,11 @@ Requested by Jacques (backlog item "Ritratti large folders and watermark packs")
 - **Packs are streamed to a hidden staging folder, validated there, then swapped in whole.** This replaces holding every PNG of a pack (up to 1 GiB) in memory; the validation, replacement confirmation and atomic installation are unchanged, and the old pack stays untouched until the new one is complete. A preview of a pack costs a temporary copy on disk, removed straight away.
 - Not measured on real hardware: frame times of the windowed grid in the Mac webview, and a real 10,000-RAW scan, were not run (the fixture is the mock scan, `?mock&photos=10000`, and unit tests with 10,000 states).
 
+## 2026-12-07 — The bar follows where you are; a section name opens a home page; no Video tab strip
+
+Decided with Jacques, after using the hover version (the animation stuttered, and what was open depended on timers and earlier pointer moves). **Supersedes** the hover (150 ms), pinned and folded states and the per-frame anchoring in the two entries above.
+- **Deterministic bar.** The section holding the current page (or whose home page is open) shows its pages next to its name; the others are folded. Nothing opens on hover. The layout changes at once and only a short fade and slide is animated.
+- **A section name is a button.** Soċjali and Studio open a home page with a card per page (name, one line, shortcut), so pressing a name never does nothing. ⌘K lists the sections too.
+- **Anchored name, best effort.** The pressed name stays under the pointer by shifting the centred pill once, as far as the bar has room; Studio is wide, so from Home it cannot always be held exactly still.
+- **The Traskrittura | Murtali | Awdjo strip inside the Video screens is gone**: the Studio section does that job. `openTool('video')` and the saved last part stay for old saved state.
+

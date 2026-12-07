@@ -6,7 +6,6 @@
   import Icon from '../components/Icon.svelte';
   import { modKey, keys } from '../lib/platform.js';
   import MenuButton from '../components/MenuButton.svelte';
-  import VideoTabs from '../components/VideoTabs.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { app, toast } from '../lib/app.svelte.js';
   import { projects, saveProject, removeProject, getProject } from '../lib/projects.svelte.js';
@@ -447,7 +446,6 @@
 
 <div class="mu">
   {#if phase !== 'edit'}
-    <div class="vhead"><VideoTabs /></div>
     <div class="drop-view vdrop-wrap scroll">
       <button class="drop vdrop" class:over class:busy={phase === 'analysing'} type="button" onclick={pick} disabled={busy}>
         <Icon name="video" size={40} />
@@ -482,7 +480,6 @@
     </div>
   {:else}
     <div class="vhead">
-      <VideoTabs />
       <button class="btn ghost icon" type="button" onclick={back} disabled={busy} aria-label={FW.back} title={FW.back}><Icon name="chevronLeft" /></button>
       <div class="fname"><strong class="truncate" title={src?.path}>{project.name}</strong><span class="muted small">{FW.headMeta(clock(src.duration), kept.length, clock(totalDuration(kept)))}</span></div>
       <span class="spacer"></span>
