@@ -1057,3 +1057,8 @@ Requested by Jacques (backlog item "Ritratti large folders and watermark packs")
 - **Packs are streamed to a hidden staging folder, validated there, then swapped in whole.** This replaces holding every PNG of a pack (up to 1 GiB) in memory; the validation, replacement confirmation and atomic installation are unchanged, and the old pack stays untouched until the new one is complete. A preview of a pack costs a temporary copy on disk, removed straight away.
 - Not measured on real hardware: frame times of the windowed grid in the Mac webview, and a real 10,000-RAW scan, were not run (the fixture is the mock scan, `?mock&photos=10000`, and unit tests with 10,000 states).
 
+
+## 2026-12-07 — Mock-only icons stay out of the production build; Montserrat keeps its two copies for now
+
+- `public/icon.png` (used only by the `?mock` photo picker) moved to `src/lib/mock-assets/` and is imported by `lib/mock.js`, which production never loads; the unused `public/icon_invert.png` was deleted. `dist/` and `ui.zip` lose about 170 KB and `public/` holds only the fonts.
+- **Montserrat is still in two places** (`public/fonts` served to the webview, and the Tauri resource `fonts/` that libass reads: 1.5 MB each, about 1 MB zipped). Serving it from one copy means either loading it through the asset protocol (needs `font-src` to allow `asset:`, a `CORE_API` bump so an older core never loads such an interface, and a check that WKWebView accepts the CORS headers of that scheme) or copying it out of the embedded assets for libass at export time. Both need the app run on a Mac and the gain is about 1 MB, so it is left until it can be tested there.
