@@ -136,6 +136,39 @@ def load_enhancer(model_dir, backend=None):
     return MlxEnhancer(load_model(model_dir), mx)
 
 
+class ModelCache:
+    """Keeps one loaded enhancer between the files of a queue and lets it go after `idle` seconds unused.
+
+    Not used by the app yet: `scripts/bench-awdjo-queue.py` measures what it would save on a real Mac
+    (DECISIONS.md, 2026-12-07). `clock` and `loader` are swapped in by the tests."""
+
+    def __init__(self, idle=60.0, loader=None, clock=time.monotonic):
+        self.idle, self.clock = idle, clock
+        self.loader = loader or load_enhancer
+        self.model = self.key = self.used = None
+        self.loads = 0
+
+    def get(self, model_dir, backend=None):
+        backend = backend or awdjo_backend()
+        self.expire()
+        if self.model is None or self.key != (model_dir, backend):
+            self.release()
+            self.model, self.key = self.loader(model_dir, backend), (model_dir, backend)
+            self.loads += 1
+        self.used = self.clock()
+        return self.model
+
+    def expire(self):
+        """Drop the model when it has been idle for too long; True if it was dropped."""
+        if self.model is not None and self.clock() - self.used >= self.idle:
+            self.release()
+            return True
+        return False
+
+    def release(self):
+        self.model = self.key = self.used = None
+
+
 class MlxEnhancer:
     """Adapts the MLX model to numpy in / numpy out (the tests swap in plain stand-ins with the same method)."""
 
