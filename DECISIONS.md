@@ -1062,3 +1062,11 @@ Requested by Jacques (backlog item "Ritratti large folders and watermark packs")
 
 - `public/icon.png` (used only by the `?mock` photo picker) moved to `src/lib/mock-assets/` and is imported by `lib/mock.js`, which production never loads; the unused `public/icon_invert.png` was deleted. `dist/` and `ui.zip` lose about 170 KB and `public/` holds only the fonts.
 - **Montserrat is still in two places** (`public/fonts` served to the webview, and the Tauri resource `fonts/` that libass reads: 1.5 MB each, about 1 MB zipped). Serving it from one copy means either loading it through the asset protocol (needs `font-src` to allow `asset:`, a `CORE_API` bump so an older core never loads such an interface, and a check that WKWebView accepts the CORS headers of that scheme) or copying it out of the embedded assets for libass at export time. Both need the app run on a Mac and the gain is about 1 MB, so it is left until it can be tested there.
+## 2026-12-07 — The bar follows where you are; a section name opens a home page; no Video tab strip
+
+Decided with Jacques, after using the hover version (the animation stuttered, and what was open depended on timers and earlier pointer moves). **Supersedes** the hover (150 ms), pinned and folded states and the per-frame anchoring in the two entries above.
+- **Deterministic bar.** The section holding the current page (or whose home page is open) shows its pages next to its name; the others are folded. Nothing opens on hover. The layout changes at once and only a short fade and slide is animated.
+- **A section name is a button.** Soċjali and Studio open a home page with a card per page (name, one line, shortcut), so pressing a name never does nothing. ⌘K lists the sections too.
+- **Anchored name, best effort.** The pressed name stays under the pointer by shifting the centred pill once, as far as the bar has room; Studio is wide, so from Home it cannot always be held exactly still.
+- **The Traskrittura | Murtali | Awdjo strip inside the Video screens is gone**: the Studio section does that job. `openTool('video')` and the saved last part stay for old saved state.
+

@@ -6,7 +6,6 @@
   import Modal from '../components/Modal.svelte';
   import { projects, saveProject, exportProject, importProject, eventWork } from '../lib/projects.svelte.js';
   import MenuButton from '../components/MenuButton.svelte';
-  import VideoTabs from '../components/VideoTabs.svelte';
   import { parseSrt } from '../subtitles/import.js';
   import { wordsFromSidecar } from '../subtitles/model.js';
   import Icon from '../components/Icon.svelte';
@@ -42,7 +41,6 @@
   const LANGS = { mt: 'Malti', en: 'English', it: 'Italiano', auto: 'Lingwa awtomatika' };
   let armed = $state('');           // path whose × was clicked once
   let actionsEl = $state();         // Proġett
-  let tabsEl = $state();            // the Video tabs
   const anchors = new Map();        // where each of those lives while no file is open
 
   // With a file open the header row's pieces move into the editor's top bar (one bar instead of two); back on close.
@@ -53,7 +51,7 @@
     if (open && slot) slot.appendChild(el);
     else if (anchors.get(el).parentNode) anchors.get(el).after(el);
   }
-  $effect(() => { open; relocate(actionsEl, '#sub-bar-slot'); relocate(tabsEl, '#sub-tabs-slot'); });
+  $effect(() => { open; relocate(actionsEl, '#sub-bar-slot'); });
 
   // Behind-speaker captions need the engine's matte tool; without it the option is off, with its reason in the tooltip.
   $effect(() => {
@@ -265,7 +263,6 @@
 
 <div class="tx">
   <div class="vhead" class:hidden-head={open}>
-    <div class="tabs-box" bind:this={tabsEl}><VideoTabs /></div>
     <span class="spacer"></span>
     <div class="tx-actions in-bar" bind:this={actionsEl}>
       <MenuButton cls="btn sm" label="Proġett" items={projectItems} align="right" />
@@ -348,7 +345,6 @@
   .tx-actions label {display:flex;align-items:center;gap:6px;}
   .tx-actions.in-bar {padding:0;border-bottom:0;gap:6px;flex-wrap:nowrap;}
   .vhead.hidden-head {display:none;}
-  .tabs-box {display:flex;align-items:center;}
   .lang {display:flex;align-items:center;gap:8px;width:min(720px,100%);}
   .tx-actions.in-bar :global(select) {max-width:120px;}
 

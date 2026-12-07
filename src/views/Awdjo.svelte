@@ -4,7 +4,6 @@
   // never changed. One file at a time; the pure rules (names, formats, queue) are in views/awdjo/awdjo.js.
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import VideoTabs from '../components/VideoTabs.svelte';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify, allowFolder } from '../lib/tauri.js';
@@ -173,7 +172,6 @@
 </script>
 
 <div class="aw">
-  <div class="vhead"><VideoTabs /></div>
   {#if !awdjoOk()}
     <div class="empty gone" role="status">
       <Icon name="video" size={36} />

@@ -2,7 +2,7 @@
   // ⌘K (Ctrl+K on Windows): one box to go anywhere — screens, common actions, calendar events and projects. Matching is in lib/palette.js.
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
-  import { app, go, openTool, openSettings, TOOLS } from '../lib/app.svelte.js';
+  import { app, go, openTool, openSection, openSettings, TOOLS } from '../lib/app.svelte.js';
   import { search } from '../lib/palette.js';
   import { keys } from '../lib/platform.js';
   import { awdjoOk } from '../lib/capabilities.svelte.js';
@@ -14,6 +14,8 @@
     traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'ritratti photos album marka watermark raw jpg ssortja',
     awdjo: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve',
   };
+
+  import { SECTIONS } from '../lib/nav-sections.js';
 
   let { onclose } = $props();
   let q = $state('');
@@ -31,6 +33,7 @@
       { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
       { title: 'To-do', hint: 'Kalendarju', icon: 'grid', keywords: 'xoghol boards tasks kanban gantt kompiti', rank: 0, run: run(() => openTodo()) },
       ...TOOLS.filter((t) => t.id !== 'awdjo' || awdjoOk()).map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: t.key ? keys(`⌘${t.key}`) : '', keywords: TOOL_WORDS[t.id] ?? '', rank: 0, run: run(() => openTool(t.id)) })),
+      ...SECTIONS.map((sec) => ({ title: sec.label, hint: `Sezzjoni · ${sec.items.map((i) => i.label).join(', ')}`, icon: 'grid', rank: 0, run: run(() => openSection(sec.id)) })),
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
       { title: 'Import watermark pack', hint: 'Settings → Watermarks', icon: 'drop', keywords: 'bwpack', rank: 1, run: run(() => openSettings('marki')) },
       ...[['sistema', 'Sistema'], ['dehra', 'Dehra'], ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts']]
