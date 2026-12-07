@@ -16,6 +16,7 @@ export const cal = $state({
   events: [],
   campaigns: [],
   slots: [], // planned posts
+  todos: [], // tasks tied to a post, event or campaign (or general)
   campaign: ls.get('banditur_cal_campaign', ''), // '' = everything, else only this campaign's things
   view: OLD_NAMES[savedView] || (VIEWS.some(([v]) => v === savedView) ? savedView : 'month'),
   day: today(),
@@ -29,13 +30,15 @@ export const cal = $state({
 export function load() {
   const profileId = app.profileId;
   const r = store.list(profileId);
-  Object.assign(cal, { events: r.events, campaigns: r.campaigns, slots: r.slots, loadedFor: profileId, error: '' });
+  Object.assign(cal, { events: r.events, campaigns: r.campaigns, slots: r.slots, todos: r.todos, loadedFor: profileId, error: '' });
   return Promise.resolve();
 }
 /** The events of a profile, for screens other than Kalendarju (Home, ⌘K). */
 export const eventsFor = (profileId) => store.list(profileId).events;
 /** The planned posts of a profile, for Home. */
 export const slotsFor = (profileId) => store.list(profileId).slots;
+/** The to-dos of a profile, for Home. */
+export const todosForProfile = (profileId) => store.list(profileId).todos;
 
 /** An event's colour is its campaign's; no campaign, neutral grey. */
 export const eventColor = (event) => campaignOf(event.campaign)?.color || '#7B808A';
@@ -55,7 +58,7 @@ export function setView(v) {
   cal.view = v;
   ls.set('banditur_cal_view', v);
 }
-/** Open Kalendarju on its To-do tab (the Xogħol boards: tasks that are not posts). */
+/** Open Kalendarju on its To-do tab (tasks tied to posts, events and campaigns). */
 export function openTodo() {
   setView('todo');
   go('kalendarju');
@@ -76,7 +79,7 @@ export const campaignOf = (id) => cal.campaigns.find((c) => c.id === id) || null
 // A save puts the row the store answered with into the lists on screen; nothing is read back. Where the screen
 // does not hold this profile's lists yet, or a change reaches other rows (a removal unlinks events and posts),
 // the lists are read once again. A refused save (409) shows the newer row the store sent along.
-const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots' };
+const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots', todo: 'todos' };
 function put(kind, row) {
   if (cal.loadedFor !== app.profileId) { load(); return; }
   const list = cal[LISTS[kind]];
@@ -103,6 +106,7 @@ const STORE = {
   event: { create: 'create', update: 'update', remove: 'remove' },
   campaign: { create: 'createCampaign', update: 'updateCampaign', remove: 'removeCampaign' },
   slot: { create: 'createSlot', update: 'updateSlot', remove: 'removeSlot' },
+  todo: { create: 'createTodo', update: 'updateTodo', remove: 'removeTodo' },
 };
 const createKind = (kind, input) => created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
 const updateKind = (kind, id, patch) => updated(kind, () => store[STORE[kind].update](id, patch));
@@ -120,3 +124,6 @@ export const removeCampaign = (id) => removeKind('campaign', id);
 export const createSlot = (input) => createKind('slot', input);
 export const updateSlot = (id, patch) => updateKind('slot', id, patch);
 export const removeSlot = (id) => removeKind('slot', id);
+export const createTodo = (input) => createKind('todo', input);
+export const updateTodo = (id, patch) => updateKind('todo', id, patch);
+export const removeTodo = (id) => removeKind('todo', id);

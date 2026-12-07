@@ -9,7 +9,7 @@ const throws = (fn, status) => assert.throws(fn, (e) => e.status === status);
 
 test('an empty store lists nothing', () => {
   const { store } = make();
-  assert.deepEqual(store.list('p1'), { events: [], campaigns: [], slots: [] });
+  assert.deepEqual(store.list('p1'), { events: [], campaigns: [], slots: [], todos: [] });
 });
 
 test('create stores the cleaned event, per profile', () => {

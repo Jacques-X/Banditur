@@ -4,8 +4,9 @@
 
 /** kind: 'view' → go(id), 'tool' → openTool(id). `key` is the ⌘ digit, if any. */
 export const SECTIONS = [
-  { id: 'social', label: 'Soċjali', blurb: 'Il-kalendarju, il-posts u l-brand guide', items: [
-    { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', desc: 'Posts, avvenimenti, kampanji u to-do', key: '1' },
+  { id: 'social', label: 'Soċjali', blurb: 'Il-kalendarju, il-pjana, il-posts u l-brand guide', items: [
+    { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', desc: 'Posts, avvenimenti, kampanji u to-do tal-kalendarju', key: '1' },
+    { id: 'xoghol', kind: 'view', label: 'Pjana', icon: 'grid', desc: 'Boards u Gantt tax-xogħol', key: '2' },
     { id: 'posts', kind: 'tool', label: 'Posts', icon: 'template', desc: 'Awguri, kondoljanzi u oħrajn minn template', key: '4' },
     { id: 'brand', kind: 'view', label: 'Brand guide', icon: 'flag', desc: 'Kuluri, fonts, formats u logos' },
   ] },
