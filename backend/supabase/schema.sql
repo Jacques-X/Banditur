@@ -319,7 +319,6 @@ create table if not exists calendar_slots (
   caption      text not null default '' check (char_length(caption) <= 2200),
   media_url    text not null default '' check (char_length(media_url) <= 500),
   media_name   text not null default '' check (char_length(media_name) <= 120),
-  auto         boolean not null default false,
   revision     integer not null default 0,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
@@ -332,7 +331,7 @@ alter table calendar_slots add column if not exists category text not null defau
 alter table calendar_slots add column if not exists caption text not null default '' check (char_length(caption) <= 2200);
 alter table calendar_slots add column if not exists media_url text not null default '' check (char_length(media_url) <= 500);
 alter table calendar_slots add column if not exists media_name text not null default '' check (char_length(media_name) <= 120);
-alter table calendar_slots add column if not exists auto boolean not null default false;
+alter table calendar_slots drop column if exists auto; -- 20261207_drop_slot_auto.sql
 alter table calendar_slots drop constraint if exists calendar_slots_status_check;
 alter table calendar_slots add constraint calendar_slots_status_check check (status in ('idea', 'draft', 'ready', 'scheduled', 'done'));
 create unique index if not exists calendar_slots_request_id on calendar_slots(request_id) where request_id is not null;

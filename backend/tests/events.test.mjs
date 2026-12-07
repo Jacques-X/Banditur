@@ -141,9 +141,9 @@ test('campaigns and slots: create, list, revisions, links', async () => {
   assert.equal((await call(h, { method: 'POST', query: { type: 'campaign' }, body: { profile_id: 'main', name: 'X', from: '2027-06-02', to: '2027-06-01' } })).status, 400);
   const e = await call(h, { method: 'POST', body: { ...festa, campaign: c.body.id } });
   assert.equal(e.body.campaign, c.body.id);
-  const s = await call(h, { method: 'POST', query: { type: 'slot' }, body: { profile_id: 'main', title: 'Teaser', day: '2027-06-10', time: '18:30', platforms: ['ig'], campaign: c.body.id, event: e.body.id, owner: 'Marija', due: '2027-06-08', category: 'Reel', caption: 'Bonġu', media_url: 'https://drive.google.com/file/d/abc/view', media_name: 'teaser.mp4', auto: true } });
+  const s = await call(h, { method: 'POST', query: { type: 'slot' }, body: { profile_id: 'main', title: 'Teaser', day: '2027-06-10', time: '18:30', platforms: ['ig'], campaign: c.body.id, event: e.body.id, owner: 'Marija', due: '2027-06-08', category: 'Reel', caption: 'Bonġu', media_url: 'https://drive.google.com/file/d/abc/view', media_name: 'teaser.mp4' } });
   assert.deepEqual([s.body.owner, s.body.due, s.body.category], ['Marija', '2027-06-08', 'Reel']);
-  assert.deepEqual([s.body.caption, s.body.media_url, s.body.media_name, s.body.auto], ['Bonġu', 'https://drive.google.com/file/d/abc/view', 'teaser.mp4', true]);
+  assert.deepEqual([s.body.caption, s.body.media_url, s.body.media_name], ['Bonġu', 'https://drive.google.com/file/d/abc/view', 'teaser.mp4']);
   assert.equal(s.status, 201);
   assert.deepEqual([s.body.status, s.body.campaign, s.body.event, s.body.time], ['idea', c.body.id, e.body.id, '18:30']);
   const done = await call(h, { method: 'PATCH', query: { type: 'slot', id: s.body.id }, body: { status: 'done', post_id: 'post-1', revision: 0 } });

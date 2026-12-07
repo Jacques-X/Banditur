@@ -6,7 +6,7 @@
   import Icon from '../../components/Icon.svelte';
   import { PLATFORMS } from '../../platforms.js';
   import { STATUSES, STATUS_NAMES, CONTENT_TYPES, FORMATS, formatOf, typeOfFormat } from './campaigns.js';
-  import { missingForSchedule, MISSING_NAMES, scheduleRequest, SERVER_READY } from './scheduling.js';
+  import { missingForSchedule, MISSING_NAMES, scheduleRequest, isQueued, SERVER_READY } from './scheduling.js';
   import { dayOf } from './model.js';
   import { autofocus, required } from '../../lib/formkeys.js';
 
@@ -14,7 +14,7 @@
   let { value, campaigns, events, owners = [], categories = [], onsave, onremove, oncard, onclose } = $props();
 
   // A copy to edit; the parent re-creates this component ({#key}) for another slot.
-  let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])], caption: value.caption || '', media_url: value.media_url || '', media_name: value.media_name || '', auto: value.auto === true })));
+  let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])], caption: value.caption || '', media_url: value.media_url || '', media_name: value.media_name || '' })));
   const isNew = untrack(() => !value.id);
   let err = $state('');
   function submit(e) {
@@ -36,6 +36,7 @@
   const setFormat = (id) => { f.category = format === id ? '' : typeOfFormat(id); };
   // Ready for the scheduler: a caption, a linked file and a platform. Nothing is sent until the own server exists.
   const missing = $derived(missingForSchedule(f));
+  const queued = $derived(isQueued($state.snapshot(f)));
   const request = $derived(scheduleRequest($state.snapshot(f)));
   const whenText = $derived(request ? `${+request.when.slice(8, 10)}/${+request.when.slice(5, 7)}/${request.when.slice(0, 4)} ${request.when.slice(11)}` : '');
   const toggle = (id) => { f.platforms = f.platforms.includes(id) ? f.platforms.filter((x) => x !== id) : [...f.platforms, id]; };
@@ -94,9 +95,8 @@
     {#if missing.length}
       <b>Għadu mhux lest għall-iskeda.</b> Nieqes: {missing.map((m) => MISSING_NAMES[m]).join(', ')}.
     {:else}
-      <b>Lest għall-iskeda.</b> Joħroġ {whenText}{f.time ? '' : ' (ħin awtomatiku)'} fuq {f.platforms.map((p) => p.toUpperCase()).join(', ')}.
+      <b>{queued ? 'Fil-kju għall-iskeda.' : 'Lest għall-iskeda.'}</b> Joħroġ {whenText}{f.time ? '' : ' (ħin awtomatiku)'} fuq {f.platforms.map((p) => p.toUpperCase()).join(', ')}.{queued ? ' Ma jinħtieġ xejn aktar.' : ''}
     {/if}
-    <label class="check"><input type="checkbox" bind:checked={f.auto} />Skeda awtomatikament meta jkun lest</label>
     {#if !SERVER_READY}<span class="muted small">L-iskedar jaħdem mas-server tagħna (għadu mhux hawn): għalissa xejn ma jintbagħat.</span>{/if}
   </div>
   <div class="insp-actions">

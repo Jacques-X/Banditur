@@ -90,8 +90,8 @@ export function cleanCampaign(input = {}) {
 // `owner` is who prepares it (a name), `due` the day it must be ready by ('' = its own day),
 // `category` its type (Poster, Video…; the same free text as a post's Kategorija).
 // `notes` are for whoever makes the post; `caption` is the text that goes out with it;
-// `media_url` / `media_name` link the finished poster or video (a Drive link); `auto` asks for it
-// to be scheduled by itself once it has a caption and a file (needs the own server).
+// `media_url` / `media_name` link the finished poster or video (a Drive link). A post with a caption,
+// a file, a platform and a day is queued for scheduling by itself (src/views/kalendarju/scheduling.js).
 /** → { slot } with only the stored fields, or { error } in Maltese. */
 export function cleanSlot(input = {}) {
   const title = String(input.title ?? '').trim();
@@ -123,8 +123,7 @@ export function cleanSlot(input = {}) {
   if (mediaUrl && (mediaUrl.length > LIMITS.mediaUrl || !/^https:\/\/\S+$/.test(mediaUrl))) return { error: 'Il-link tal-fajl irid jibda b’https://.' };
   const mediaName = String(input.media_name ?? '').trim();
   if (mediaName.length > LIMITS.mediaName) return { error: 'L-isem tal-fajl twil wisq.' };
-  const auto = input.auto === true;
-  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName, auto } };
+  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName } };
 }
 
 export const validUuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);

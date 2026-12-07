@@ -15,6 +15,7 @@
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
   import Xoghol from './Xoghol.svelte';
+  import { isQueued } from './kalendarju/scheduling.js';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
@@ -201,14 +202,14 @@
   // ── Planned posts (slots) ─────────────────────────────────────────────────
   let slotForm = $state(null); // the slot being edited (a copy), or null
   let slotKey = $state(0);
-  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category', 'caption', 'media_url', 'media_name', 'auto'];
+  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category', 'caption', 'media_url', 'media_name'];
   const slotFields = (f) => Object.fromEntries(SLOT_FIELDS.map((k) => [k, f[k]]));
   function openSlot(s) { closePanels(); cal.day = s.day; slotForm = { ...s }; slotKey++; }
   function newSlot(day = cal.day) {
     closePanels();
     cal.day = day;
     const ev = occurrences(cal.events, day, addDays(day, 1))[0]?.event;
-    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '', auto: false };
+    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' };
     slotKey++;
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
@@ -421,7 +422,7 @@
           <button class="ev" type="button" onclick={() => openSlot(s)}>
             <span class="bar" style="background: {slotColor(s)}"></span>
             <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>
+            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
           </button>
         {:else}
           <p class="muted small">Xejn ippjanat.</p>
