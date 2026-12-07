@@ -12,7 +12,7 @@ export const SECTIONS = [
     { id: 'traskrittura', kind: 'tool', label: 'Traskrittura', icon: 'captions', key: '3' },
     { id: 'murtali', kind: 'tool', label: 'Murtali', icon: 'video' },
     { id: 'awdjo', kind: 'tool', label: 'Awdjo', icon: 'video' },
-    { id: 'ritratti', kind: 'tool', label: 'Ritratti', icon: 'camera', key: '5' },
+    { id: 'ritratti', kind: 'tool', label: 'Album', icon: 'camera', key: '5' },
     { id: 'youtube', kind: 'tool', label: 'YouTube', icon: 'download', key: '6' },
   ] },
 ];

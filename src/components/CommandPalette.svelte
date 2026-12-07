@@ -11,7 +11,7 @@
   import { cal, eventsFor, today, openTodo } from '../views/kalendarju/calendar.svelte.js';
 
   const TOOL_WORDS = {
-    traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'marka watermark raw jpg ssortja',
+    traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'ritratti photos album marka watermark raw jpg ssortja',
     awdjo: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve',
   };
 

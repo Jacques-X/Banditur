@@ -59,7 +59,7 @@
     if (!comps && (isTauri || isMock())) invoke('components_status').then(c => (comps = c)).catch(() => {});
   });
   const setup = $derived([
-    { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Ritratti', act: 'Watermarks', run: () => openSettings('marki') },
+    { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Album', act: 'Watermarks', run: () => openSettings('marki') },
     { done: !comps || (comps.engine !== 'missing' && comps.model !== 'missing'), label: 'Installa l-engine u l-model tat-traskrizzjoni', hint: 'npm run build:local fil-folder tal-proġett', act: 'Components', run: () => openSettings('aggornamenti') },
   ]);
   const setupLeft = $derived(setupHidden ? 0 : setup.filter(s => !s.done).length);
