@@ -9,7 +9,7 @@ test('three sections, each page in exactly one', () => {
 });
 
 test('Backend holds the Website and Screen placeholders', () => {
-  assert.deepEqual(SECTIONS[2].items.map((i) => i.id), BACKEND_PAGES);
+  assert.deepEqual(SECTIONS.find((s) => s.id === 'backend').items.map((i) => i.id), BACKEND_PAGES);
 });
 
 test('shortcut digits are unique and the Studio keys stay ⌘3–⌘6', () => {
