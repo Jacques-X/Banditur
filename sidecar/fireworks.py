@@ -57,17 +57,23 @@ LIGHT_FLOOR = 0.6               # grey levels of mean brightening that count as 
 LIGHT_FRAME = LIGHT_W * LIGHT_H
 
 
-def light_features(frames, nbins):
-    """Light curve (list of ints 0-255, one per 0.1 s) from an (n, LIGHT_H*LIGHT_W) uint8 array of
-    grey frames sampled at CURVE_RATE. Positive brightness change per frame, scaled to the clip's p99."""
+def light_flux(frames, prev_row):
+    """Mean positive brightness change per frame for an (n, LIGHT_FRAME) uint8 array; `prev_row` is the
+    frame before the first one (None at the start of the clip: the first frame has no change)."""
     import numpy as np
 
-    n = len(frames)
-    if n < 2 or nbins <= 0:
-        return []
     f = frames.astype(np.float32)
-    prev = np.vstack([f[:1], f[:-1]])
-    flux = np.maximum(f - prev, 0).mean(axis=1)
+    first = f[:1] if prev_row is None else prev_row.astype(np.float32)[None, :]
+    prev = np.vstack([first, f[:-1]])
+    return np.maximum(f - prev, 0).mean(axis=1)
+
+
+def light_scale(flux, nbins):
+    """Light curve (list of ints 0-255, one per 0.1 s) from the per-frame flux, scaled to the clip's p99."""
+    import numpy as np
+
+    if len(flux) < 2 or nbins <= 0:
+        return []
     # the floor keeps a clip with almost no flashes from stretching its own noise to full scale
     p99 = max(float(np.percentile(flux, 99)), LIGHT_FLOOR)
     out = np.clip(flux / p99 * 255.0, 0, 255)
@@ -75,6 +81,43 @@ def light_features(frames, nbins):
     if len(out) < nbins:
         out = np.concatenate([out, np.zeros(nbins - len(out), dtype=int)])
     return out[:nbins].tolist()
+
+
+def light_features(frames, nbins):
+    """Light curve from an (n, LIGHT_H*LIGHT_W) uint8 array of grey frames sampled at CURVE_RATE
+    (the all-at-once form; `LightStream` gives the same numbers from a stream)."""
+    if len(frames) < 2 or nbins <= 0:
+        return []
+    return light_scale(light_flux(frames, None), nbins)
+
+
+class LightStream:
+    """The light curve from raw grey frames arriving in arbitrary pieces: only one piece, the previous
+    frame and one float per frame are held, never the decoded picture of the whole clip."""
+
+    def __init__(self):
+        self.tail = b""
+        self.prev = None
+        self.flux = []
+        self.frames = 0
+
+    def add(self, data):
+        import numpy as np
+
+        data = self.tail + data
+        end = len(data) // LIGHT_FRAME * LIGHT_FRAME
+        self.tail = data[end:]
+        if not end:
+            return
+        frames = np.frombuffer(data[:end], dtype=np.uint8).reshape(-1, LIGHT_FRAME)
+        self.flux.extend(light_flux(frames, self.prev).tolist())
+        self.prev = frames[-1].copy()
+        self.frames += len(frames)
+
+    def finish(self, nbins):
+        import numpy as np
+
+        return light_scale(np.asarray(self.flux, dtype=np.float32), nbins)
 
 
 class _Current:
@@ -99,37 +142,35 @@ class _Current:
 
 def light_curve(ffmpeg, path, nbins, dur, current, cancelled, emit, lo=30, hi=95):
     """Decode the picture at 10 fps, 32x18 grey, and return the light curve ([] if it can't be read)."""
-    import numpy as np
-
     proc = subprocess.Popen(
         [ffmpeg, "-v", "error", "-i", path, "-an", "-vf",
          f"fps={CURVE_RATE},scale={LIGHT_W}:{LIGHT_H}:flags=area,format=gray", "-f", "rawvideo", "-"],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     current.proc = proc
-    chunks = []
+    stream = LightStream()
     total = 0
     last = -1
     want = max(1, int(dur * CURVE_RATE) * LIGHT_FRAME)
-    while True:
-        buf = proc.stdout.read(LIGHT_FRAME * 512)
-        if not buf:
-            break
-        chunks.append(buf)
-        total += len(buf)
-        pct = lo + max(0, min(hi - lo, int(total / want * (hi - lo))))
-        if pct != last:
-            last = pct
-            emit({"type": "progress", "value": pct})
-    proc.wait()
+    try:
+        while not cancelled.is_set():
+            buf = proc.stdout.read(LIGHT_FRAME * 512)
+            if not buf:
+                break
+            stream.add(buf)
+            total += len(buf)
+            pct = lo + max(0, min(hi - lo, int(total / want * (hi - lo))))
+            if pct != last:
+                last = pct
+                emit({"type": "progress", "value": pct})
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+        proc.wait()
     if cancelled.is_set():
         return None
-    data = b"".join(chunks)
-    data = data[: len(data) // LIGHT_FRAME * LIGHT_FRAME]
-    if not data:
-        return []
-    frames = np.frombuffer(data, dtype=np.uint8).reshape(-1, LIGHT_FRAME)
-    return light_features(frames, nbins)
+    return stream.finish(nbins)
 
 
 def _emit(obj):

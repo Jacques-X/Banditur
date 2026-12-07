@@ -1024,6 +1024,13 @@ Decided with Jacques (search was very slow).
 - **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
 - Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).
 
+## 2026-12-07 — Media tools: stream the light analysis, reuse the matte video, measure before keeping Awdjo loaded
+
+Decided with Jacques (backlog item "Remaining media work").
+- **Murtali's light curve is streamed.** The picture pass no longer collects every decoded frame (the whole clip's 32×18 frames) before measuring; `LightStream` keeps one piece, the previous frame and one float per frame, and finishes with the same 99th-percentile scaling. Output is identical to the all-at-once calculation, so saved projects and detection do not change.
+- **The matte video is reused when nothing changed.** `matte.json` beside `matte.mp4` records the source key (path, size, mtime), frame count and a digest of the cut-out frames. Equal means reuse, anything else rebuilds. Cheaper than always re-encoding; the cost is one small file per source, and it is dropped with the cache folder.
+- **Awdjo keep-loaded is measured, not shipped.** `ModelCache` (load once, release after an idle time) and `scripts/bench-awdjo-queue.py` exist, but the app still starts one process per file. The MLX and ONNX weights are 39 MB, so the saving may be small next to a long file; it also would need a long-lived Awdjo worker, a changed `awdjo_run` and a `CORE_API` bump, and a held model keeps GPU memory. Revisit with real numbers from a Mac and a Windows GPU. The synthetic clips and the stand-in model say nothing about the real load time.
+
 ## 2026-12-07 — Home reads project summaries; Posts drafts keep images as files
 
 - **Home and the lists read summaries, whole records on demand.** `list_projects` returns each project without `data` plus a small `summary` (profile, cue or item count, source path), read from a `<id>.meta.json` cache beside the record; the cache is only a copy and is rebuilt when missing or older than the record. Opening a project calls `read_project`. Trade-off: Traskrittura's saved-session lookup became asynchronous.

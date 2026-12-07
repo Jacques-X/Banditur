@@ -228,6 +228,28 @@ class LightTests(unittest.TestCase):
         self.assertGreaterEqual(c[50], 250)
         self.assertLess(sorted(c)[-3], 60)  # sensor-like noise stays well under a real flash
 
+    def test_stream_gives_the_same_curve_as_the_whole_clip_at_once(self):
+        rng = np.random.default_rng(11)
+        fr_ = rng.integers(0, 90, (240, fireworks.LIGHT_FRAME)).astype(np.uint8)
+        fr_[60:63] = 230
+        fr_[170] = 255
+        whole = fireworks.light_features(fr_, 250)
+        raw = fr_.tobytes()
+        for piece in (1, 7, fireworks.LIGHT_FRAME - 1, fireworks.LIGHT_FRAME, fireworks.LIGHT_FRAME * 3 + 5, len(raw)):
+            stream = fireworks.LightStream()
+            for i in range(0, len(raw), piece):
+                stream.add(raw[i:i + piece])
+            self.assertEqual(stream.finish(250), whole, piece)
+            self.assertEqual(stream.frames, 240)
+
+    def test_stream_holds_no_more_than_a_float_per_frame(self):
+        stream = fireworks.LightStream()
+        stream.add(bytes(fireworks.LIGHT_FRAME * 100))
+        self.assertEqual(len(stream.flux), 100)
+        self.assertEqual(stream.tail, b"")
+        self.assertEqual(stream.prev.shape, (fireworks.LIGHT_FRAME,))
+        self.assertEqual(fireworks.LightStream().finish(5), [])
+
     def test_pads_to_the_audio_length_and_tiny_input(self):
         self.assertEqual(len(fireworks.light_features(self.frames([0, 100, 0]), 8)), 8)
         self.assertEqual(fireworks.light_features(self.frames([5]), 4), [])

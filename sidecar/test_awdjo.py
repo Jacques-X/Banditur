@@ -379,6 +379,46 @@ class EndToEndTests(unittest.TestCase):
             awdjo.process({"path": src, "output": out, "strength": 1}, lambda: FFMPEG, job, model=Cancelling())
         self.assertEqual(sorted(os.listdir(self.dir)), ["j.mov"])
 
+    def test_a_queue_can_share_one_loaded_model_and_leave_every_original_alone(self):
+        srcs = [self.p(f"q{i}.mov") for i in range(3)]
+        for i, src in enumerate(srcs):
+            make_clip(src, "mov", secs=3 + i, rate=48000, layout="stereo")
+        before = [digest(s) for s in srcs]
+        model = FakeModel()
+        for src in srcs:
+            out = src.replace(".mov", " (nadif).mov")
+            res, _ = run_job(src, out, model=model)
+            self.check_clean(src, out, "pcm_s24le", "mjpeg")
+            self.assertEqual(res["samples"] * res["channels"], sample_count(src))
+        self.assertEqual([digest(s) for s in srcs], before)
+        self.assertEqual(sorted(n for n in os.listdir(self.dir) if "(nadif)" not in n), [f"q{i}.mov" for i in range(3)])
+
+    def test_the_picture_stream_is_copied_bit_for_bit(self):
+        src = self.p("v.mov")
+        make_clip(src, "mov", secs=4, rate=44100)
+        out = self.p("v (nadif).mov")
+        run_job(src, out)
+
+        def video_md5(path):
+            r = sh(FFMPEG, "-v", "error", "-i", path, "-map", "0:v:0", "-c", "copy", "-f", "md5", "-")
+            return r.stdout.strip()
+        self.assertTrue(video_md5(src).startswith("MD5="))
+        self.assertEqual(video_md5(out), video_md5(src))
+
+    def test_a_failing_model_leaves_no_partial_file_or_work_folder(self):
+        src = self.p("f.mov")
+        make_clip(src, "mov", secs=3, rate=48000, layout="mono")
+        before = set(os.listdir(tempfile.gettempdir()))
+
+        class Broken(FakeModel):
+            def enhance_chunk(s, clip, rate):
+                raise RuntimeError("boom")
+        with self.assertRaises(RuntimeError), contextlib.redirect_stdout(io.StringIO()):
+            awdjo.process({"path": src, "output": self.p("f (nadif).mov"), "strength": 1}, lambda: FFMPEG, awdjo.Job(), model=Broken())
+        self.assertEqual(sorted(os.listdir(self.dir)), ["f.mov"])
+        self.assertEqual({n for n in set(os.listdir(tempfile.gettempdir())) - before if n.startswith("banditur-awdjo-")}, set())
+
+
     def test_run_awdjo_reports_errors_as_events(self):
         jp = self.p("job.json")
         with open(jp, "w") as f:
@@ -411,6 +451,43 @@ class FormatsTests(unittest.TestCase):
             self.assertEqual(args, shared["codecs"][spec["codec"]]["args"])
         self.assertEqual(awdjo.AUDIO_OUT["mp4"][1], ["-c:a", "aac", "-b:a", "320k"])
         self.assertEqual(awdjo.AUDIO_OUT["mov"][1], ["-c:a", "pcm_s24le"])
+
+
+class ModelCacheTests(unittest.TestCase):
+    def make(self, idle=60.0):
+        self.now = 1000.0
+        self.loaded = []
+
+        def loader(model_dir, backend):
+            self.loaded.append((model_dir, backend))
+            return object()
+        return awdjo.ModelCache(idle=idle, loader=loader, clock=lambda: self.now)
+
+    def test_loaded_once_for_a_queue(self):
+        c = self.make()
+        first = c.get("/m", "mlx")
+        for _ in range(4):
+            self.now += 20
+            self.assertIs(c.get("/m", "mlx"), first)
+        self.assertEqual(c.loads, 1)
+
+    def test_idle_timeout_releases_and_the_next_file_reloads(self):
+        c = self.make(idle=60)
+        c.get("/m", "onnx")
+        self.now += 59
+        self.assertFalse(c.expire())
+        self.now += 1
+        self.assertTrue(c.expire())
+        self.assertIsNone(c.model)
+        c.get("/m", "onnx")
+        self.assertEqual(c.loads, 2)
+
+    def test_a_different_model_folder_or_backend_reloads(self):
+        c = self.make()
+        c.get("/a", "mlx")
+        c.get("/b", "mlx")
+        c.get("/b", "onnx")
+        self.assertEqual(self.loaded, [("/a", "mlx"), ("/b", "mlx"), ("/b", "onnx")])
 
 
 if __name__ == "__main__":
