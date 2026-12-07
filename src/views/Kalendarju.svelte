@@ -1,5 +1,5 @@
 <script>
-  // Kalendarju: our own calendar, kept on this computer (see kalendarju/). Events, labels, and each
+  // Kalendarju: our own calendar, kept on this computer (see kalendarju/). Events, and each
   // event's page (kalendarju/EventPage.svelte). Campaign planning: campaigns (date ranges with a
   // weekly post target, CampaignPage / PlanView), planned posts ("slots", SlotForm) with a status
   // you set by hand (the last one, Ippubblikat, means it went out), and empty days flagged.
@@ -15,13 +15,14 @@
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
   import Xoghol from './Xoghol.svelte';
+  import { isQueued } from './kalendarju/scheduling.js';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
   import { MONTHS_SHORT as MS } from '../lib/format.js';
   import { board as xoghol, load as loadXoghol, addTask } from './xoghol/board.svelte.js';
   import { sortedColumns } from './xoghol/model.js';
-  import { cal, VIEWS, today, load, openTodo, rangeFor, setView, step, colorOf, isVisible, createEvent, updateEvent, removeEvent, setLabels,
+  import { cal, VIEWS, today, load, openTodo, rangeFor, setView, step, eventColor, createEvent, updateEvent, removeEvent,
     setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
@@ -52,8 +53,8 @@
   const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done' });
   const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).map(slotItem));
   const eventItems = $derived(
-    formatFilter ? [] : occurrences(cal.events.filter((e) => isVisible(e.label) && (!filterC || e.campaign === filterC.id)), range[0], range[1]).map((o) => ({
-      key: o.key, kind: 'event', ref: o, title: o.event.title, color: colorOf(o.event.label), start: o.start, end: o.end, allDay: o.allDay, first: o.first, last: o.last, movable: true, repeat: !!o.event.repeat,
+    formatFilter ? [] : occurrences(cal.events.filter((e) => (!filterC || e.campaign === filterC.id)), range[0], range[1]).map((o) => ({
+      key: o.key, kind: 'event', ref: o, title: o.event.title, color: eventColor(o.event), start: o.start, end: o.end, allDay: o.allDay, first: o.first, last: o.last, movable: true, repeat: !!o.event.repeat,
     })),
   );
   const items = $derived(
@@ -136,13 +137,13 @@
     cal.day = day;
     closePanels();
     titleErr = '';
-    inspector = { mode: 'create', id: null, revision: null, title: '', label: '', allDay: false, start, location: '', description: '', freq: '', interval: 1, until: '', campaign: filterC?.id || defaultCampaign(cal.campaigns, day) };
+    inspector = { mode: 'create', id: null, revision: null, title: '', allDay: false, start, location: '', description: '', freq: '', interval: 1, until: '', campaign: filterC?.id || defaultCampaign(cal.campaigns, day) };
   }
   function openEdit(e) {
     cal.day = dayOf(e.start);
     closePanels();
     titleErr = '';
-    inspector = { mode: 'edit', id: e.id, revision: e.revision, title: e.title, label: e.label || '', allDay: e.allDay, start: e.start, location: e.location || '', description: e.description || '', freq: e.repeat?.freq || '', interval: e.repeat?.interval || 1, until: e.repeat?.until || '', campaign: e.campaign || '' };
+    inspector = { mode: 'edit', id: e.id, revision: e.revision, title: e.title, allDay: e.allDay, start: e.start, location: e.location || '', description: e.description || '', freq: e.repeat?.freq || '', interval: e.repeat?.interval || 1, until: e.repeat?.until || '', campaign: e.campaign || '' };
   }
   // An event has one time (like a post); the grids show it as a short block.
   const SLOT = 30;
@@ -176,7 +177,7 @@
     const i = inspector;
     titleErr = required(i.title, 'It-titlu huwa meħtieġ.');
     if (titleErr) { document.getElementById('ev-title')?.focus(); return; }
-    const body = { title: i.title, label: i.label, allDay: i.allDay, start: i.start, end: i.allDay ? addDays(dayOf(i.start), 1) : shiftWall(i.start, SLOT), location: i.location, description: i.description, repeat: i.freq ? { freq: i.freq, interval: i.interval, until: i.until || null } : null, campaign: i.campaign || '' };
+    const body = { title: i.title, allDay: i.allDay, start: i.start, end: i.allDay ? addDays(dayOf(i.start), 1) : shiftWall(i.start, SLOT), location: i.location, description: i.description, repeat: i.freq ? { freq: i.freq, interval: i.interval, until: i.until || null } : null, campaign: i.campaign || '' };
     saving = true;
     try {
       if (i.mode === 'edit') updateEvent(i.id, { ...body, revision: i.revision });
@@ -201,14 +202,14 @@
   // ── Planned posts (slots) ─────────────────────────────────────────────────
   let slotForm = $state(null); // the slot being edited (a copy), or null
   let slotKey = $state(0);
-  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category', 'caption', 'media_url', 'media_name', 'auto'];
+  const SLOT_FIELDS = ['title', 'day', 'time', 'platforms', 'status', 'campaign', 'event', 'notes', 'owner', 'due', 'category', 'caption', 'media_url', 'media_name'];
   const slotFields = (f) => Object.fromEntries(SLOT_FIELDS.map((k) => [k, f[k]]));
   function openSlot(s) { closePanels(); cal.day = s.day; slotForm = { ...s }; slotKey++; }
   function newSlot(day = cal.day) {
     closePanels();
     cal.day = day;
     const ev = occurrences(cal.events, day, addDays(day, 1))[0]?.event;
-    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '', auto: false };
+    slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' };
     slotKey++;
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
@@ -293,9 +294,6 @@
   const shortDay = (d) => `${+d.slice(8)} ${MS[+d.slice(5, 7) - 1]}`;
   const goTo = (d, view) => { cal.day = d; if (view) setView(view); };
 
-  // ── Labels ────────────────────────────────────────────────────────────────
-  let newLabel = $state({ name: '', color: '#830026' });
-  const editLabels = (fn) => { try { setLabels(fn(cal.labels.map((l) => ({ ...l })))); } catch (e) { toast(e.message, 'error'); } };
   const dayEvents = $derived(dayItems.filter((i) => i.kind === 'event'));
 </script>
 
@@ -368,11 +366,6 @@
           <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={() => (inspector = null)}><Icon name="x" /></button></div>
         <div class="field"><label class="label" for="ev-title">Titlu</label><input id="ev-title" class="input" use:autofocus bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
           {#if titleErr}<span class="field-error" id="ev-title-err" role="alert">{titleErr}</span>{/if}</div>
-        <div class="field"><label class="label" for="ev-label">Label</label>
-          <select id="ev-label" class="select" bind:value={inspector.label}>
-            <option value="">Bla label</option>
-            {#each cal.labels as l}<option value={l.name}>{l.name}</option>{/each}
-          </select></div>
         <label class="check"><input type="checkbox" checked={inspector.allDay} onchange={(e) => toggleAllDay(e.currentTarget.checked)} />Il-jum kollu</label>
         <div class="two">
           <div class="field"><label class="label" for="ev-s">Jum</label><input id="ev-s" class="input" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></div>
@@ -429,7 +422,7 @@
           <button class="ev" type="button" onclick={() => openSlot(s)}>
             <span class="bar" style="background: {slotColor(s)}"></span>
             <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>
+            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
           </button>
         {:else}
           <p class="muted small">Xejn ippjanat.</p>
@@ -456,22 +449,6 @@
           {/each}{/if}
         {/if}
         <button class="link small" type="button" onclick={() => newCampaign()}>+ Kampanja ġdida</button>
-      </div>
-      <div class="sec labels">
-        <div class="sec-h">Labels</div>
-        {#each cal.labels as l (l.name)}
-          <div class="lab">
-            <input type="checkbox" checked={l.visible !== false} aria-label="Uri {l.name}" onchange={(e) => editLabels((all) => all.map((x) => (x.name === l.name ? { ...x, visible: e.currentTarget.checked } : x)))} />
-            <input type="color" value={l.color} aria-label="Kulur ta' {l.name}" onchange={(e) => editLabels((all) => all.map((x) => (x.name === l.name ? { ...x, color: e.currentTarget.value } : x)))} />
-            <span class="truncate">{l.name}</span>
-            <button class="x" type="button" aria-label="Neħħi t-label {l.name}" onclick={() => deleting(`It-label "${l.name}" tneħħiet. L-avvenimenti jibqgħu bla label.`, () => editLabels((all) => all.filter((x) => x.name !== l.name)))}><Icon name="x" size={12} /></button>
-          </div>
-        {/each}
-        <form class="lab add" onsubmit={(e) => { e.preventDefault(); const n = newLabel.name.trim(); if (!n) return; editLabels((all) => [...all, { name: n, color: newLabel.color, visible: true }]); newLabel.name = ''; }}>
-          <input type="color" bind:value={newLabel.color} aria-label="Kulur" />
-          <input class="input" bind:value={newLabel.name} placeholder="Label ġdid" aria-label="Isem tat-label l-ġdida" />
-          <button class="btn sm" type="submit">Żid</button>
-        </form>
       </div>
     {/if}
   </aside>
@@ -505,11 +482,6 @@
   .insp-h h2 { margin: 0; font-size: 16px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .lab { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-  .lab input[type='color'] { width: 22px; height: 22px; padding: 0; border: 0; background: none; }
-  .lab .x { all: unset; cursor: pointer; color: var(--muted); padding: 2px; }
-  .lab .x:hover { color: var(--danger-fg); }
-  .lab.add .input { flex: 1; min-width: 0; }
   .ev .bar.dotted { background: none; border-left: 3px dotted; width: 0; }
   .ev.past { opacity: .6; }
   .camp-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }

@@ -967,8 +967,21 @@ Decided with Jacques.
 - **Posts are the main layer.** A planned post is a deliverable, not an event: solid chip in its campaign's colour, a poster/video icon and shape, events drawn quieter, *Post* the primary button. Poster or video is stored in the existing type text (`category`) instead of a new column, so old data and the content mix keep working; Story is not a suggested type.
 - **No separate to-do list: Xogħol moves into Kalendarju as the To-do tab**, Gantt included (Board / Gantt switch kept). The toolbar's Xogħol tab and key `2` are gone; the stored data (`banditur_xoghol`) is untouched. Trade-off: one place for non-post tasks, but Xogħol is one click deeper.
 - **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
-- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
+- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
+
+## 2026-12-06 — Colour labels removed from Kalendarju
+
+Decided with Jacques: "remove labels, they are kampanja now".
+- **A campaign gives the colour.** Events take their campaign's colour (neutral grey without one); the label list, its colour and show/hide toggles, the label picker on events and the Labels section of the side panel are gone, as are `cleanLabels`, `DEFAULT_LABELS` and the server's `PUT ?type=labels`, `calendar_settings` and `calendar_events.label` (migration `20261206_drop_labels.sql`, reference only).
+- **Lossy, on purpose.** The label list (names, colours, visibility) is dropped from the saved calendar the next time anything is saved. An event's old `label` text may stay in the stored row but nothing reads or shows it; no label was turned into a campaign, because a campaign needs a date range a label does not have. Events that were coloured only by a label turn grey until they are added to a campaign.
+- Xogħol's card colours (`TASK_LABELS`) are a different feature and stay.
+
+## 2026-12-07 — No auto-schedule switch: a complete post queues itself
+
+Decided with Jacques ("remove auto-schedule, if all fields full, schedule").
+- The `auto` switch and field are gone (and `calendar_slots.auto`, migration `20261207_drop_slot_auto.sql`, reference only). Filling caption, Drive file and platform (a post always has a day) is the trigger: `isQueued()` in `kalendarju/scheduling.js`.
+- **Still frontend only.** With no server nothing is sent, so a complete post shows as *Fil-kju* but its status stays whatever it was (not *Skedat*): marking it scheduled would claim something that did not happen. When the server exists, `submitSchedule()` is called for queued posts and moves them to *Skedat*. Trade-off: a complete post can no longer be held back by leaving a switch off; to hold one, leave a field empty or keep it out of the day's platforms.
 
 ## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
 

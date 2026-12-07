@@ -147,7 +147,7 @@ function mockAlbumOverlay() {
 // Two events on the day the mock photos were taken (2023-11-14), so the cover's title and date have something to pick from.
 function seedMockCalendar() {
   try {
-    const key = 'banditur_calendar', db = JSON.parse(localStorage.getItem(key) || 'null') || { version: 1, events: [] }; // no labels key: the store then uses its default labels
+    const key = 'banditur_calendar', db = JSON.parse(localStorage.getItem(key) || 'null') || { version: 1, events: [] };
     if (db.events.some((e) => String(e.id).startsWith('mock-cover'))) return;
     const profile = localStorage.getItem('banditur_profile_id') || 'main';
     const base = { profile_id: profile, allDay: false, label: '', location: '', description: '', repeat: null, revision: 0, created_at: '2023-11-01T00:00:00Z', updated_at: '2023-11-01T00:00:00Z' };
