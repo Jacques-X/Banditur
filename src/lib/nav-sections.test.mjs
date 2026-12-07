@@ -36,3 +36,16 @@ test('Brand guide is a Soċjali page without a shortcut', () => {
   assert.equal(brand.key, undefined);
   assert.equal(activeSection({ view: 'brand' }), 'social');
 });
+
+test("a section's home page counts as being in that section", () => {
+  assert.equal(activeSection({ view: 'section', section: 'studio' }), 'studio');
+  assert.equal(activeSection({ view: 'section', section: 'social' }), 'social');
+  assert.equal(activeSection({ view: 'section', section: 'nonsense' }), null);
+});
+
+test('every page has a one-line description for the section home cards, and every section a blurb', () => {
+  for (const sec of SECTIONS) {
+    assert.ok(sec.blurb, sec.id);
+    for (const i of sec.items) assert.ok(i.desc, i.id);
+  }
+});

@@ -1063,3 +1063,12 @@ Decided with Jacques ("tasks tied to what is in the Kalendarju; take the board a
 - **To-do = tasks tied to the calendar.** A small task (title, done, due day, owner, note) with at most one link to a post, event or campaign, or none (*Ġenerali*), stored with the calendar data and validated by `cleanTodo`. It is added inside the post, event and campaign it belongs to and listed together in the Kalendarju To-do tab, grouped by due day; chips and Home show what is open or due. Deleting the target keeps the task, unlinked. Trade-off: two task systems (To-do for calendar work, Pjana boards for everything else); the old "Kard fit-To-do" copy from a post is gone.
 - **Pjana is the old Xogħol, its own page** in Soċjali (`⌘2`), Board and Gantt unchanged. Only the label changed: the view id `xoghol`, `views/xoghol/` and the `banditur_xoghol*` keys stay, so no saved board moves.
 - The reference backend has no to-dos yet (the rules in `shared/event-rules.js` are ready for it).
+
+## 2026-12-07 — The bar follows where you are; a section name opens a home page; no Video tab strip
+
+Decided with Jacques, after using the hover version (the animation stuttered, and what was open depended on timers and earlier pointer moves). **Supersedes** the hover (150 ms), pinned and folded states and the per-frame anchoring in the two entries above.
+- **Deterministic bar.** The section holding the current page (or whose home page is open) shows its pages next to its name; the others are folded. Nothing opens on hover. The layout changes at once and only a short fade and slide is animated.
+- **A section name is a button.** Soċjali and Studio open a home page with a card per page (name, one line, shortcut), so pressing a name never does nothing. ⌘K lists the sections too.
+- **Anchored name, best effort.** The pressed name stays under the pointer by shifting the centred pill once, as far as the bar has room; Studio is wide, so from Home it cannot always be held exactly still.
+- **The Traskrittura | Murtali | Awdjo strip inside the Video screens is gone**: the Studio section does that job. `openTool('video')` and the saved last part stay for old saved state.
+

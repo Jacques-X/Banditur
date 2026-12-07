@@ -5,6 +5,7 @@ import { seedProfiles } from './profiles.js';
 import { VIDEO_PARTS, resolveTool, restoreTool, isVideoPart } from './video-parts.js';
 import { caps, awdjoOk } from './capabilities.svelte.js';
 import { screenFor } from './capabilities.js';
+import { SECTIONS } from './nav-sections.js';
 
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
@@ -19,7 +20,7 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'xoghol', 'brand', 'studio', 'settings'];
+export const VIEWS = ['home', 'kalendarju', 'xoghol', 'brand', 'studio', 'section', 'settings'];
 export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
@@ -39,6 +40,7 @@ export const app = $state({
   view: 'home',                  // the app always opens on the Home screen
   tool: restoreTool(savedTool, TOOLS.map(t => t.id), savedVideoPart),   // the screen open in Studio (a VIDEO_PARTS id, never 'video'); null = no tool open
   videoPart: savedVideoPart,     // the Video tab's last part
+  section: 'social',             // the section whose home page is open when view is 'section' (lib/nav-sections.js)
   settingsSection: 'sistema',
   palette: false, // the ⌘K box (Ctrl+K on Windows)
   profileId: initialProfiles.current,
@@ -51,7 +53,7 @@ export const app = $state({
   busy: { photos: false, transcribe: false, export: false, youtube: false },
 });
 
-/** The Video tab's parts: Traskrittura, Murtali and Awdjo (components/VideoTabs.svelte). */
+/** The Video parts: Traskrittura, Murtali and Awdjo (the toolbar's Studio section opens each). */
 export { VIDEO_PARTS };
 
 // ── Navigation ─────────────────────────────────────────────────────────────
@@ -73,6 +75,17 @@ export function settleCapabilities() {
   if (awdjoOk()) return;
   if (app.videoPart === 'awdjo') { app.videoPart = 'traskrittura'; ls.set('banditur_video_part', 'traskrittura'); }
   if (app.tool === 'awdjo') { app.tool = 'traskrittura'; ls.set('banditur_tool', 'traskrittura'); }
+}
+/** Open a page of a section (an item of `SECTIONS`). */
+export function openPage(item) {
+  if (item.kind === 'view') go(item.id);
+  else openTool(item.id);
+}
+/** A section's name in the bar: open its home page, a card for each of its pages (views/SectionHome.svelte). */
+export function openSection(id) {
+  if (!SECTIONS.some((s) => s.id === id)) return;
+  app.section = id;
+  app.view = 'section';
 }
 export function openSettings(section) {
   if (section) app.settingsSection = section;
