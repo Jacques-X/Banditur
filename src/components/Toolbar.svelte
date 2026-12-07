@@ -172,7 +172,7 @@
   @media (prefers-reduced-motion: reduce) { .kids { animation: none; } .tabs.recentring { transition: none; } }
   .tab:hover { color: var(--fg); }
   .tab[aria-current="page"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent); }
-  :global(:root[data-theme="dark"]) .tab[aria-current="page"] { background: #33363E; }
+  :global(:root[data-theme="dark"]) .tab[aria-current="page"] { background: #3A3631; }
   .sep { width: 1px; height: 16px; background: var(--line-strong); margin: 0 4px; }
   .find { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--muted); }
   .find:hover { color: var(--fg); border-color: var(--line-strong); }
