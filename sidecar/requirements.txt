@@ -2,7 +2,7 @@
 mlx-whisper>=0.4.0
 imageio-ffmpeg>=0.6.0
 # mlx-whisper imports numba; Numba 0.67 supports NumPy < 2.6 (the venv and
-# release bundle run NumPy 2.5.x).
+# release bundle run NumPy 2.5.x). The release engine leaves numba out (sidecar/numba_shim.py).
 numpy>=1.24,<2.6
 
 # Captions behind the speaker (sidecar/matte.py): the person cut-out network runs on onnxruntime
