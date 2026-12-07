@@ -7,6 +7,7 @@ mod image_processor;
 mod jpeg;
 mod models;
 mod platform;
+mod photo_cache;
 mod photo_jobs;
 mod photo_scan;
 mod post_templates;
@@ -149,6 +150,8 @@ pub fn run() {
             image_processor::process_images,
             photo_scan::scan_photos,
             photo_scan::photo_preview,
+            photo_scan::photo_cache_info,
+            photo_scan::photo_cache_clear,
             photo_scan::cull_load,
             photo_scan::cull_save,
             album_cover::album_overlay_get,
