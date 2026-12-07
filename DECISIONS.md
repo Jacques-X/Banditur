@@ -982,3 +982,11 @@ Decided with Jacques.
 
 Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
 
+
+## 2026-12-07 — Brand guide in Soċjali; its files are pasted Drive links
+
+Decided with Jacques (asked for a brand guide with logos, colours, fonts, formats, tone, do/don't and a LUT folder, everything hosted on Google Drive).
+- **A Soċjali page, editable in the app.** Colours, fonts, sizes, tone and do/don't are text kept per profile on this computer (`banditur_brand:<profile>`); placeholders ship as the defaults until the real brand is entered. It is a view (`brand`), no shortcut digit.
+- **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
+- **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
+- **Campaign colours are read from Kalendarju**, not copied: they change there.

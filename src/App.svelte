@@ -24,6 +24,7 @@
   import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
+    { key: 'brand', load: () => import('./views/Brand.svelte') },
     { key: 'tool:traskrittura', load: () => import('./views/Traskrittura.svelte') },
     { key: 'tool:murtali', load: () => import('./views/Murtali.svelte') },
     { key: 'tool:awdjo', load: () => import('./views/Awdjo.svelte') },
