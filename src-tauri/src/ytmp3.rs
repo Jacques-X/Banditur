@@ -686,8 +686,60 @@ fn parse_search(json: &str) -> Result<Vec<YtSearchResult>, String> {
     Ok(out)
 }
 
+/// yt-dlp for a search: the app's own file as it is, without waiting for a daily update (that runs in the
+/// background after the search, `update_in_background`). Only when there is no file yet (first use, or no
+/// engine) does it go through `get_ytdlp`, which downloads or looks for a system copy.
+async fn get_ytdlp_for_search(app: &AppHandle, id: &str) -> Result<YtDlp, String> {
+    if crate::components::sidecar_command(app).is_ok() {
+        if let Some(dir) = tools_dir(app) {
+            let file = dir.join(YTDLP_FILE);
+            if file.is_file() {
+                return Ok(YtDlp { path: file.to_string_lossy().into_owned(), managed: true });
+            }
+        }
+    }
+    let _tools = TOOLS_LOCK.lock().await;
+    get_ytdlp(app, id).await
+}
+
+/// The daily update of the app's yt-dlp when it is due, done without anyone waiting for it.
+fn update_in_background(app: &AppHandle) {
+    let Some(dir) = tools_dir(app) else { return };
+    let (file, stamp) = (dir.join(YTDLP_FILE), dir.join("yt-dlp.checked"));
+    if !file.is_file() || !check_due(&stamp, UPDATE_EVERY) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let _tools = TOOLS_LOCK.lock().await;
+        if check_due(&stamp, UPDATE_EVERY) {
+            update_ytdlp(&file, &stamp).await;
+        }
+    });
+}
+
+/// Get the search ready before the first search: yt-dlp downloaded, unpacked and loaded once (so the
+/// next run starts from cached bytecode and a warm disk cache), the daily update done. Silent: the interface
+/// shows nothing for it, and every failure is ignored (the search itself reports real problems).
+#[tauri::command]
+pub(crate) async fn yt_warm(app: AppHandle) {
+    let id = "yt-search";
+    let ytdlp = {
+        let _tools = TOOLS_LOCK.lock().await;
+        match get_ytdlp(&app, id).await {
+            Ok(y) => y,
+            Err(_) => return,
+        }
+    };
+    if let Ok(mut cmd) = ytdlp_command(&app, &ytdlp) {
+        cmd.arg("--version").kill_on_drop(true);
+        crate::platform::no_window_async(&mut cmd);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output()).await;
+    }
+}
+
 /// Search YouTube for a song (no API key: yt-dlp's `ytsearchN:`). The query is user text, so it is
 /// cleaned of control characters and passed as one element of an argument array, never through a shell.
+/// A search needs no JavaScript runtime (a flat search is one request), so no Deno is looked up or downloaded.
 #[tauri::command]
 pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) -> Result<Vec<YtSearchResult>, String> {
     let q: String = query.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
@@ -699,9 +751,13 @@ pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) 
     }
     let limit = limit.unwrap_or(5).clamp(1, 10);
     let id = "yt-search";
-    let ytdlp = get_ytdlp(&app, id).await?;
-    let mut args = runtime_args(&app, id, &ytdlp).await;
-    args.extend(["--flat-playlist".to_string(), "-J".to_string(), "--no-warnings".to_string(), format!("ytsearch{limit}:{q}")]);
+    let ytdlp = get_ytdlp_for_search(&app, id).await?;
+    let args = vec![
+        "--flat-playlist".to_string(),
+        "-J".to_string(),
+        "--no-warnings".to_string(),
+        format!("ytsearch{limit}:{q}"),
+    ];
     let mut search = ytdlp_command(&app, &ytdlp)?;
     search.args(&args).kill_on_drop(true);
     crate::platform::no_window_async(&mut search);
@@ -710,6 +766,9 @@ pub(crate) async fn yt_search(app: AppHandle, query: String, limit: Option<u8>) 
         .await
         .map_err(|_| "Il-fittxija damet wisq. Iċċekkja l-internet u erġa' pprova.".to_string())?
         .map_err(|e| format!("Ma stajtx nibda yt-dlp: {e}"))?;
+    if ytdlp.managed {
+        update_in_background(&app);
+    }
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(if err.trim().is_empty() { "yt-dlp falla.".to_string() } else { explain_ytdlp_error(&err) });

@@ -63,6 +63,7 @@ async function invoke(cmd, args) {
     case 'process_images': return fakeRun('done', { processed: 212, failed: 2, duplicates: 0, output_dir: args.outputDir, elapsed_ms: 9000 });
     case 'convert_raw_batch': return fakeRun('raw-done', { converted: 96, skipped: 2, output_dir: args.outputDir, elapsed_ms: 4000 });
     case 'yt_download': return fakeYt(args);
+    case 'yt_warm': return null;
     case 'yt_search': return /^xejn/i.test(args?.query || '') ? [] : mockSongs(args?.query || '', args?.limit ?? 5);
     case 'process_video': fakeTranscribe(args?.requestId); return args?.requestId || 'req-mock';
     case 'cancel_transcribe': return null;
