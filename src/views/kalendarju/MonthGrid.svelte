@@ -1,11 +1,12 @@
 <script>
   // Month view: Monday-first weeks, up to three chips per day, drag a chip to another day.
-  // A campaign only colours its chips (no bands across the grid); a day ahead with nothing
-  // planned, in a campaign week below its target, gets an orange dot.
+  // Campaigns are thin bands at the top of their days (named where a run starts or a week
+  // begins); a day ahead with nothing planned, in a campaign week below its target,
+  // gets an orange dot.
   import { DAYS } from '../../lib/format.js';
   import Icon from '../../components/Icon.svelte';
-  import { daysBetween, timeOf } from './model.js';
-  let { weeks, day, today, month, items, gaps = new Set(), onselect, onopen, onmove } = $props();
+  import { daysBetween, timeOf, weekday } from './model.js';
+  let { weeks, day, today, month, items, bands = () => [], gaps = new Set(), onselect, onopen, onmove, onband } = $props();
 
   const head = [1, 2, 3, 4, 5, 6, 0].map((i) => DAYS[i]);
   const MAX = 3;
@@ -48,6 +49,10 @@
         <div class="cell" data-day={d} class:out={d.slice(0, 7) !== month} class:today={d === today} class:picked={d === day} class:drop={d === hover}
           role="gridcell" tabindex="-1" onclick={() => onselect(d)} onkeydown={(e) => e.key === 'Enter' && onselect(d)}>
           <div class="top">{#if gaps.has(d)}<span class="vojt" title="Xejn ippjanat, u l-ġimgħa għadha taħt il-mira tal-kampanja" aria-label="Jum vojt"></span>{/if}<span class="num">{+d.slice(8)}</span></div>
+          {#each bands(d).slice(0, 2) as c (c.id)}
+            <button type="button" class="band" style:--c={c.color} class:first={d === c.from} class:last={d === c.to} title={c.name}
+              onclick={(e) => { e.stopPropagation(); onband?.(c); }}>{d === c.from || weekday(d) === 1 ? c.name : ''}</button>
+          {/each}
           {#each list.slice(0, MAX) as it (it.key)}
             <div class="chip" class:post={it.kind === 'post'} class:slot={it.kind === 'slot'} class:video={it.format === 'video'} class:poster={it.format === 'poster'} class:finished={it.finished} class:fixed={!it.movable} style:--c={it.color} role="button" tabindex="0"
               onpointerdown={(e) => down(e, it, d)} onpointermove={move} onpointerup={up} onpointercancel={cancel}
@@ -75,6 +80,10 @@
   .cell.drop { background: var(--accent-soft); }
   .top { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
   .vojt { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-right: auto; margin-left: 2px; }
+  .band { all: unset; box-sizing: border-box; height: 13px; line-height: 13px; font-size: 10px; font-weight: 600; padding: 0 5px; margin: 0 -4px; background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; flex-shrink: 0; }
+  .band.first { margin-left: 0; border-top-left-radius: 4px; border-bottom-left-radius: 4px; border-left: 3px solid var(--c); }
+  .band.last { margin-right: 0; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+  .band:hover { background: color-mix(in srgb, var(--c) 45%, transparent); }
   /* A post is a deliverable: solid in its campaign's colour. A poster is square-cornered, a video a pill. */
   .chip.slot { background: var(--c); border-left: 0; color: #fff; font-weight: 600; border-radius: 3px; padding: 1px 6px; }
   .chip.slot.video { border-radius: 999px; padding: 1px 8px; }
