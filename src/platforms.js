@@ -1,5 +1,5 @@
 // platforms.js — the channels a planned post (Kalendarju slot) can name: a short code, a label,
-// a small tag and an icon. The codes match SLOT_PLATFORMS in backend/api/_lib/event-rules.js.
+// a small tag and an icon. The codes match SLOT_PLATFORMS in shared/event-rules.js.
 // Nothing is published from here; the app no longer talks to Facebook or Instagram.
 
 export const PLATFORMS = [

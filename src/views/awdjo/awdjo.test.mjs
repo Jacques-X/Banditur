@@ -105,3 +105,17 @@ test('Windows paths keep their backslashes', () => {
   assert.equal(dirOf('C:\\a\\b.mp4'), 'C:\\a');
   assert.equal(baseOf('C:\\a\\b.mp4'), 'b.mp4');
 });
+
+test('the output formats come from sidecar/awdjo-formats.json, the file the sidecar and the native check read', async () => {
+  const { readFileSync } = await import('node:fs');
+  const f = JSON.parse(readFileSync(new URL('../../../sidecar/awdjo-formats.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(f.outputs).sort(), ['m4v', 'mov', 'mp4', 'mxf', 'wav']);
+  for (const [ext, o] of Object.entries(f.outputs)) {
+    assert.ok(f.codecs[o.codec], `${ext} names a codec that is listed`);
+    assert.equal(soundFormat(ext).codec, o.codec);
+  }
+  // every picture container the interface copies untouched can be written
+  for (const e of f.nativeVideo) assert.ok(f.outputs[e]);
+  assert.equal(outputExt('/x/a.mkv'), 'mov');
+  assert.ok(f.outputs.mov && f.outputs.wav);
+});

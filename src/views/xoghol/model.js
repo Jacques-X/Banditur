@@ -1,8 +1,8 @@
 // Xogħol board — pure helpers (no Svelte, no I/O), unit-tested in model.test.mjs.
-// Validation rules are shared with the backend (backend/api/_lib/task-rules.js).
+// Validation rules are shared with the backend (shared/task-rules.js).
 import { maltaWall } from '../../lib/malta-time.js';
 import { MONTHS_SHORT } from '../../lib/format.js';
-export { TASK_LABELS, TASK_LIMITS, taskFields, columnFields, cleanChecklist, applyCheck } from '../../../backend/api/_lib/task-rules.js';
+export { TASK_LABELS, TASK_LIMITS, taskFields, columnFields, cleanChecklist, applyCheck } from '../../../shared/task-rules.js';
 
 /** The fixed colour labels: id (stored) → Maltese name + colour. */
 export const LABELS = [

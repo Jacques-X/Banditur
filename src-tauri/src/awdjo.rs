@@ -2,142 +2,44 @@
 //
 // The work lives in the transcription sidecar's one-shot `--awdjo` mode (sidecar/awdjo.py): it reads the
 // sound with the bundled ffmpeg, enhances it on the GPU (MLX) and writes a NEW file next to the original.
-// This module checks the job, writes the job file, spawns the sidecar, forwards its JSON lines to the
-// webview as `awdjo-update` events (each carries the request id) and lets the UI cancel. The model files
+// This module checks the job and hands it to the shared runner (`one_shot.rs`), which forwards the sidecar's
+// JSON lines to the webview as `awdjo-update` events (each carries the request id) and lets the UI cancel. The model files
 // are `<models>/nemotron-reuse/` (`nemotron-reuse-onnx/` on Windows; NVIDIA's `config.json`, `model.safetensors` / `model.onnx`, `LICENSE`),
 // downloaded from the `models-v1` GitHub release by `models.rs` (Settings → Components, or the Awdjo screen).
 //
 // One Awdjo file at a time (`AwdjoState`). It never starts the Whisper worker.
 
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use crate::one_shot::{self, Contract};
+use std::path::Path;
+use tauri::AppHandle;
+use tauri_plugin_shell::process::CommandChild;
 
 pub(crate) struct AwdjoState {
     pub(crate) child: std::sync::Mutex<Option<CommandChild>>,
 }
+one_shot::job_slot!(AwdjoState);
 
 const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża l-Awdjo.";
 const NO_MODEL: &str = "Il-model tal-Awdjo mhux imniżżel (Settings → Components).";
-/// Output containers the sidecar can write (sidecar/awdjo.py AUDIO_OUT).
-const OUTPUT_EXT: [&str; 5] = ["mov", "mp4", "m4v", "mxf", "wav"];
+const CONTRACT: Contract = Contract {
+    event: "awdjo-update",
+    name: "awdjo",
+    with_id: true,
+    old_engine_flag: Some("--awdjo"),
+    stopped_text: OLD_ENGINE,
+    stopped_after_end: false,
+};
 
-fn emit_value(app: &AppHandle, event: &str, id: &str, mut val: serde_json::Value) {
-    if let Some(obj) = val.as_object_mut() {
-        obj.insert("id".to_string(), serde_json::Value::String(id.to_string()));
-    }
-    app.emit(event, val).ok();
-}
-
-/// Forward one stdout line. Returns true when it ended the job (done / error / cancelled).
-fn emit_line(app: &AppHandle, id: &str, line: &str) -> bool {
-    let line = line.trim();
-    if line.is_empty() {
-        return false;
-    }
-    match serde_json::from_str::<serde_json::Value>(line) {
-        Ok(mut val) => {
-            let kind = val["type"].as_str().unwrap_or("").to_string();
-            // An engine without this mode treats the flag as a file name.
-            if kind == "error"
-                && val["message"]
-                    .as_str()
-                    .map(|m| m.contains("--awdjo"))
-                    .unwrap_or(false)
-            {
-                val["message"] = serde_json::Value::String(OLD_ENGINE.to_string());
-            }
-            emit_value(app, "awdjo-update", id, val);
-            kind == "done" || kind == "error" || kind == "cancelled"
-        }
-        Err(_) => {
-            eprintln!("[awdjo stdout] {line}");
-            false
-        }
-    }
-}
-
-fn job_dir() -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    std::env::temp_dir().join(format!("banditur-awdjo-{}-{nanos}", std::process::id()))
-}
-
-/// Write `job` to a temp file and run `transcribe --awdjo <job.json>`, forwarding its output. The child is
-/// kept in `AwdjoState` (so it can be cancelled and blocks a second job); the sidecar treats a closed stdin
-/// as "cancel", so the child stays held until it ends.
-fn spawn_job(app: &AppHandle, job: serde_json::Value, request_id: String) -> Result<(), String> {
-    let dir = job_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let job_path = dir.join("job.json");
-    std::fs::write(&job_path, job.to_string()).map_err(|e| e.to_string())?;
-
-    let cmd = crate::components::sidecar_command(app)?
-        .args(["--awdjo".to_string(), job_path.to_string_lossy().into_owned()]);
-    let (mut rx, child) = cmd.spawn().map_err(|e| e.to_string())?;
-    app.state::<AwdjoState>().child.lock().unwrap().replace(child);
-
-    let app2 = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut buf = String::new();
-        let mut finished = false;
-        while let Some(event) = rx.recv().await {
-            match event {
-                CommandEvent::Stdout(bytes) => {
-                    buf.push_str(&String::from_utf8_lossy(&bytes));
-                    while let Some(pos) = buf.find('\n') {
-                        let line: String = buf.drain(..=pos).collect();
-                        if emit_line(&app2, &request_id, &line) {
-                            finished = true;
-                        }
-                    }
-                }
-                CommandEvent::Stderr(bytes) => {
-                    let line = String::from_utf8_lossy(&bytes).trim().to_string();
-                    if !line.is_empty() {
-                        eprintln!("[awdjo stderr] {line}");
-                    }
-                }
-                CommandEvent::Error(e) => {
-                    emit_value(
-                        &app2,
-                        "awdjo-update",
-                        &request_id,
-                        serde_json::json!({ "type": "error", "message": e }),
-                    );
-                    finished = true;
-                }
-                CommandEvent::Terminated(status) => {
-                    if !buf.trim().is_empty() {
-                        if emit_line(&app2, &request_id, &buf) {
-                            finished = true;
-                        }
-                        buf.clear();
-                    }
-                    // The sidecar reports its own errors and exits 0; a non-zero code means it
-                    // crashed (or is an older engine without this mode).
-                    if status.code != Some(0) && !finished {
-                        emit_value(
-                            &app2,
-                            "awdjo-update",
-                            &request_id,
-                            serde_json::json!({
-                                "type": "error",
-                                "message": format!("{OLD_ENGINE} (kodiċi {:?})", status.code),
-                            }),
-                        );
-                    }
-                    break;
-                }
-                _ => {}
-            }
-        }
-        app2.state::<AwdjoState>().child.lock().unwrap().take();
-        let _ = std::fs::remove_dir_all(&dir);
-    });
-    Ok(())
+/// Output containers the sidecar can write: the keys of `sidecar/awdjo-formats.json` (the sidecar's `AUDIO_OUT`
+/// and the interface's `soundFormat()` read the same file).
+fn output_extensions() -> &'static [String] {
+    static EXT: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    EXT.get_or_init(|| {
+        serde_json::from_str::<serde_json::Value>(include_str!("../../sidecar/awdjo-formats.json"))
+            .ok()
+            .and_then(|v| v["outputs"].as_object().map(|o| o.keys().cloned().collect()))
+            .unwrap_or_default()
+    })
 }
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
@@ -158,7 +60,7 @@ fn check_job_paths(path: &str, output: &str) -> Result<(), String> {
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
-    if !OUTPUT_EXT.contains(&ext.as_str()) {
+    if !output_extensions().contains(&ext) {
         return Err("Format tal-output mhux appoġġat.".into());
     }
     if Path::new(output) == Path::new(path) {
@@ -188,7 +90,7 @@ pub(crate) async fn awdjo_run(
     check_job_paths(&path, &output)?;
     let strength = job["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0);
     let dir = crate::models::downloaded_dir(&app, crate::models::awdjo_model_id()).ok_or_else(|| NO_MODEL.to_string())?;
-    if state.child.lock().unwrap().is_some() {
+    if one_shot::busy(&*state) {
         return Err("Diġà qed nipproċessa — stenna jew ikkanċella.".into());
     }
     let clean = serde_json::json!({
@@ -197,16 +99,13 @@ pub(crate) async fn awdjo_run(
         "model_dir": dir.to_string_lossy(),
         "strength": strength,
     });
-    spawn_job(&app, clean, request_id)
+    one_shot::spawn::<AwdjoState>(&app, &CONTRACT, "--awdjo", one_shot::new_job_dir(&CONTRACT)?, clean, request_id, true)
 }
 
 /// Ask a running job to stop (the sidecar kills ffmpeg and deletes the partial output).
 #[tauri::command]
 pub(crate) fn cancel_awdjo(state: tauri::State<'_, AwdjoState>) -> Result<(), String> {
-    if let Some(child) = state.child.lock().unwrap().as_mut() {
-        child.write(b"cancel\n").map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    one_shot::cancel(&*state)
 }
 
 /// Show a file in Finder (macOS) or Explorer (Windows).
@@ -218,6 +117,7 @@ pub(crate) fn reveal_in_finder(path: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("banditur-awdjo-test-{}-{name}", std::process::id()));
@@ -240,6 +140,13 @@ mod tests {
         assert!(check_job_paths(&src_s, "/nowhere/folder/a.mov").is_err());
         std::fs::write(dir.join("a (nadif).mov"), b"y").unwrap();
         assert!(check_job_paths(&src_s, &ok).is_err()); // never an existing file
+    }
+
+    #[test]
+    fn output_containers_come_from_the_shared_file() {
+        let mut got: Vec<&str> = output_extensions().iter().map(|e| e.as_str()).collect();
+        got.sort();
+        assert_eq!(got, ["m4v", "mov", "mp4", "mxf", "wav"]);
     }
 
     #[test]

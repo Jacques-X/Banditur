@@ -19,6 +19,9 @@ hiddenimports = []
 # The one built-in Murtali LUT (sidecar/lut.py finds it next to the modules, i.e. in the bundle's data root).
 datas += [('sidecar/murtali.cube', '.')]
 
+# The Awdjo output containers and sound codecs, shared with the interface and the native check (sidecar/awdjo.py loads it).
+datas += [('sidecar/awdjo-formats.json', '.')]
+
 
 def add_all(package):
     global datas, binaries, hiddenimports

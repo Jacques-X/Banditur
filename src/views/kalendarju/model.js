@@ -7,7 +7,7 @@
 // A server can store the same strings next to tz = 'Europe/Malta'. Scheduled posts keep real
 // instants; the screen converts them with malta-time.js before they reach this module.
 
-import { LIMITS, FREQS, cleanEvent } from '../../../backend/api/_lib/event-rules.js';
+import { LIMITS, FREQS, cleanEvent } from '../../../shared/event-rules.js';
 export { LIMITS, FREQS, cleanEvent };
 
 const DAY_MS = 86400000;
@@ -48,7 +48,7 @@ export function monthGrid(day) {
   return weeks;
 }
 
-// Validation (cleanEvent) is shared with the server: backend/api/_lib/event-rules.js.
+// Validation (cleanEvent) is shared with the server: shared/event-rules.js.
 
 // ── Occurrences ──────────────────────────────────────────────────────────────
 /** Day numbers of the days an occurrence touches, as [firstDay, lastDay] inclusive. */

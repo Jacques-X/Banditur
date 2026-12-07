@@ -263,7 +263,7 @@ pub(crate) async fn photo_preview(app: AppHandle, path: String) -> Result<String
     tauri::async_runtime::spawn_blocking(move || {
         let src = PathBuf::from(&path);
         let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        let known = crate::raw_converter::RAW_SUPPORTED.contains(&ext.as_str())
+        let known = crate::raw_converter::raw_extensions().contains(&ext.as_str())
             || ["jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp"].contains(&ext.as_str());
         if !known || !src.is_file() {
             return Err("Dan mhuwiex ritratt li nista' niftaħ.".to_string());

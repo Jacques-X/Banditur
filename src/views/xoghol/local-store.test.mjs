@@ -64,3 +64,31 @@ test('start and due dates must be in order, also when only one changes', async (
   const moved = await req('PATCH', { id: t.id }, { start_date: '2026-11-08', due_date: '2026-11-12' });
   assert.deepEqual([moved.start_date, moved.due_date], ['2026-11-08', '2026-11-12']);
 });
+
+test('a change made behind the store is seen by the next request; a failed save leaves nothing behind', async () => {
+  const { req, data, storage } = setup();
+  const b = await req('POST', {}, { type: 'board', profile_id: 'main', title: 'Videos', position: 1 });
+  // Something else (Undo) puts a different document back: the cached copy must not win.
+  const before = data.get(STORAGE_KEY);
+  await req('PATCH', { type: 'board', id: b.id }, { title: 'Nofsijiet' });
+  data.set(STORAGE_KEY, before);
+  assert.equal((await req('GET', { profile_id: 'main' })).boards[0].title, 'Videos');
+  // A save that cannot be stored (disk full) is refused and does not appear in later reads.
+  const real = storage.setItem;
+  storage.setItem = () => { throw new Error('quota'); };
+  await assert.rejects(req('PATCH', { type: 'board', id: b.id }, { title: 'Ma jissejvjax' }), (e) => e.status === 507);
+  storage.setItem = real;
+  assert.equal((await req('GET', { profile_id: 'main' })).boards[0].title, 'Videos');
+  // A refused request (bad input) leaves the stored boards as they were too.
+  await assert.rejects(req('PATCH', { type: 'board', id: b.id }, { title: '' }), (e) => e.status === 400);
+  assert.equal((await req('GET', { profile_id: 'main' })).boards[0].revision, 0);
+});
+
+test('rows handed out are copies: editing one does not change the store', async () => {
+  const { req } = setup();
+  const b = await req('POST', {}, { type: 'board', profile_id: 'main', title: 'Videos', position: 1 });
+  b.title = 'Changed';
+  const listed = await req('GET', { profile_id: 'main' });
+  listed.boards[0].title = 'Changed too';
+  assert.equal((await req('GET', { profile_id: 'main' })).boards[0].title, 'Videos');
+});

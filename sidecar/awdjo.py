@@ -35,13 +35,23 @@ import awdjo_chunks as ch
 NO_AUDIO = "Dan il-fajl m'għandux ħoss."
 NO_MODEL = "Il-model tal-Awdjo mhux imniżżel (Settings → Components)."
 
+def _load_formats():
+    """sidecar/awdjo-formats.json (bundled next to the modules): the one list of output containers and sound codecs,
+    shared with the interface (views/awdjo/awdjo.js) and the native check (awdjo.rs)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (getattr(sys, "_MEIPASS", None), here):
+        path = os.path.join(base, "awdjo-formats.json") if base else None
+        if path and os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    raise RuntimeError("awdjo-formats.json is missing from the engine.")
+
+
+_FORMATS = _load_formats()
 # output extension → (ffmpeg muxer, audio codec args). The MP4 family cannot carry PCM reliably, so it gets AAC.
 AUDIO_OUT = {
-    "mov": ("mov", ["-c:a", "pcm_s24le"]),
-    "mxf": ("mxf", ["-c:a", "pcm_s24le"]),
-    "wav": ("wav", ["-c:a", "pcm_s24le"]),
-    "mp4": ("mp4", ["-c:a", "aac", "-b:a", "320k"]),
-    "m4v": ("mp4", ["-c:a", "aac", "-b:a", "320k"]),
+    ext: (spec["muxer"], list(_FORMATS["codecs"][spec["codec"]]["args"]))
+    for ext, spec in _FORMATS["outputs"].items()
 }
 
 

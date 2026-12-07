@@ -1,4 +1,4 @@
-import { maltaInstant } from '../_lib/malta-time.js';
+import { maltaInstant } from '../../../shared/malta-time.js';
 import { createClient } from '@supabase/supabase-js';
 import { cors } from '../_lib/cors.js';
 import { requireAuth } from '../_lib/auth.js';

@@ -510,10 +510,9 @@ pub(crate) fn read_work_text(path: String) -> Result<String, String> {
 #[tauri::command]
 pub(crate) fn list_media_files(app: AppHandle, path: String) -> Result<Vec<String>, String> {
     crate::platform::allow_dir(&app, Path::new(&path));
-    const MEDIA: &[&str] = &[
-        "jpg", "jpeg", "png", "webp", "mp4", "mov", "arw", "cr2", "cr3", "nef", "orf", "rw2", "dng", "raf",
-    ];
-    Ok(crate::files_with_ext(Path::new(&path), MEDIA)?
+    let mut media: Vec<&str> = vec!["jpg", "jpeg", "png", "webp", "mp4", "mov"];
+    media.extend_from_slice(crate::raw_converter::raw_extensions());
+    Ok(crate::files_with_ext(Path::new(&path), &media)?
         .into_iter()
         .map(|p| p.to_string_lossy().into_owned())
         .collect())

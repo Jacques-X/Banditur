@@ -25,7 +25,7 @@ import {
   applyCheck,
   datesProblem,
   validRequestId,
-} from './_lib/task-rules.js';
+} from '../../shared/task-rules.js';
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE);
 

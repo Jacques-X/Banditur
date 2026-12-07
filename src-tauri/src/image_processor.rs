@@ -429,7 +429,7 @@ struct Look {
 /// The photos of a folder: images, or RAW files (their embedded preview) when `source` is "raw".
 pub(crate) fn list_photos(dir: &Path, source: Option<&str>) -> Result<Vec<PathBuf>, String> {
     match source {
-        Some("raw") => files_with_ext(dir, crate::raw_converter::RAW_SUPPORTED),
+        Some("raw") => files_with_ext(dir, crate::raw_converter::raw_extensions()),
         _ => files_with_ext(dir, SUPPORTED),
     }
 }
@@ -437,7 +437,7 @@ pub(crate) fn list_photos(dir: &Path, source: Option<&str>) -> Result<Vec<PathBu
 fn is_raw(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| crate::raw_converter::RAW_SUPPORTED.contains(&e.to_lowercase().as_str()))
+        .is_some_and(|e| crate::raw_converter::raw_extensions().contains(&e.to_lowercase().as_str()))
 }
 
 /// The bytes of a photo: the file itself, or a RAW file's embedded JPEG preview.
