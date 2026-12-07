@@ -62,3 +62,10 @@ test('filling every field queues the post by itself; there is no switch', () => 
   assert.equal(isQueued({ ...base, status: 'draft', media_url: '' }), false, 'a missing field keeps it out');
   assert.equal('auto' in cleanSlot({ title: 'X', day: '2027-01-10', auto: true }).slot, false);
 });
+
+test('post now is the schedule request with when "now", and is refused until the server exists', async () => {
+  const { postNowRequest } = await import('./scheduling.js');
+  assert.equal(postNowRequest({ ...base, caption: '' }), null);
+  assert.deepEqual(postNowRequest(base), { ...scheduleRequest(base), when: 'now' });
+  await assert.rejects(() => submitSchedule(postNowRequest(base)));
+});

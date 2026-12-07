@@ -1090,6 +1090,12 @@ Decided with Jacques, after using the hover version (the animation stuttered, an
 - **Anchored name, best effort.** The pressed name stays under the pointer by shifting the centred pill once, as far as the bar has room; Studio is wide, so from Home it cannot always be held exactly still.
 - **The Traskrittura | Murtali | Awdjo strip inside the Video screens is gone**: the Studio section does that job. `openTool('video')` and the saved last part stay for old saved state.
 
+## 2026-12-07 — To-do set apart from the calendar views; Post and Poste issa buttons
+
+Decided with Jacques ("a small divider" between To-do and the other views; "creating a post, but then posting. It's only just a button for now").
+- **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
+- **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
+
 ## 2026-12-07 — Delta engine updates: fetch changed files by byte range out of the one engine zip
 
 Decided with Jacques ("I want it in the app").
@@ -1100,3 +1106,4 @@ Decided with Jacques ("I want it in the app").
 - **Rollback unchanged.** The new folder is complete and independent (files are copied, never hard-linked: antivirus or an edit in one version could otherwise change both), installed through the same `<n>.partial` → `<n>` and prune steps, and the previous version stays. On the Mac a copied file over 1 MB uses `cp -c` (an APFS clone), which is the "clone unchanged files" step of the entry above, so the second tree costs little disk; Windows copies plainly (about 1 GB per tree, as before).
 - **Format.** Schema stays 1 and the field is optional, so Macs on older versions ignore it. The list is a separate asset, not part of `manifest.json`, so the manifest older apps read keeps its size.
 - **Trade-offs.** The release publishes one extra small asset per platform and the pack step reads the zip's central directory (plain zips only; zip64 is refused, which is below GitHub's 2 GiB limit anyway). Hashing the installed engine costs a second or two on first check (cached afterwards). Many small range requests are slower than one big download on a poor connection, which is why nearby entries are merged and a delta close to the zip's size is skipped. The Windows path has not run on real hardware (README → Current limitations); the Rust parts are tested on Linux with the real zip format, and the Mac `cp -c` and Windows paths are covered by CI only.
+
