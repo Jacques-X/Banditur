@@ -982,3 +982,7 @@ Decided with Jacques.
 
 Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
 
+## 2026-12-07 — The open page's section stays out; the pressed name stays put
+
+Decided with Jacques after trying the bar. The section holding the current page stays expanded (hovering another one swaps it, and it comes back when the pointer leaves). The name that was hovered or pressed stays under the pointer while the others slide around it; the cost is a small drift when the widest section (Studio) opens near the right-hand buttons, where the bar has no room to keep it exactly still.
+
