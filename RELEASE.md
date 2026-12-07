@@ -53,9 +53,9 @@ an empty checksum is "not published yet" and the app refuses to download it. A s
 ## Desktop App
 
 The release workflow runs the shared JavaScript tests on Ubuntu, then builds on macOS and Windows in parallel.
-The *publish* job runs after both packages are ready. The tag's GitHub release holds seven assets: Mac `ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`; Windows
-`engine-windows-x86_64.zip`, `Banditur-setup-windows-x86_64.exe`, `manifest-windows-x86_64.json` (the Windows manifest points at the Mac's
-`ui.zip`). Manifests hold the version, notes, per-piece fingerprints, sizes and SHA-256. Each computer compares the fingerprints with
+The *publish* job runs after both packages are ready. The tag's GitHub release holds nine assets: Mac `ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`, `engine-files.json`; Windows
+`engine-windows-x86_64.zip`, `Banditur-setup-windows-x86_64.exe`, `manifest-windows-x86_64.json`, `engine-files-windows-x86_64.json` (the Windows manifest points at the Mac's
+`ui.zip`). The `engine-files*.json` lists are what lets an installed app download only the engine files that changed (a few hundred KB each, made by `release-pack.mjs` from the engine folder and its zip; nothing to do by hand). If one cannot be made, the pack step prints a `::warning::` and that platform's release ships without it: the app then downloads the whole engine zip, so check the build log for that warning. Manifests hold the version, notes, per-piece fingerprints, sizes and SHA-256. Each computer compares the fingerprints with
 what it has and downloads only what changed (README → Updates). Installed or staged pieces release their source downloads before the updater fetches the next piece. *publish* creates the release as a **draft**, uploads, then makes it public
 and latest, so nobody sees half a release. The engine zip for Windows carries the CUDA libraries: the workflow fails if an asset reaches 2 GiB.
 For trial builds, CI builds the Windows engine and installer when their respective build inputs change. To get both, open **Actions → CI → Run workflow** and leave **Build both Windows trial artifacts** selected. Download `banditur-windows-engine` and `banditur-windows-installer` from that run.
@@ -115,7 +115,7 @@ Windows has never run on real hardware before 2.5.0, so do the Windows checklist
 - **YouTube**: an MP4 and an MP3 download (yt-dlp's Python file, run by the engine, and Deno fetched into `%LOCALAPPDATA%\app.banditur.desktop\tools\`); no console window flashes.
 - **Awdjo**: download the model, clean a short MOV and an MP4: a `… (nadif)` file next to the original, same length, original untouched; note the speed (GPU speed was never measured) and compare a clip with the Mac's result.
 - **Shortcuts and wording**: Ctrl+Z, Ctrl+K, Ctrl+, , Ctrl+3–6 work; texts say Explorer and the Windows wording from `lib/platform.js`; native title bar; reveal-in-folder opens Explorer with the file selected.
-- **Updater** (publish 2.5.1 with each kind of change and update from 2.5.0): *interface only* (reloads, no quit), *engine only* (Settings offers it, no restart), *core* (confirm, the app closes, the installer runs silently, the app reopens with the new version and a toast; `update.log` in the components folder has the helper's log), declining the restart, and a failed download (network off: the old app keeps running and `downloads\` is gone). A broken installer must leave the old app running.
+- **Updater** (publish 2.5.1 with each kind of change and update from 2.5.0): *interface only* (reloads, no quit), *engine only* (Settings offers it, no restart; with an engine file list the card shows a size far below the engine zip's), *core* (confirm, the app closes, the installer runs silently, the app reopens with the new version and a toast; `update.log` in the components folder has the helper's log), declining the restart, and a failed download (network off: the old app keeps running and `downloads\` is gone). A broken installer must leave the old app running.
 
 ### Mac and common checks
 
@@ -126,6 +126,7 @@ Windows has never run on real hardware before 2.5.0, so do the Windows checklist
   reopen, toast "Banditur ġie aġġornat"), declining the restart ("Mhux issa": the card then offers *Erġa' ibda biex tispiċċa*),
   and a failed download (switch Wi-Fi off during it: the old app keeps running, the card shows the error, `<components>/downloads/` is gone).
   `<components>/update.log` has the helper's log.
+- **Delta engine update**: publish a release that changes only `sidecar/`, update from the previous one and check that Settings shows a size of a few tens of MB (not ~200 MB), that the engine works after (a transcription), that `<components>/engine/` holds the new and the previous folder, and that pointing `installed.json`'s `engine` back at the previous number still starts the old engine. Then damage a file in the installed engine (or switch the network off partway) and update again: it must still end with a working engine (the whole zip is the fallback).
 - **Models**: Settings → Komponenti lists both (each platform sees only its own models). On a Mac with no models, download the Maltese one from Traskrittura (progress, then a
   transcription works) and Awdjo's from Awdjo; remove each and download again; a Mac that has the model from `build:local` shows
   "installat (kopja lokali)". Interrupt a download (quit during it): nothing half-installed shows up.
