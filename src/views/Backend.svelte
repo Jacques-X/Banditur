@@ -1,13 +1,15 @@
 <script>
-  // Backend: Website and Screen. Empty placeholders for now (2026-12-07); the toolbar's Backend section opens them.
+  // Backend: Website and Screen (toolbar → Backend). Both talk to their API through backend/api.js; with no
+  // address set they use sample data kept on this computer (DECISIONS 2026-12-07).
   import { app } from '../lib/app.svelte.js';
-  import { SECTIONS } from '../lib/nav-sections.js';
-
-  const pages = SECTIONS.find((s) => s.id === 'backend').items;
-  const page = $derived(pages.find((p) => p.id === app.backendPart) ?? pages[0]);
+  import Website from './backend/Website.svelte';
+  import Screen from './backend/Screen.svelte';
 </script>
 
-<div class="empty">
-  <strong>{page.label}</strong>
-  <p class="muted">Dalwaqt vojt: din il-paġna għad trid tinbena.</p>
+<div class="backend">
+  {#if app.backendPart === 'screen'}<Screen />{:else}<Website />{/if}
 </div>
+
+<style>
+  .backend { height: 100%; overflow: auto; padding: 20px 24px; }
+</style>
