@@ -149,7 +149,7 @@
 <div class="tool">
   <section class="settings" aria-label="Settings tax-xogħol">
     <div class="form">
-      <h1>Ritratti</h1>
+      <h1>Album</h1>
 
       <FolderField id="rt-in" label="Minn" bind:value={input} onpick={setInput} error={errors.input} placeholder="Agħżel jew waqqa' folder…" />
       <FolderField id="rt-out" label="Fejn" bind:value={output} placeholder="Ħdejn il-folder tar-ritratti" />

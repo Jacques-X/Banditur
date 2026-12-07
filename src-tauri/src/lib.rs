@@ -199,6 +199,7 @@ pub fn run() {
             awdjo::reveal_in_finder,
             ytmp3::yt_download,
             ytmp3::yt_search,
+            ytmp3::yt_warm,
             ytmp3::cancel_download,
         ])
         .run(context)

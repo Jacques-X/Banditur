@@ -1,6 +1,11 @@
 <script module>
   // The last search, kept while the app is open (not saved to disk).
   const session = { q: '', results: [], searched: '' };
+  // Hits per search text (lower case), kept while the app is open: the same search again answers at once.
+  // Capped, oldest first out. `warmed` makes sure the search is prepared only once per launch.
+  const cache = new Map();
+  const CACHE_MAX = 30;
+  let warmed = false;
 </script>
 
 <script>
@@ -61,6 +66,12 @@
   $effect(() => { if (folder) ls.set('banditur_yt_dir', folder); });
 
   onMount(() => {
+    // Get the search ready in the background (yt-dlp fetched and loaded once) so the first search is not the slow one.
+    // Silent on purpose: no message, and a failure here is ignored; the search itself shows real problems.
+    if (!warmed) { warmed = true; invoke('yt_warm').catch(() => {}); }
+  });
+
+  onMount(() => {
     const un = listen('yt-update', e => {
       const p = e.payload;
       if (p.job_id === 'yt-search') return;   // tool downloads for a search say nothing about a download
@@ -85,10 +96,14 @@
   }
   async function search(q) {
     if (searching) return;
+    const key = q.toLowerCase();
+    if (cache.has(key)) { results = cache.get(key); searched = q; error = ''; return; }
     searching = true; error = '';
     try {
       results = cleanResults(await invoke('yt_search', { query: q, limit: 5 }));
       searched = q;
+      cache.delete(key); cache.set(key, results);
+      if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
     } catch (e) { error = friendlyError(String(e?.message || e)); }
     finally { searching = false; }
   }

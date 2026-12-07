@@ -273,7 +273,7 @@
         title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</button>
       <label class="check small"><input type="checkbox" bind:checked={hideOff} />Aħbi l-imwarrba</label>
     </div>
-    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Ritratti">
+    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Album">
       {#each vis as i (items[i].path)}
         {@const st = states[i]}
         {@const b = badge(st)}

@@ -32,7 +32,7 @@ export const ERR = {
 
 // ── Tool panel: buttons and status messages ───────────────────────────────────
 export const TOOLS = {
-  run_watermark:  'Ipproċessa r-Ritratti',
+  run_watermark:  'Ipproċessa l-Album',
   run_arw:        'Ikkonverti ARW → JPG',
   running_wm:     'Qed Jipproċessa…',
   running_arw:    'Qed Jikkonverti…',
