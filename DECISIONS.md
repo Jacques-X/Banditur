@@ -1096,6 +1096,12 @@ Decided with Jacques ("a small divider" between To-do and the other views; "crea
 - **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
 - **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
 
+## 2026-12-07 — A kampanja is a category, not a bar across the calendar
+
+Decided with Jacques ("I don't want a kampanja bar to show up across the kalendar, it's a way to categorise"). **Supersedes** the campaign bands in the month view from the 2026-10 campaign work.
+- The month view no longer draws campaign bands. A campaign still colours its posts and events, the header filter still narrows to it, and its page, side-panel list and the *Kampanji* tab are unchanged. The run's *Mill-* / *Sa* dates stay (they drive the weekly target, the orange empty-day dot and the *Kampanji* tab); nothing was dropped from the data.
+- Open question for Jacques: whether the *Kampanji* tab should also lose its bars (it is the planning view, so it was left).
+
 ## 2026-12-07 — Delta engine updates: fetch changed files by byte range out of the one engine zip
 
 Decided with Jacques ("I want it in the app").
