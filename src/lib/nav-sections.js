@@ -6,6 +6,7 @@
 export const SECTIONS = [
   { id: 'social', label: 'Soċjali', items: [
     { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', key: '1' },
+    { id: 'xoghol', kind: 'view', label: 'Pjana', icon: 'grid', desc: 'Boards u Gantt tax-xogħol', key: '2' },
     { id: 'posts', kind: 'tool', label: 'Posts', icon: 'template', key: '4' },
     { id: 'brand', kind: 'view', label: 'Brand guide', icon: 'flag' },
   ] },

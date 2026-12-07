@@ -8,8 +8,9 @@
   import { campaignWeeks, emptyDays, runs, STATUS_NAMES, STATUSES, isPrepared, mix, perPlatform, byOwner, dueOf } from './campaigns.js';
   import { platformById } from '../../platforms.js';
   import { addDays, daysBetween } from './model.js';
+  import TodoList from './TodoList.svelte';
 
-  let { campaign, slots, events, today, filtered, onedit, onclose, onfilter, onpick, onnewslot, onopenslot } = $props();
+  let { campaign, slots, events, today, filtered, onedit, onclose, onfilter, onpick, onnewslot, onopenslot, todos = [], onaddtodo, ontoggletodo, onremovetodo } = $props();
 
   const short = (d) => `${+d.slice(8)} ${MONTHS_SHORT[+d.slice(5, 7) - 1]}`;
   const length = $derived(daysBetween(campaign.from, campaign.to) + 1);
@@ -110,6 +111,7 @@
   {/if}
 
   {#if campaign.notes}<div class="sec"><div class="sec-h">Noti</div><p class="small notes">{campaign.notes}</p></div>{/if}
+  <TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />
 </div>
 
 <style>

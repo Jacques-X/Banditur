@@ -9,9 +9,10 @@
   import { studioJobs } from '../../lib/studio-jobs.svelte.js';
   import { openProject } from '../../lib/handoff.svelte.js';
   import { eventColor } from './calendar.svelte.js';
+  import TodoList from './TodoList.svelte';
   import { dayOf, timeOf } from './model.js';
 
-  let { event, onedit, onclose } = $props();
+  let { event, onedit, onclose, todos = [], today = '', onaddtodo, ontoggletodo, onremovetodo } = $props();
 
   const REPEAT = { daily: 'kuljum', weekly: 'kull ġimgħa', monthly: 'kull xahar', yearly: 'kull sena' };
   const when = $derived.by(() => {
@@ -59,6 +60,7 @@
     {/each}
     {#if !made.length && !outputs.length}<p class="muted small">Xejn s'issa. {active ? '' : 'Agħfas “Aħdem fuq dan l-avveniment” u x-xogħol li tagħmel jidher hawn.'}</p>{/if}
   </div>
+  <TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />
 </div>
 
 <style>
