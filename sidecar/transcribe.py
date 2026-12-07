@@ -12,6 +12,7 @@ Modes:
   --render JOB   → subtitle export (burn into MP4 / transparent MOV) — see subtitle_render.py
   --matte JOB    → person cut-out for captions behind the speaker — see matte.py
   --peaks MEDIA  → waveform peaks for the editor timeline — see peaks.py
+  --footage JOB  → measure clips (probe) and line up cameras by sound (sync) for Ordna — see footage.py
   --awdjo JOB    → clean a video's speech with NVIDIA RE-USE (MLX / ONNX), into a new file — see awdjo.py
   --ytdlp FILE ARGS… → run yt-dlp from FILE (its plain-Python zipapp) with ARGS — see ytdlp_run.py
   --capabilities → print one JSON line {"asr","device","awdjo","matte"} and exit (no model is loaded)
@@ -493,6 +494,9 @@ def main() -> None:
     if len(sys.argv) >= 3 and sys.argv[1] == "--fireworks-render":
         from fireworks_render import run_fireworks_render
         sys.exit(run_fireworks_render(sys.argv[2], _find_ffmpeg))
+    if len(sys.argv) >= 3 and sys.argv[1] == "--footage":
+        from footage import run_footage
+        sys.exit(run_footage(sys.argv[2], _find_ffmpeg))
     if len(sys.argv) >= 3 and sys.argv[1] == "--awdjo":
         from awdjo import run_awdjo
         sys.exit(run_awdjo(sys.argv[2], _find_ffmpeg))

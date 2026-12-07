@@ -80,6 +80,10 @@ async function invoke(cmd, args) {
     case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(unwp(p)));
     case 'awdjo_run': fakeAwdjo(args); return null;
     case 'cancel_awdjo': mockAwdjo.cancel = true; return null;
+    case 'footage_run': fakeFootage(args); return null;
+    case 'cancel_footage': mockFootage.cancel = true; return null;
+    case 'footage_expand': return (args?.paths || []).flatMap((p) => (/\.[A-Za-z0-9]{2,4}$/.test(p) ? [p] : mockFootageFiles.map(wp)));
+    case 'footage_save': return (args?.files || []).map((f) => `${args.dir}/${args.base} - ${f.label}.fcpxml`);
     case 'reveal_in_finder': console.info('[mock] reveal', args?.path); return null;
     case 'audio_peaks': return { rate: 50, peaks: Array.from({ length: 1100 }, (_, i) => Math.round(Math.abs(Math.sin(i / 9) * Math.cos(i / 31)) * 200 + 20)) };
     default: console.info('[mock] invoke', cmd, args); return null;
@@ -307,6 +311,40 @@ async function fakeAwdjo(args) {
   emit('awdjo-update', { type: 'done', path: output, rate: 48000, channels: 2, seconds: 74, id });
 }
 
+// Ordna: a folder drop gives a small shoot (a main camera in two files, a secondary camera, a drone and a phone clip);
+// a file named *fail* cannot be read; sync finds the sound for every second clip (the rest stay on their time stamps).
+const mockFootage = { cancel: false };
+const mockFootageFiles = ['A001.mp4', 'A002.mp4', 'B001.mov', 'B002.mov', 'B003.mov', 'DJI_0001.mp4', 'IMG_0100.mov'].map((n) => `/Users/jacques/Movies/festa/${n}`);
+const MOCK_T0 = 1_796_637_600; // 2026-12-07 10:00 UTC
+const mockSpec = {
+  A: { start: 0, dur: 1200, w: 1920, h: 1080, fps: 25, codec: 'h264' },
+  B: { start: 300, dur: 90, w: 3840, h: 2160, fps: 30, codec: 'hevc' },
+  DJI: { start: 7000, dur: 40, w: 2720, h: 1530, fps: 50, codec: 'h264' },
+  IMG: { start: 9000, dur: 25, w: 1080, h: 1920, fps: 30, codec: 'hevc' },
+};
+function mockClip(path) {
+  const name = String(path).split(/[\\/]/).pop();
+  if (/fail/.test(name)) return { path, error: 'Dan mhux video li nista naqra.' };
+  const m = /^([A-Za-z]+)_?0*(\d+)/.exec(name) || [];
+  const spec = mockSpec[m[1]] || mockSpec.IMG;
+  const n = +m[2] || 1;
+  const second = m[1] === 'A' ? (n - 1) * spec.dur / 2 : m[1] === 'B' ? (n - 1) * 400 : 0;
+  const dur = m[1] === 'A' ? spec.dur / 2 : m[1] === 'B' ? spec.dur - (n - 1) * 20 : spec.dur;
+  return { path, duration: dur, start: MOCK_T0 + spec.start + second + (m[1] === 'B' ? 2.4 : 0), start_source: 'metadata', width: spec.w, height: spec.h, fps: spec.fps, codec: spec.codec, audio: true, model: '' };
+}
+async function fakeFootage(args) {
+  const id = args?.requestId, job = args?.job || {};
+  mockFootage.cancel = false;
+  const items = job.op === 'probe' ? job.paths : job.clips;
+  for (let i = 1; i <= items.length; i++) {
+    await delay(job.op === 'probe' ? 90 : 450);
+    if (mockFootage.cancel) { emit('footage-update', { type: 'cancelled', id }); return; }
+    emit('footage-update', { type: 'progress', value: Math.round((i / items.length) * 100), id });
+  }
+  if (job.op === 'probe') emit('footage-update', { type: 'done', op: 'probe', clips: job.paths.map(mockClip), id });
+  else emit('footage-update', { type: 'done', op: 'sync', results: job.clips.map((c, i) => (i % 3 === 2 ? { id: c.id, offset: c.offset, shift: 0, confidence: 2.1, method: 'time' } : { id: c.id, offset: c.offset - 2.4, shift: -2.4, confidence: 31.5, method: 'audio' })), id });
+}
+
 export function installMock() {
   seedMockCalendar();
   setMock({
@@ -317,7 +355,8 @@ export function installMock() {
       return () => listeners.set(ev, listeners.get(ev).filter(x => x !== h));
     },
     openDialog: async opts => {
-      if (opts?.directory) return wp('/Users/jacques/Pictures/Purċissjoni 2026');
+      if (opts?.directory) return wp(opts?.title === 'Ordna' ? '/Users/jacques/Movies/festa' : '/Users/jacques/Pictures/Purċissjoni 2026');
+      if (opts?.filters?.some(f => f.name === 'Video / Ordna')) return mockFootageFiles.map(wp);
       if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'].map(wp);
       // Photo pickers get the app icon (bundled with the mock), so image flows can run in the preview.
       if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? [mockIcon, mockIcon] : mockIcon;

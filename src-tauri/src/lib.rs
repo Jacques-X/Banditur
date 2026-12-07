@@ -2,6 +2,7 @@ mod album_cover;
 mod awdjo;
 mod components;
 mod fireworks;
+mod footage;
 mod ui_loader;
 mod image_processor;
 mod jpeg;
@@ -25,6 +26,7 @@ mod ytmp3;
 use std::path::{Path, PathBuf};
 use awdjo::AwdjoState;
 use fireworks::FireworksState;
+use footage::FootageState;
 use subtitle_render::RenderState;
 use tauri::{AppHandle, Emitter};
 use transcription::TxState;
@@ -126,6 +128,9 @@ pub fn run() {
         .manage(AwdjoState {
             child: std::sync::Mutex::new(None),
         })
+        .manage(FootageState {
+            child: std::sync::Mutex::new(None),
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -197,6 +202,10 @@ pub fn run() {
             fireworks::fireworks_fingerprint,
             fireworks::render_fireworks,
             fireworks::cancel_fireworks,
+            footage::footage_run,
+            footage::cancel_footage,
+            footage::footage_expand,
+            footage::footage_save,
             fireworks::make_matte,
             awdjo::awdjo_taken,
             awdjo::awdjo_run,

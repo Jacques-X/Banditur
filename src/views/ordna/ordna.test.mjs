@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as O from './ordna.js';
+
+const raw = (path, start, duration, o = {}) => ({ path, start, duration, start_source: 'metadata', width: 1920, height: 1080, fps: 25, codec: 'h264', audio: true, model: '', ...o });
+const mk = (list) => list.map((r, i) => O.clipFrom(r, 'c' + i));
+
+// Main camera A: two files back to back (0-600, 600-1200) + one loose clip long after; camera B: detached clips; camera C: far away.
+const pile = () => mk([
+  raw('/x/A001.mp4', 1000, 600), raw('/x/A002.mp4', 1600, 600), raw('/x/A003.mp4', 9000, 30),
+  raw('/x/IMG_1.mov', 1100, 60, { width: 3840, height: 2160, codec: 'hevc', fps: 30 }),
+  raw('/x/IMG_2.mov', 1900, 45, { width: 3840, height: 2160, codec: 'hevc', fps: 30 }),
+  raw('/x/GX01.mp4', 20000, 20, { width: 2704, height: 1520, fps: 50 }),
+  { path: '/x/broken.mp4', error: 'x' },
+]);
+
+test('only video files are taken, once each', () => {
+  assert.deepEqual(O.videoPaths(['/a/x.MP4', '/a/x.MP4', '/a/y.txt', '/a/z.mov']), ['/a/x.MP4', '/a/z.mov']);
+});
+
+test('the longest continuous recording is Main, detached clips shot beside it are Secondary, the rest B-roll', () => {
+  const clips = pile();
+  O.classify(clips);
+  const roles = Object.fromEntries(clips.map((c) => [c.name, c.role]));
+  assert.equal(roles['A001.mp4'], 'main');
+  assert.equal(roles['A002.mp4'], 'main');
+  assert.equal(roles['A003.mp4'], 'broll');       // the main camera's own loose clip
+  assert.equal(roles['IMG_1.mov'], 'secondary');
+  assert.equal(roles['IMG_2.mov'], 'secondary');
+  assert.equal(roles['GX01.mp4'], 'broll');       // shot hours later
+  assert.deepEqual(O.counts(clips), { main: 2, secondary: 2, broll: 2, error: 1 });
+});
+
+test('with one camera only, a single long take is Main and nothing is Secondary', () => {
+  const clips = mk([raw('/x/A1.mp4', 0, 300), raw('/x/A2.mp4', 5000, 10)]);
+  O.classify(clips);
+  assert.deepEqual(clips.map((c) => c.role), ['main', 'broll']);
+});
+
+test('the sync job lists Main at its time offsets and the Secondary clips without an answer', () => {
+  const clips = pile(); O.classify(clips);
+  const job = O.syncJob(clips);
+  assert.deepEqual(job.main.map((m) => m.offset), [0, 600]);
+  assert.deepEqual(job.clips.map((c) => [c.id, c.offset]), [['c3', 100], ['c4', 900]]);
+  O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }, { id: 'c4', offset: 900, shift: 0, confidence: 2, method: 'time' }]);
+  assert.equal(O.syncJob(clips), null);
+});
+
+test('Secondary sits where the sound says; Main and Secondary share a start, B-roll runs back to back', () => {
+  const clips = pile(); O.classify(clips);
+  O.applySync(clips, [{ id: 'c3', offset: 97.5, method: 'audio' }]);
+  const t = O.timelines(clips);
+  assert.deepEqual(t.main.items.map((x) => x.at), [0, 600]);
+  assert.deepEqual(t.secondary.items.map((x) => x.at), [97.5, 900]);
+  assert.deepEqual(t.broll.items.map((x) => [x.clip.name, x.at]), [['A003.mp4', 0], ['GX01.mp4', 30]]);
+  assert.equal(t.broll.length, 50);
+});
+
+test('a Secondary clip that starts before Main moves everything so no time is negative', () => {
+  const clips = mk([raw('/x/A1.mp4', 100, 300), raw('/x/IMG_1.mov', 90, 60, { width: 3840, height: 2160, codec: 'hevc' })]);
+  O.classify(clips);
+  const t = O.timelines(clips);
+  assert.deepEqual(t.main.items.map((x) => x.at), [10]);
+  assert.deepEqual(t.secondary.items.map((x) => x.at), [0]);
+});
+
+test('frame rates snap to the standard ones', () => {
+  assert.deepEqual(O.frameRate(29.97), { num: 30000, den: 1001 });
+  assert.deepEqual(O.frameRate(25), { num: 25, den: 1 });
+  assert.deepEqual(O.frameRate(23.98), { num: 24000, den: 1001 });
+});
+
+test('FCPXML: one asset per file, frame-aligned times, gaps, file URLs, escaped names', () => {
+  const clips = mk([raw('/x/A & B/A1.mp4', 0, 10.04), raw('/x/A & B/A2.mp4', 14, 5)]);
+  O.classify(clips);
+  const xml = O.fcpxml(O.timelines(clips).main, O.sequenceFormat(clips));
+  assert.match(xml, /<fcpxml version="1.9">/);
+  assert.match(xml, /src="file:\/\/\/x\/A%20%26%20B\/A1\.mp4"/);
+  assert.match(xml, /<asset-clip [^>]*offset="0s"[^>]*duration="251\/25s"/); // 10.04 s → 251 frames
+  assert.match(xml, /<gap [^>]*offset="251\/25s"[^>]*duration="99\/25s"/);   // up to 14 s
+  assert.match(xml, /<asset-clip [^>]*offset="350\/25s"/);
+  assert.equal((xml.match(/<asset /g) ?? []).length, 2);
+  assert.equal((xml.match(/<format /g) ?? []).length, 1);
+  assert.match(xml, /<sequence format="r1" duration="475\/25s"/);
+});
+
+test('FCPXML: a clip overlapping an earlier one goes on a lane above it', () => {
+  const clips = mk([raw('/x/A1.mp4', 0, 100), raw('/x/I1.mov', 10, 20, { width: 1280, height: 720 }), raw('/x/I2.mov', 15, 20, { width: 1280, height: 720 })]);
+  O.classify(clips);
+  clips[1].role = 'secondary'; clips[2].role = 'secondary';
+  const xml = O.fcpxml(O.timelines(clips).secondary, O.sequenceFormat(clips));
+  assert.match(xml, /lane="1"/);
+});
+
+test('exportFiles skips empty timelines', () => {
+  const clips = mk([raw('/x/A1.mp4', 0, 100)]);
+  O.classify(clips);
+  assert.deepEqual(O.exportFiles(clips).map((f) => f.label), ['Main']);
+});
+
+test('clock formats seconds', () => { assert.equal(O.clock(125), '2:05'); assert.equal(O.clock(3725), '1:02:05'); });

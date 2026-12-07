@@ -1,8 +1,8 @@
-// The Studio's Video tab holds three screens: Traskrittura, Murtali and Awdjo.
+// The Studio's Video tab holds four screens: Traskrittura, Murtali, Awdjo and Ordna.
 // `app.tool` always names the screen actually open; the toolbar button is the group 'video'.
 // Pure, so it can be tested; the state lives in app.svelte.js.
 
-export const VIDEO_PARTS = ['traskrittura', 'murtali', 'awdjo'];
+export const VIDEO_PARTS = ['traskrittura', 'murtali', 'awdjo', 'ordna'];
 
 export const isVideoPart = (id) => VIDEO_PARTS.includes(id);
 

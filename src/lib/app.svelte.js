@@ -25,12 +25,13 @@ export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
   { id: 'awdjo', label: 'Awdjo', desc: 'Vuċi nadifa', icon: 'video' },
+  { id: 'ordna', label: 'Ordna', desc: 'Footage → Main, Secondary u B-roll għal DaVinci', icon: 'video' },
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },
   { id: 'ritratti', label: 'Album', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
   { id: 'youtube', label: 'YouTube', desc: 'Niżżel bħala MP4 jew MP3', icon: 'download', key: '6' },
 ];
 /** Studio tools drawn on a dark stage when "Studio dejjem skur" is on. */
-const DARK_TOOLS = ['traskrittura', 'murtali', 'awdjo', 'posts'];
+const DARK_TOOLS = ['traskrittura', 'murtali', 'awdjo', 'ordna', 'posts'];
 
 // Marka and RAW → JPG became Ritratti (2026-11-22).
 const savedTool = { marka: 'ritratti', raw: 'ritratti' }[ls.get('banditur_tool', '')] || ls.get('banditur_tool', null);

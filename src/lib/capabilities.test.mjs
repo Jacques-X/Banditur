@@ -29,7 +29,7 @@ test('only an explicit false switches a tool off', () => {
 });
 
 test('without Awdjo the Video parts and "last used" skip it', () => {
-  assert.deepEqual(usableParts(VIDEO_PARTS, WIN), ['traskrittura', 'murtali']);
+  assert.deepEqual(usableParts(VIDEO_PARTS, WIN), ['traskrittura', 'murtali', 'ordna']);
   assert.equal(screenFor('awdjo', WIN), 'traskrittura');
   assert.equal(screenFor('murtali', WIN), 'murtali');
   assert.equal(screenFor('awdjo', MAC), 'awdjo');
