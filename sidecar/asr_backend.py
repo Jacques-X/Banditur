@@ -23,6 +23,8 @@ import os
 import sys
 import types
 
+import numba_shim
+
 # Whisper model faster-whisper downloads by itself when no model folder is given
 # (the Windows counterpart of mlx-community/whisper-large-v3-mlx on the Mac: not the Maltese model).
 CT2_FALLBACK_MODEL = "large-v3"
@@ -220,6 +222,7 @@ class MlxBackend:
 
     def load(self, model_path: str, status=lambda message: None) -> None:
         self._install_scipy_signal_shim()
+        numba_shim.install()  # the release engine has no numba / llvmlite (sidecar/numba_shim.py)
         try:
             import mlx_whisper  # noqa: F401
         except ImportError:
@@ -227,6 +230,7 @@ class MlxBackend:
                 "mlx-whisper mhux installat.\n"
                 "Agħmel: cd sidecar && pip install mlx-whisper"
             )
+        numba_shim.patch_timing()
         self.model_path = model_path
 
         # BUG-12: importing the module does not load the weights. mlx_whisper's transcribe() lazily loads

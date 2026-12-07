@@ -13,12 +13,12 @@ const bundle = (files) => {
 const GOOD = ['transcribe-bundle.exe', '_internal/nvidia/cublas/bin/cublas64_12.dll', '_internal/nvidia/cudnn/bin/cudnn64_9.dll', '_internal/ctranslate2/x.dll', '_internal/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe', '_internal/numpy/a.py'];
 
 test('the forbidden list matches the shell script; Windows also forbids mlx', () => {
-  assert.deepEqual(FORBIDDEN_PACKAGES, ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'tokenizers', 'nltk', 'ctc_forced_aligner', 'pyannote']);
+  assert.deepEqual(FORBIDDEN_PACKAGES, ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'tokenizers', 'nltk', 'ctc_forced_aligner', 'pyannote', 'numba', 'llvmlite']);
   assert.ok(!forbiddenFor('darwin').includes('mlx'));
   assert.ok(forbiddenFor('win32').includes('mlx'));
   for (const ok of ['tokenizers', 'av', 'huggingface_hub']) assert.ok(!forbiddenFor('win32').includes(ok), ok);
   assert.ok(forbiddenFor('darwin').includes('tokenizers'));
-  for (const bad of ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'nltk', 'ctc_forced_aligner', 'pyannote', 'mlx_whisper']) assert.ok(forbiddenFor('win32').includes(bad), bad);
+  for (const bad of ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'nltk', 'ctc_forced_aligner', 'pyannote', 'numba', 'llvmlite', 'mlx_whisper']) assert.ok(forbiddenFor('win32').includes(bad), bad);
 });
 
 test('PyInstaller runs with the same flags as the script, as an argument array (paths with spaces and non-ASCII stay whole)', () => {

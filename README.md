@@ -827,7 +827,7 @@ npm run tauri build
 
 `tauri.conf.json`'s `beforeBuildCommand` is just `npm run build`; the engine is built by `npm run build:transcribe` (or `npm run build:desktop` = both) and, through `build:local`, only when its fingerprint changed. The Mac script:
 - needs `venv/` with `pyinstaller` installed (the model is not needed to build)
-- runs PyInstaller with `transcribe-bundle.spec` (onedir `COLLECT`; collects `mlx_whisper`, `mlx`, `imageio_ffmpeg` and the `subtitle_render`, `maltese` and `peaks` modules; **excludes `torch`, `torchaudio`, `scipy`, `hf_xet`, `transformers`, `tokenizers`, `nltk`, `ctc_forced_aligner` and `pyannote`** to keep the bundle small)
+- runs PyInstaller with `transcribe-bundle.spec` (onedir `COLLECT`; collects `mlx_whisper`, `mlx`, `onnxruntime` (the session API only: `add_onnxruntime()` leaves out its transformers / tools / quantization sub-packages and their sympy / pygments dependencies), `imageio_ffmpeg` and the `subtitle_render`, `maltese` and `peaks` modules; **excludes `torch`, `torchaudio`, `scipy`, `hf_xet`, `transformers`, `tokenizers`, `nltk`, `ctc_forced_aligner`, `pyannote`, `numba` and `llvmlite`** to keep the bundle small. mlx-whisper imports `numba` only for the word-timing alignment, so `sidecar/numba_shim.py` stands in for it (a `numba` whose `jit` returns the function, and `dtw_cpu` as numpy anti-diagonals: the same float32 comparisons, so the same alignment path, checked against the upstream loop and against numba in `test_numba_shim.py`; about 50 ms per 100-token × 1,500-frame window on a laptop CPU, against numba's 1 ms plus its compile on every start). Audit of the v2.6.0 engine.zip (205 MB): `mlx` 80 MB (`mlx.metallib` + `libmlx`, needed), `llvmlite` 40 MB (now gone), `imageio_ffmpeg` 22 MB (the one ffmpeg), `onnxruntime` 21 MB (matte only; DECISIONS.md 2026-12-07 on making it optional), the bootloader's PYZ 24.6 MB (of which about 10 MB was sympy, pygments, numba's Python and onnxruntime's tools: now gone))
 - fixes the MLX rpaths and ad-hoc re-signs the MLX libraries
 - fails if the bundle is missing `mlx.metallib` or the bundled ffmpeg, or contains any of those excluded packages
 
@@ -962,7 +962,7 @@ The desktop does not use any of it. **Updates** come from GitHub releases (`rele
 The manifests are the list: `package.json`, `src-tauri/Cargo.toml`, `sidecar/requirements.txt` (Mac), `sidecar/requirements-windows.txt` (Windows), `backend/package.json`.
 Notes that the manifests don't say:
 
-- `numpy` is capped below 2.6 for Numba (which mlx-whisper imports).
+- `numpy` is capped below 2.6 for Numba (which mlx-whisper imports in a dev venv; the release engine has no numba, `sidecar/numba_shim.py` stands in).
 - `ctc-forced-aligner` (pinned commit) pulls in `torch`; it is dev-only and excluded from the release engine, so
   installed builds use Whisper's word timing (see Transcription Models).
 - `requirements-windows.txt` pins `faster-whisper` 1.2.1, `ctranslate2` 4.9.1 (CUDA 12, cuDNN 9), `nvidia-cublas-cu12`, `nvidia-cudnn-cu12`, `nvidia-cuda-runtime-cu12`, `nvidia-cufft-cu12`, `nvidia-curand-cu12` and `onnxruntime-gpu` 1.26.0 (the last CUDA 12 build; 1.27+ wants CUDA 13). faster-whisper drags in CPU `onnxruntime`, which must be replaced by the GPU wheel after install (Troubleshooting). Wheels were checked for cp313 win_amd64 only.

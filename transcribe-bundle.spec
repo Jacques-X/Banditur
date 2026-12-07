@@ -29,6 +29,18 @@ def add_all(package):
     datas += ret[0]; binaries += ret[1]; hiddenimports += ret[2]
 
 
+def add_onnxruntime():
+    """onnxruntime for the matte network (and, on Windows, Awdjo): the session API only. `collect_all` would also compile its
+    transformers / tools / quantization sub-packages into the executable, which drags in sympy, mpmath, pygments and more
+    (about 10 MB of the engine) and ship their data files; nothing in the engine imports them."""
+    global datas, binaries, hiddenimports
+    unused = ('onnxruntime.transformers', 'onnxruntime.tools', 'onnxruntime.quantization')
+    ret = collect_all('onnxruntime', filter_submodules=lambda name: not name.startswith(unused),
+                      exclude_datas=['transformers/**', 'tools/**', 'quantization/**',
+                                     'datasets/**'])
+    datas += ret[0]; binaries += ret[1]; hiddenimports += ret[2]
+
+
 def nvidia_dlls():
     """(file, 'nvidia/<wheel>/bin') for every DLL of the pip-installed CUDA wheels. They go in as plain data, not as
     binaries: PyInstaller would otherwise scan every DLL for dependencies and may move them next to the exe, but
@@ -48,7 +60,7 @@ def nvidia_dlls():
 if WINDOWS:
     add_all('faster_whisper')        # assets/silero_vad_v6.onnx (the optional VAD)
     add_all('ctranslate2')           # ctranslate2.dll, libiomp5md.dll, the extension
-    add_all('onnxruntime')           # onnxruntime_providers_cuda.dll, ..._shared.dll (onnxruntime-gpu)
+    add_all('onnxruntime')           # onnxruntime_providers_cuda.dll, ..._shared.dll (onnxruntime-gpu); unchanged until Windows is run on hardware
     add_all('av')                    # faster_whisper.audio imports it at module level
     add_all('tokenizers')            # faster-whisper builds its tokenizer from tokenizer.json (the Mac engine drops it)
     add_all('huggingface_hub')       # resolves a model name ("large-v3") to a download when no folder is given
@@ -63,7 +75,7 @@ else:
     add_all('mlx_whisper')
     hiddenimports = [name for name in hiddenimports if name != 'mlx_whisper.torch_whisper']
     add_all('mlx')
-    add_all('onnxruntime')
+    add_onnxruntime()
     add_all('imageio_ffmpeg')
     # Awdjo (NVIDIA RE-USE on MLX): vendored in sidecar/reuse_mlx, needs only mlx + numpy. Its licence texts travel with the engine.
     datas += [('sidecar/reuse_mlx/LICENSE-mlx-audio.txt', 'reuse_mlx'), ('sidecar/reuse_mlx/NOTICE-NVIDIA.txt', 'reuse_mlx')]
@@ -80,6 +92,8 @@ excludes = [
     'nltk',
     'ctc_forced_aligner',
     'pyannote',
+    'numba',     # mlx-whisper's word alignment: sidecar/numba_shim.py stands in (llvmlite alone is 129 MB unpacked)
+    'llvmlite',
 ]
 if WINDOWS:
     excludes += ['mlx', 'mlx_whisper']
@@ -87,7 +101,7 @@ else:
     excludes += ['tokenizers']
 
 engine_modules = ['subtitle_render', 'maltese', 'peaks', 'fireworks', 'fireworks_render', 'lut', 'matte', 'asr_backend',
-                  'awdjo', 'awdjo_chunks', 'ytdlp_run']
+                  'awdjo', 'awdjo_chunks', 'ytdlp_run', 'numba_shim']
 # yt-dlp itself is not bundled: the app downloads it as a plain-Python file (ytdlp_run.py) that imports these standard-library
 # modules, which PyInstaller cannot see from here.
 engine_modules += ['http.cookiejar', 'http.cookies', 'http.server', 'html.parser', 'xml.etree.ElementTree', 'xml.dom.minidom',
