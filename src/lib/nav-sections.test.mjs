@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SECTIONS, itemActive, activeSection } from './nav-sections.js';
+
+test('two sections, each page in exactly one', () => {
+  assert.deepEqual(SECTIONS.map((s) => s.id), ['social', 'studio']);
+  const ids = SECTIONS.flatMap((s) => s.items.map((i) => `${i.kind}:${i.id}`));
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('shortcut digits are unique and the Studio keys stay ⌘3–⌘6', () => {
+  const keyed = SECTIONS.flatMap((s) => s.items).filter((i) => i.key);
+  assert.equal(new Set(keyed.map((i) => i.key)).size, keyed.length);
+  assert.deepEqual(Object.fromEntries(keyed.map((i) => [i.id, i.key])), { kalendarju: '1', traskrittura: '3', posts: '4', ritratti: '5', youtube: '6' });
+});
+
+test('the section holding the open page is the active one', () => {
+  assert.equal(activeSection({ view: 'kalendarju' }), 'social');
+  assert.equal(activeSection({ view: 'studio', tool: 'posts' }), 'social');
+  assert.equal(activeSection({ view: 'studio', tool: 'murtali' }), 'studio');
+  assert.equal(activeSection({ view: 'home' }), null);
+  assert.equal(activeSection({ view: 'settings' }), null);
+  assert.ok(itemActive({ kind: 'tool', id: 'posts' }, { view: 'studio', tool: 'posts' }));
+  assert.ok(!itemActive({ kind: 'tool', id: 'posts' }, { view: 'studio', tool: 'murtali' }));
+});

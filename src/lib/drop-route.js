@@ -28,8 +28,8 @@ export function routeDrop(paths = []) {
   const media = list.filter((p) => MEDIA_EXT.includes(extOf(p)));
   if (media.length) return { to: 'traskrittura', paths: [media[0]], label: 'Traskrittura' };
   const raw = list.filter((p) => RAW_EXT.includes(extOf(p)));
-  if (raw.length) return { to: 'ritratti', paths: [parentOf(raw[0])], label: 'Ritratti' };
+  if (raw.length) return { to: 'ritratti', paths: [parentOf(raw[0])], label: 'Album' };
   const folder = list.find((p) => !extOf(p));
-  if (folder) return { to: 'ritratti', paths: [folder], label: 'Ritratti' };
+  if (folder) return { to: 'ritratti', paths: [folder], label: 'Album' };
   return null;
 }
