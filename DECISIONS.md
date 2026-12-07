@@ -961,6 +961,14 @@ Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" 
 
 CI and release each call one Ubuntu JavaScript test job. The native CI jobs keep their own Vite, Rust, and Python checks on both platforms. CI builds each Windows trial artifact when that piece's inputs change and offers both on manual dispatch. Release still builds both platform packages and verifies the Windows ONNX Runtime CUDA provider before packaging. CI and release use the local builder's Python environment installer so Windows repairs use the same wheel pin.
 
+## 2026-12-07 — Traskrittura undo stores changes, not copies of the transcript
+
+Decided with Jacques (backlog item "Traskrittura editing").
+- Before, every edit cloned all cues for the undo stack (up to 200 steps) and redrew the whole cue list and timeline. On a 3,000-cue transcript one split cost about 17 ms in the model and 200 undo steps held about 570 MB; in the browser a delete took about 470 ms and the heap grew to about 220 MB.
+- Now an undo step is a delta of the cues that changed (`SubtitleDoc`, README → Frontend modules). Ordinary edits pass the range they may change (`EDIT_RANGE`); bulk edits (find & replace, names, articles) pass none and the document is compared before and after, keeping only the span that differs; operations that replace the whole document (re-split, SRT import, passage replacement) keep a full snapshot. Trade-off: a wrong range would corrupt undo silently, so a `verify` mode and a randomised test pin every range, and `moveFirstWordToPrev` now repairs overlaps only next to the edit (it used to touch every cue).
+- The transcript rows and timeline blocks of an edit are patched in place instead of rebuilt, rows use `content-visibility: auto` (rows off screen skip layout; the scrollbar length is an estimate until they are seen), and the capital-letter badge is computed after a 150 ms pause instead of after every edit.
+- The front and behind `.ass` files of the behind-the-speaker export share one prepared caption layout (`prepareAss`); the output is byte-identical to before (tested).
+
 ## 2026-12-06 — Kalendarju is for posts; Xogħol becomes its To-do tab; posts get a caption, a file and a scheduling check
 
 Decided with Jacques.
