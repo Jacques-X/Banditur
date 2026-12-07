@@ -990,3 +990,8 @@ Decided with Jacques.
 - **Neither real API exists.** Each page talks to `views/backend/api.js`; with no address set it uses a mock store kept in localStorage that answers the same paths and shapes (`website-store.js`, `screen-store.js`), the pattern Xogħol and Kalendarju use. Setting an address in Backend → Konnessjoni switches that page to `fetch`.
 - **No user logins** (anyone with the app may use it), but every request carries an app-level key (`X-Banditur-Key`) so the future APIs are not open to the internet. It is a shared secret stored in the app, not real authentication: anyone who extracts it can call the API.
 - **First server calls the app makes** (supersedes "no server calls"); a real connection still needs a Tauri decision (allow the hosts for `fetch`, or send calls through a Rust command to avoid CORS).
+
+## 2026-12-07 — The open page's section stays out; the pressed name stays put
+
+Decided with Jacques after trying the bar. The section holding the current page stays expanded (hovering another one swaps it, and it comes back when the pointer leaves). The name that was hovered or pressed stays under the pointer while the others slide around it; the cost is a small drift when the widest section (Studio) opens near the right-hand buttons, where the bar has no room to keep it exactly still.
+

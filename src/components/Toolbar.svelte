@@ -18,50 +18,88 @@
   const sections = $derived(SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== 'awdjo' || awdjoOk()) })));
   const here = $derived(activeSection(app));
 
-  let open = $state(null);       // the section whose pages are out
+  // `open` is the section the user asked for; null means "none asked", and then the section holding the current
+  // page stays out (Studio while you are in Traskrittura). '' is a click that folded everything.
+  let open = $state(null);
+  const shown = $derived(open === null ? here : (open || null));
   let pinned = $state(false);    // opened by a click or the keyboard: stays until Esc, a pick, an outside click or the same name again
   let probe = $state(false);     // while measuring, Studio (the widest) is drawn open
-  let openTimer, closeTimer;
+  let openTimer, closeTimer, raf;
   const HOVER_OPEN = 150, HOVER_CLOSE = 300;
   const stopTimers = () => { clearTimeout(openTimer); clearTimeout(closeTimer); };
+
+  // The pill is centred, so opening a section would slide the name under the pointer away. Instead the name the
+  // user pressed or hovered stays where it is and everything else moves around it: for the length of the slide
+  // the pill is shifted by whatever keeps that name's left edge still (`shift`). It is clamped so the pill never
+  // runs into the name or the buttons at the sides, and it is recentred when the pointer leaves the bar.
+  let shift = $state(0);
+  let recentring = $state(false);
+  /** How far the pill may move left (min) and right (max) before it touches the name or the buttons at the sides. */
+  function limits() {
+    const r = navEl.getBoundingClientRect();
+    const natural = r.left - shift;
+    const brandRight = leftEl.lastElementChild?.getBoundingClientRect().right ?? 0;
+    const rightLeft = rightEl.firstElementChild?.getBoundingClientRect().left ?? barEl.clientWidth;
+    return [brandRight + 14 - natural, rightLeft - 14 - (natural + r.width)];
+  }
+  let foldedId = null;           // a name the user just folded: hovering it again does not reopen it until the pointer has left
+  function choose(id, pin, value = id) {
+    const head = id ? navEl.querySelector(`[data-head="${id}"]`) : null;
+    const x0 = head?.getBoundingClientRect().left;
+    open = value; pinned = pin; foldedId = value === '' ? id : null;
+    if (x0 === undefined) return;
+    cancelAnimationFrame(raf);
+    recentring = false;
+    const t0 = performance.now();
+    const step = () => {
+      const [lo, hi] = limits();
+      shift = Math.min(Math.max(shift + x0 - head.getBoundingClientRect().left, Math.min(lo, 0)), Math.max(hi, 0));
+      if (performance.now() - t0 < 280) raf = requestAnimationFrame(step);
+    };
+    tick().then(step);
+  }
+  function recentre() { cancelAnimationFrame(raf); recentring = true; shift = 0; }
   function hoverIn(id) {
     clearTimeout(closeTimer);
-    if (open === id) return;
+    if (shown === id && open !== null) return;
+    if (foldedId === id) return;
     clearTimeout(openTimer);
     if (pinned) return;          // a pinned section stays until the user closes it
-    openTimer = setTimeout(() => { open = id; }, open ? 0 : HOVER_OPEN);
+    if (shown === id) { open = id; return; }
+    openTimer = setTimeout(() => choose(id, false), shown ? 0 : HOVER_OPEN);
   }
   function hoverOut() {
     clearTimeout(openTimer);
     if (pinned) return;
     clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => { open = null; }, HOVER_CLOSE);
+    closeTimer = setTimeout(() => { open = null; foldedId = null; recentre(); }, HOVER_CLOSE);
   }
-  function close(refocus = false) {
+  function close(refocus = false, centre = true) {
     stopTimers();
-    const was = open;
-    open = null; pinned = false;
+    const was = shown;
+    open = null; pinned = false; foldedId = null;
+    if (centre) recentre();
     if (refocus && was) navEl?.querySelector(`[data-head="${was}"]`)?.focus();
   }
   function toggle(id) {
     stopTimers();
-    if (open === id && pinned) { open = null; pinned = false; }
-    else { open = id; pinned = true; }
+    if (shown === id && pinned) choose(id, false, '');   // fold it; the name stays under the pointer
+    else choose(id, true);
   }
   function pick(item) {
-    close();
+    close(false, false);        // the pointer is on the page just pressed: do not move the bar under it
     if (item.kind === 'view') go(item.id);
     else if (item.kind === 'tool') openTool(item.id);
     else openBackend(item.id);
   }
   /** Keyboard: → on a name opens its section and moves in; ← / → walk the pages; Esc folds and returns to the name. */
   function navkey(e) {
-    if (e.key === 'Escape' && open) { e.preventDefault(); close(true); return; }
+    if (e.key === 'Escape' && shown) { e.preventDefault(); close(true); return; }
     const t = e.target;
     const sec = t.closest?.('[data-sec]')?.dataset.sec;
     if (!sec) return;
     if (t.dataset.head && e.key === 'ArrowRight') {
-      e.preventDefault(); open = sec; pinned = true;
+      e.preventDefault(); choose(sec, true);
       tick().then(() => navEl.querySelector(`[data-sec="${sec}"] .kids .tab`)?.focus());
     } else if (t.closest('.kids') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
@@ -70,8 +108,8 @@
       if (i < 0) close(true); else all[Math.min(i, all.length - 1)]?.focus();
     }
   }
-  function outside(e) { if (open && !navEl?.contains(e.target)) close(); }
-  function focusout(e) { if (pinned && open && !navEl?.contains(e.relatedTarget)) close(); }
+  function outside(e) { if ((open || pinned) && !navEl?.contains(e.target)) close(); }
+  function focusout(e) { if (pinned && shown && !navEl?.contains(e.relatedTarget)) close(); }
 
   // The tabs sit in the middle, so they fit when they are no wider than the bar minus twice the
   // wider side. Try icon + label, then label only, then icon only, and keep the first that fits (the section names always show; only their pages fold).
@@ -80,6 +118,7 @@
   const sideWidth = (el) => [...el.children].reduce((w, c) => w + c.getBoundingClientRect().width, 0) + 14 * Math.max(0, el.children.length - 1);
   async function fit() {
     if (!barEl || !navEl) return;
+    shift = 0; recentring = false;
     probe = true;                // measure with Studio open: the widest the pill gets
     for (const m of ['full', 'text', 'icon']) {
       mode = m;
@@ -92,7 +131,7 @@
   onMount(() => {
     const ro = new ResizeObserver(() => fit());
     ro.observe(barEl);
-    return () => { ro.disconnect(); stopTimers(); };
+    return () => { ro.disconnect(); stopTimers(); cancelAnimationFrame(raf); };
   });
 </script>
 
@@ -108,13 +147,13 @@
     <span class="brand" data-tauri-drag-region={drag}><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
   </div>
 
-  <nav class="tabs {mode}" aria-label="Navigazzjoni" bind:this={navEl} onkeydown={navkey} onfocusout={focusout}>
+  <nav class="tabs {mode}" class:recentring style:transform={shift ? `translateX(${shift}px)` : undefined} aria-label="Navigazzjoni" bind:this={navEl} onkeydown={navkey} onfocusout={focusout}>
     <button type="button" class="tab home-tab" aria-current={app.view === 'home' ? 'page' : undefined}
             title="Home (0)" aria-label="Home" onclick={() => openTool(null)}>
       <Icon name="home" size={16} />
     </button>
     {#each sections as sec (sec.id)}
-      {@const isOpen = open === sec.id || (probe && sec.id === 'studio')}
+      {@const isOpen = shown === sec.id || (probe && sec.id === 'studio')}
       <span class="sep" aria-hidden="true"></span>
       <div class="sec" class:open={isOpen} class:probe data-sec={sec.id} role="group" aria-label={sec.label}
            onpointerenter={() => hoverIn(sec.id)} onpointerleave={hoverOut}>
@@ -157,6 +196,7 @@
   .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
   .side-l { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .side-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .tabs.recentring { transition: transform .18s ease; }
   .tabs { display: flex; align-items: center; background: var(--track); border-radius: 9px; padding: 3px; }
   .tab {
     display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px;
