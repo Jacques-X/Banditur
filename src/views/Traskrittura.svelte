@@ -82,7 +82,9 @@
     root.querySelector('#tx-btn-back').addEventListener('click', close);
     video.addEventListener('error', () => {
       if (!open || !video.getAttribute('src') || isMock()) return;
-      missing={path:videoPath,saved:loadSavedSession(videoPath)};
+      const gone=videoPath;
+      missing={path:gone,saved:null};
+      loadSavedSession(gone).then(saved=>{ if(missing?.path===gone) missing={...missing,saved}; });
       toast(SUB.missing_file, 'error');
       close();
     });
@@ -107,7 +109,7 @@
 
   // Warm the model while the user picks a file.
   $effect(() => { if (active && !open && !needsModel) invoke('preload_transcribe').catch(() => {}); });
-  $effect(() => { if (handoffTx.open && editor) { const p = handoffTx.open; handoffTx.open = ''; const s = loadSavedSession(p); if (s) openSaved(p, s); else start(p); } });
+  $effect(() => { if (handoffTx.open && editor) { const p = handoffTx.open; handoffTx.open = ''; loadSavedSession(p).then(s => { if (s) openSaved(p, s); else start(p); }); } });
 
   onMount(() => onDragDrop(p => {
     if (!active || open) return;
@@ -168,7 +170,7 @@
   async function start(path) {
     if (processing) return;
     if (!EXT.includes(path.split('.').pop()?.toLowerCase())) { status = ERR.video_format; statusTone = 'error'; return; }
-    const saved = loadSavedSession(path);
+    const saved = await loadSavedSession(path);
     if (!saved && language === 'mt' && needsModel) { status = MD.tx_blocked; statusTone = 'error'; return; }
     if (saved) {
       const go = await new Promise(resolve => (resume = { path, saved, resolve }));
@@ -216,7 +218,7 @@
   }
 
   async function locate(path) {
-    const saved=loadSavedSession(path);if(!saved) return;
+    const saved=await loadSavedSession(path);if(!saved) return;
     const picked=await openDialog({filters:[{name:'Video / audio',extensions:EXT}]});if(!picked) return;
     try {
       const id=saved.projectId || crypto.randomUUID();
@@ -316,7 +318,7 @@
           </div>
           {#each recent as r (r.path)}
             <div class="rr card">
-              <button class="ro" type="button" title={r.path} onclick={() => { const s = loadSavedSession(r.path); if (s) openSaved(r.path, s); }}>
+              <button class="ro" type="button" title={r.path} onclick={async () => { const s = await loadSavedSession(r.path); if (s) openSaved(r.path, s); }}>
                 <Icon name="captions" size={18} />
                 <span class="rt"><strong class="truncate">{r.name}</strong><span class="muted small">{SUB.resume_meta(ago(r.savedAt), r.cues)}</span></span>
               </button>

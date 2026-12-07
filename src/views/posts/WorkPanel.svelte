@@ -4,11 +4,12 @@
   // export), branded starter templates, .btemplate packs, per-profile brand,
   // and the reviewed batch (names/CSV + photos → JPGs).
   // It drives the make screen only through the `maker` callbacks.
-  import { projects, saveProject, exportProject, importProject, eventWork } from '../../lib/projects.svelte.js';
+  import { projects, saveProject, exportProject, importProject, eventWork, getProject } from '../../lib/projects.svelte.js';
   import { app, toast, confirm, ls } from '../../lib/app.svelte.js';
-  import { invoke, saveDialog, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
+  import { invoke, saveDialog, openDialog, fileSrc, baseName, allowFolder, isTauri } from '../../lib/tauri.js';
   import { join } from '../../lib/paths.js';
   import { fileSlug, resolutionLevel } from '../../postmaker/model.js';
+  import { postRecord } from '../../postmaker/draft.js';
   import { namesFromCsv, nameLines, packJson, templatesFromPack, starterManifest, drawStarterOverlay } from '../../postmaker/production.js';
 
   /**
@@ -63,6 +64,25 @@
   }
   export const eventId = () => projectEventId;
 
+  // What is already stored for this draft, so an autosave does not read, hash or encode it again:
+  // the pinned overlay (per project, template and overlay epoch) and the photo copy (per bitmap).
+  let overlayPin = null;   // { projectId, tid, epoch, ref }
+  let photoCopy = null;    // { projectId, bitmap, ref }
+  let sourceRef = null;    // { path, fp }
+  const rawAsset = (kind, blob, projectId) => blob.arrayBuffer().then(b => invoke('save_project_asset', new Uint8Array(b), { headers: { project: projectId, kind } }));
+
+  /** The overlay revision the draft is made with, as a file in the project's folder. */
+  async function pinOverlay(id, current) {
+    const epoch = maker.overlayEpoch();
+    if (overlayPin && overlayPin.projectId === id && overlayPin.tid === current.id && overlayPin.epoch === epoch) return overlayPin.ref;
+    const url = maker.pinnedOverlay(current.id);   // an opened draft's own revision, else the template's current file
+    const stored = url
+      ? await rawAsset('overlay', await (await fetch(url)).blob(), id)
+      : await invoke('pin_post_overlay', { projectId: id, templateId: current.id });
+    const ref = { template: current.id, file: stored.file, sha256: stored.sha256 };
+    overlayPin = { projectId: id, tid: current.id, epoch, ref };
+    return ref;
+  }
   async function record() {
     const s = maker.state();
     if (!s.current) return null;
@@ -71,26 +91,42 @@
     const placement = s.photo ? structuredClone(s.photo.state) : undefined;
     const id = projectId, eventId = projectEventId, recState = projectState, profileId = ownerProfile, capt = captionText;
     photoPath = s.photo?.path || '';
-    let photo = '';
-    if (s.photo && !photoPath) {
-      const c = document.createElement('canvas');
-      c.width = s.photo.w; c.height = s.photo.h;
-      c.getContext('2d').drawImage(s.photo.bitmap, 0, 0);
-      photo = c.toDataURL('image/jpeg', 0.93);
+    const base = { id, status: recState, eventId, mediaPath: photoPath, template: current, texts, placement, caption: capt, profileId };
+    if (!isTauri) {
+      // The browser mock keeps everything in localStorage: images stay inline there.
+      let photo = '';
+      if (s.photo && !photoPath) {
+        const c = document.createElement('canvas');
+        c.width = s.photo.w; c.height = s.photo.h;
+        c.getContext('2d').drawImage(s.photo.bitmap, 0, 0);
+        photo = c.toDataURL('image/jpeg', 0.93);
+      }
+      let overlayData = '';
+      const overlay = await maker.overlayFor(current);
+      if (overlay) {
+        const c = document.createElement('canvas');
+        c.width = current.width || 1080; c.height = current.height || 1350;
+        c.getContext('2d').drawImage(overlay, 0, 0, c.width, c.height);
+        overlayData = c.toDataURL('image/png');
+      }
+      return postRecord({ ...base, inlineOverlay: overlayData, inlinePhoto: photo });
     }
-    const mediaPath = photoPath;
-    const overlay = await maker.overlayFor(current);
-    let overlayData = '';
-    if (overlay) {
-      const c = document.createElement('canvas');
-      c.width = current.width || 1080; c.height = current.height || 1350;
-      c.getContext('2d').drawImage(overlay, 0, 0, c.width, c.height);
-      overlayData = c.toDataURL('image/png');
+    const overlayRef = await pinOverlay(id, current);
+    let photoAsset = null, photoSource = null;
+    if (s.photo && photoPath) {
+      if (sourceRef?.path !== photoPath) sourceRef = { path: photoPath, fp: await invoke('file_fingerprint', { path: photoPath }).catch(() => null) };
+      photoSource = sourceRef.fp;
+    } else if (s.photo) {
+      if (!(photoCopy && photoCopy.projectId === id && photoCopy.bitmap === s.photo.bitmap)) {
+        const c = document.createElement('canvas');
+        c.width = s.photo.w; c.height = s.photo.h;
+        c.getContext('2d').drawImage(s.photo.bitmap, 0, 0);
+        const stored = await rawAsset('photo', await new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('toBlob failed'))), 'image/jpeg', 0.93)), id);
+        photoCopy = { projectId: id, bitmap: s.photo.bitmap, ref: { file: stored.file, sha256: stored.sha256 } };
+      }
+      photoAsset = photoCopy.ref;
     }
-    return {
-      id, version: 1, kind: 'post', status: recState, name: texts[current.zones[0].id] || current.name, mediaPath, eventId,
-      data: { template: current, texts, placement, photo, overlay: overlayData, caption: capt, profileId },
-    };
+    return postRecord({ ...base, overlayRef, photoAsset, photoSource });
   }
   async function save() {
     const p = await record();
@@ -114,15 +150,21 @@
   }
 
   /** Open a saved Posts project. */
-  export async function open(p) {
-    if (!p || p.kind !== 'post') throw new Error('Agħżel proġett ta’ Posts.');
+  export async function open(summary) {
+    if (!summary || summary.kind !== 'post') throw new Error('Agħżel proġett ta’ Posts.');
     clearTimeout(timer);
-    if (maker.state().current && projectId !== p.id) await save();
+    if (maker.state().current && projectId !== summary.id) await save();
+    const p = summary.data === undefined ? await getProject(summary.id) : summary;   // the list holds summaries
     projectId = p.id;
     projectEventId = p.eventId || '';
     projectState = p.status || 'working';
     photoPath = p.mediaPath || '';
     await maker.restore(p);
+    // A pinned overlay file is already stored for this project: the next autosave keeps it.
+    const ref = p.data.overlayRef, tid = maker.state().current?.id;
+    overlayPin = ref && tid === ref.template && maker.pinnedOverlay(tid) ? { projectId: p.id, tid, epoch: maker.overlayEpoch(), ref } : null;
+    photoCopy = null;
+    sourceRef = null;
     captionText = p.data.caption || '';
   }
   /** The post was exported. */
@@ -142,7 +184,7 @@
   }
   /** First visit: reopen this profile's latest Posts project. */
   export async function resume() {
-    const p = projects.items.find(p => p.kind === 'post' && p.data?.profileId === app.profileId);
+    const p = projects.items.find(p => p.kind === 'post' && p.summary?.profileId === app.profileId);
     if (p) await open(p);
   }
 

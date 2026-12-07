@@ -9,7 +9,7 @@
   import VideoTabs from '../components/VideoTabs.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { app, toast } from '../lib/app.svelte.js';
-  import { projects, saveProject, removeProject } from '../lib/projects.svelte.js';
+  import { projects, saveProject, removeProject, getProject } from '../lib/projects.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify, allowFolder } from '../lib/tauri.js';
   import { ago } from '../lib/format.js';
@@ -180,13 +180,16 @@
   async function openVideo(path) {
     if (busy) return;
     if (!EXT.includes(path.split('.').pop()?.toLowerCase())) { toast(FW.badFormat, 'warn'); return; }
-    const saved = projects.items.find((p) => p.kind === 'fireworks' && p.data?.sources?.[0]?.path === path);
+    const saved = projects.items.find((p) => p.kind === 'fireworks' && p.summary?.sourcePath === path);
     if (saved) { await loadProject(saved); return; }
     await analyse(path, null);
   }
   const sameFile = (a, b) => !!a && !!b && a.size === b.size && a.mtimeMs === b.mtimeMs;
 
-  async function loadProject(p) {
+  async function loadProject(summary) {
+    let p = summary;
+    try { if (p.data === undefined) p = await getProject(summary.id); }   // the list holds summaries
+    catch (err) { toast(String(err), 'error'); return; }
     const d = p.data || {};
     const source = d.sources?.[0];
     if (!source || !Array.isArray(d.items)) { toast(FW.saveFailed, 'error'); return; }
@@ -467,9 +470,9 @@
           </div>
           {#each recent as p (p.id)}
             <div class="rr card">
-              <button class="ro" type="button" title={p.data?.sources?.[0]?.path} onclick={() => loadProject(p)}>
+              <button class="ro" type="button" title={p.summary?.sourcePath} onclick={() => loadProject(p)}>
                 <Icon name="video" size={18} />
-                <span class="rt"><strong class="truncate">{p.name}</strong><span class="muted small">{FW.recentMeta(ago(p.savedAt || Date.now()), p.data?.items?.length || 0)}</span></span>
+                <span class="rt"><strong class="truncate">{p.name}</strong><span class="muted small">{FW.recentMeta(ago(p.savedAt || Date.now()), p.summary?.items || 0)}</span></span>
               </button>
               <button class="btn ghost sm" type="button" aria-label={FW.recentDelete(p.name)} onclick={() => del(p)}>{armed === p.id ? FW.recentConfirm : FW.delete}</button>
             </div>
