@@ -1,4 +1,4 @@
-// The calendar's reactive state: the saved events and labels for the active profile, the chosen
+// The calendar's reactive state: the saved events, campaigns and planned posts for the active profile, the chosen
 // view and day. The rules are in model.js. Everything is kept on this computer (local-store.js).
 import { app, ls, toast, go } from '../../lib/app.svelte.js';
 import { maltaWall } from '../../lib/malta-time.js';
@@ -14,7 +14,6 @@ const savedView = ls.get('banditur_cal_view', 'month');
 
 export const cal = $state({
   events: [],
-  labels: [],
   campaigns: [],
   slots: [], // planned posts
   campaign: ls.get('banditur_cal_campaign', ''), // '' = everything, else only this campaign's things
@@ -26,11 +25,11 @@ export const cal = $state({
   focusSlot: '', // a planned post to open in its form (from Home)
 });
 
-/** Read the active profile's events, labels, campaigns and planned posts. */
+/** Read the active profile's events, campaigns and planned posts. */
 export function load() {
   const profileId = app.profileId;
   const r = store.list(profileId);
-  Object.assign(cal, { events: r.events, labels: r.labels, campaigns: r.campaigns, slots: r.slots, loadedFor: profileId, error: '' });
+  Object.assign(cal, { events: r.events, campaigns: r.campaigns, slots: r.slots, loadedFor: profileId, error: '' });
   return Promise.resolve();
 }
 /** The events of a profile, for screens other than Kalendarju (Home, ⌘K). */
@@ -38,9 +37,8 @@ export const eventsFor = (profileId) => store.list(profileId).events;
 /** The planned posts of a profile, for Home. */
 export const slotsFor = (profileId) => store.list(profileId).slots;
 
-export const labelOf = (name) => cal.labels.find((l) => l.name === name);
-export const colorOf = (name) => labelOf(name)?.color || '#7B808A';
-export const isVisible = (name) => !name || labelOf(name)?.visible !== false;
+/** An event's colour is its campaign's; no campaign, neutral grey. */
+export const eventColor = (event) => campaignOf(event.campaign)?.color || '#7B808A';
 
 /** [from, to) days the view needs (month view includes the grey days around the month). */
 export function rangeFor(view, day) {
@@ -88,10 +86,6 @@ export function updateEvent(id, patch) {
 }
 export function removeEvent(id) {
   store.remove(id);
-  load();
-}
-export function setLabels(list) {
-  cal.labels = store.saveLabels(list);
   load();
 }
 
