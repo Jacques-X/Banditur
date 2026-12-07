@@ -35,6 +35,8 @@ async function invoke(cmd, args) {
     case 'cancel_photo_job': mockScan.cancel = true; return null;
     case 'scan_photos': return fakeScan(args);
     case 'photo_preview': return `${args.path.startsWith('/mock-photo/') ? args.path : mockPhotoPath(args.path)}?big`;
+    case 'photo_cache_info': return { bytes: mockCacheBytes, files: mockCacheBytes ? 260 : 0, limit: 1073741824 };
+    case 'photo_cache_clear': { const b = mockCacheBytes; mockCacheBytes = 0; return b; }
     case 'cull_load': return mockCull.get(args?.dir) || '';
     case 'cull_save': mockCull.set(args?.dir, args?.json); return null;
     case 'album_overlay_get': return mockAlbum.set ? '/mock-overlay/overlay.png' : null;
@@ -48,7 +50,7 @@ async function invoke(cmd, args) {
       if (mockQuery.has('nocaps')) throw new Error('Ma hemmx engine installat');
       return { asr: mockWin ? 'ct2' : 'mlx', device: mockWin ? (mockQuery.get('device') || 'cuda') : 'metal', awdjo: !mockQuery.has('noawdjo'), matte: !mockQuery.has('nomatte') };
     case 'allow_folder': console.info('[mock] allow_folder', args?.path); return null;
-    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 13, ui: '5', uiBad: [] };
+    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 16, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();
@@ -160,16 +162,18 @@ function seedMockCalendar() {
 const mockCull = new Map();
 const mockPhotoPath = (p) => `/mock-photo/${(String(p).match(/(\d+)\.[A-Za-z]+$/)?.[1] || '100') - 100}`;
 const mockHex = (n) => n.toString(16).padStart(16, '0');
+let mockCacheBytes = 48_000_000;
 async function fakeScan({ inputDir, source, jobId }) {
   mockScan.cancel = false;
   const ext = source === 'jpg' ? 'JPG' : 'ARW';
   const mask = (1n << 64n) - 1n;
   const dupOf = { 4: 3, 5: 3, 11: 10 };
   const blurry = new Set([7, 15]), dark = new Set([18, 19]);
-  const total = 24;
+  const big = Number(mockQuery.get('photos')) || 0; // ?mock&photos=10000: a big folder for the windowed grid
+  const total = big || 24;
   let count = 0;
   for (let i = 0; i < total; i++) {
-    await delay(45);
+    if (!big || i % 200 === 0) await delay(big ? 5 : 45);
     if (mockScan.cancel) { emit('photo-scan-done', { id: jobId, count, cancelled: true }); return null; }
     const base = dupOf[i] ?? i;
     const hash = ((BigInt(base + 1) * 0x9e3779b97f4a7c15n) & mask) ^ (dupOf[i] ? 1n << BigInt(i) : 0n);

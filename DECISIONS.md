@@ -1034,3 +1034,12 @@ Decided with Jacques (search was very slow).
 ## 2026-12-07 — Update prompt at launch, once per launch, with the release notes
 
 Opening the app now shows a dialog when the launch check finds a newer release (or a staged one): version, the tag's message as bullets, download size, *Aġġorna* / *Aktar tard*. It reuses the existing manifest `notes`, so no new asset and no `CORE_API` change. Asked **once per launch** (the first check that finds something); the 3-hourly checks only light the dot, so a long session is never interrupted. "Aktar tard" is not remembered across launches: the user asked to be told on opening the app. The cost is that every release should have a useful tag message (RELEASE.md).
+
+## 2026-12-07 — Ritratti: a windowed grid, a bounded cache, packs streamed to staging
+
+Requested by Jacques (backlog item "Ritratti large folders and watermark packs").
+- **Window the grid instead of letting the browser skip work.** `content-visibility: auto` still kept one DOM node tree, one image and one SVG-filter definition per photo, which is slow at 10,000. Only the visible rows plus 3 rows of overscan are rendered; columns and a fixed row height come from `gridLayout(width)`, so the same numbers size the spacers and drive keyboard scrolling to rows that are not in the DOM. Trade-off: browser find-in-page does not see unrendered cells, and the cell height is fixed (the name line is one line, truncated). Selection, ranges, culling and undo stay on the full list.
+- **A soft 1 GiB limit, least recently used first.** Thumbnails, previews and measurements are rebuildable, so evicting is safe; the folder on screen is protected, so a single enormous folder may exceed the limit until another is opened. A hard limit would have blanked the grid. A manual *Naddaf* in Settings is the explicit regeneration path.
+- **Packs are streamed to a hidden staging folder, validated there, then swapped in whole.** This replaces holding every PNG of a pack (up to 1 GiB) in memory; the validation, replacement confirmation and atomic installation are unchanged, and the old pack stays untouched until the new one is complete. A preview of a pack costs a temporary copy on disk, removed straight away.
+- Not measured on real hardware: frame times of the windowed grid in the Mac webview, and a real 10,000-RAW scan, were not run (the fixture is the mock scan, `?mock&photos=10000`, and unit tests with 10,000 states).
+

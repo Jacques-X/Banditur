@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount } from './marka/packs.svelte.js';
+  import { photoCache, refreshPhotoCache, clearPhotoCache } from './ritratti/scan.svelte.js';
   import { album, refreshOverlay, pickOverlay, removeOverlay, setStyle } from './ritratti/album.svelte.js';
   import { POSITIONS, TITLE_SIZES } from './ritratti/cover.js';
   import { app, toast, confirm, setTheme, setStudioDark, TOOLS } from '../lib/app.svelte.js';
@@ -26,6 +27,12 @@
   let packsOpen = $state(false);
 
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
+  $effect(() => { if (active && app.settingsSection === 'sistema') untrack(refreshPhotoCache); });
+  async function clearCache() {
+    const freed = await clearPhotoCache();
+    if (freed < 0) toast('Ma stajtx innaddaf il-cache: ix-xogħol tar-ritratti għadu għaddej.', 'warn');
+    else toast(`Il-cache tar-ritratti tnaddfet (${sizeText(freed)}). Tinbena mill-ġdid meta tiftaħ folder.`, 'ok');
+  }
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !album.loaded) untrack(refreshOverlay); });
 
@@ -90,6 +97,14 @@
         {:else}
           <div class="empty">Qed niċċekkja…</div>
         {/each}
+      </div>
+      <div class="card form">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span><strong>Cache tar-ritratti</strong> <span class="muted small">· {photoCache.loaded ? `${sizeText(photoCache.bytes) || '0 MB'} minn massimu ta’ ${sizeText(photoCache.limit)}` : 'qed jgħabbi…'}</span></span>
+          <span class="spacer"></span>
+          <button class="btn sm" type="button" disabled={photoCache.busy || !photoCache.bytes} onclick={clearCache}>Naddaf</button>
+        </div>
+        <p class="muted small">Thumbnails u previews ta’ Ritratti. Dejjem jistgħu jinbnew mill-ġdid mir-ritratti; l-eqdem jitneħħew waħedhom meta tinqabeż il-limitu.</p>
       </div>
       <p class="help">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
 
