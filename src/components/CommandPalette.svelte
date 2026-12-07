@@ -28,6 +28,7 @@
     const out = [
       { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
+      { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
       { title: 'To-do', hint: 'Kalendarju', icon: 'grid', keywords: 'xoghol boards tasks kanban gantt kompiti', rank: 0, run: run(() => openTodo()) },
       ...TOOLS.filter((t) => t.id !== 'awdjo' || awdjoOk()).map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: t.key ? keys(`⌘${t.key}`) : '', keywords: TOOL_WORDS[t.id] ?? '', rank: 0, run: run(() => openTool(t.id)) })),
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
