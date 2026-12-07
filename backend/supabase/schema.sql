@@ -246,7 +246,6 @@ create table if not exists calendar_events (
   profile_id   text not null,
   request_id   text,
   title        text not null check (char_length(title) between 1 and 120),
-  label        text not null default '' check (char_length(label) <= 40),
   all_day      boolean not null default false,
   start_wall   text not null check (start_wall ~ '^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$'),
   end_wall     text not null check (end_wall ~ '^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$' and end_wall > start_wall),
@@ -262,11 +261,6 @@ create table if not exists calendar_events (
 create index if not exists calendar_events_profile on calendar_events(profile_id, start_wall);
 create unique index if not exists calendar_events_request_id on calendar_events(request_id) where request_id is not null;
 
-create table if not exists calendar_settings (
-  id      smallint primary key default 1 check (id = 1),
-  labels  jsonb not null default '[]' check (jsonb_typeof(labels) = 'array')
-);
-
 create or replace function bump_calendar_revision() returns trigger language plpgsql as $$
 begin
   new.revision := old.revision + 1;
@@ -279,11 +273,11 @@ create trigger calendar_events_revision before update on calendar_events
 for each row execute function bump_calendar_revision();
 
 alter table calendar_events enable row level security;
-alter table calendar_settings enable row level security;
 drop policy if exists "calendar_events_service_only" on calendar_events;
 create policy "calendar_events_service_only" on calendar_events for all to service_role using (true) with check (true);
-drop policy if exists "calendar_settings_service_only" on calendar_settings;
-create policy "calendar_settings_service_only" on calendar_settings for all to service_role using (true) with check (true);
+-- Colour labels are gone (campaigns give the colour): see migrations/20261206_drop_labels.sql.
+alter table calendar_events drop column if exists label;
+drop table if exists calendar_settings;
 
 -- ── Campaign planning (20261127_campaigns.sql): campaigns, planned-post slots ──
 create table if not exists calendar_campaigns (
@@ -325,7 +319,6 @@ create table if not exists calendar_slots (
   caption      text not null default '' check (char_length(caption) <= 2200),
   media_url    text not null default '' check (char_length(media_url) <= 500),
   media_name   text not null default '' check (char_length(media_name) <= 120),
-  auto         boolean not null default false,
   revision     integer not null default 0,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
@@ -338,7 +331,7 @@ alter table calendar_slots add column if not exists category text not null defau
 alter table calendar_slots add column if not exists caption text not null default '' check (char_length(caption) <= 2200);
 alter table calendar_slots add column if not exists media_url text not null default '' check (char_length(media_url) <= 500);
 alter table calendar_slots add column if not exists media_name text not null default '' check (char_length(media_name) <= 120);
-alter table calendar_slots add column if not exists auto boolean not null default false;
+alter table calendar_slots drop column if exists auto; -- 20261207_drop_slot_auto.sql
 alter table calendar_slots drop constraint if exists calendar_slots_status_check;
 alter table calendar_slots add constraint calendar_slots_status_check check (status in ('idea', 'draft', 'ready', 'scheduled', 'done'));
 create unique index if not exists calendar_slots_request_id on calendar_slots(request_id) where request_id is not null;

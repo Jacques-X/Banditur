@@ -1,14 +1,13 @@
-// Kalendarju, shared: the committee's events per profile, and one label list for everyone.
+// Kalendarju, shared: the committee's events per profile.
 // Same requests and rules as the desktop's local store (src/views/kalendarju/local-store.js),
 // so the app switches between the two without changing anything else.
 //
-//   GET    /api/events?profile_id=…                 → { events, labels }
+//   GET    /api/events?profile_id=…                 → { events, campaigns, slots }
 //   POST   /api/events  { profile_id, id?, request_id?, …event }      → create (idempotent)
-//   POST   /api/events?type=import { profile_id, events, labels? }    → copy a Mac's calendar up,
+//   POST   /api/events?type=import { profile_id, events, campaigns?, slots? }    → copy a Mac's calendar up,
 //          keeping each event's id (posts and projects point at it); ids already there are skipped
 //   PATCH  /api/events?id=…  { revision?, …fields }   → edit; a stale revision gets 409 + current
 //   DELETE /api/events?id=…                           → deleting twice is fine
-//   PUT    /api/events?type=labels { labels }         → replace the labels; events lose vanished ones
 //
 // Campaign planning (same rules as the Mac, _lib/event-rules.js):
 //   POST   /api/events?type=campaign|slot { profile_id, id?, request_id?, …fields } → create (idempotent)
@@ -22,12 +21,11 @@ import { createClient } from '@supabase/supabase-js';
 import { cors } from './_lib/cors.js';
 import { requireAuth } from './_lib/auth.js';
 import { knownProfileIds } from './_lib/profiles.js';
-import { cleanEvent, cleanLabels, cleanCampaign, cleanSlot, DEFAULT_LABELS, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS, validUuid } from './_lib/event-rules.js';
+import { cleanEvent, cleanCampaign, cleanSlot, MAX_EVENTS, MAX_CAMPAIGNS, MAX_SLOTS, validUuid } from './_lib/event-rules.js';
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE);
 
 const EVENTS = 'calendar_events';
-const SETTINGS = 'calendar_settings';
 const CAMPAIGNS = 'calendar_campaigns';
 const SLOTS = 'calendar_slots';
 const CHANGED = 'L-avveniment inbidel minn xi ħadd ieħor. Erġa’ għabbi l-aħħar verżjoni.';
@@ -56,13 +54,13 @@ function profileOf(value) {
 /** Database row → the shape the app uses (the local store's shape). */
 export const toEvent = (r) => ({
   id: r.id, profile_id: r.profile_id, request_id: r.request_id ?? null, tz: r.tz || 'Europe/Malta',
-  title: r.title, label: r.label || '', allDay: !!r.all_day, start: r.start_wall, end: r.end_wall,
+  title: r.title, allDay: !!r.all_day, start: r.start_wall, end: r.end_wall,
   location: r.location || '', description: r.description || '', repeat: r.repeat ?? null, poster: r.poster ?? null,
   campaign: r.campaign_id || '',
   revision: r.revision ?? 0, created_at: r.created_at, updated_at: r.updated_at,
 });
 const toRow = (e) => ({
-  title: e.title, label: e.label, all_day: e.allDay, start_wall: e.start, end_wall: e.end,
+  title: e.title, all_day: e.allDay, start_wall: e.start, end_wall: e.end,
   location: e.location, description: e.description, repeat: e.repeat, poster: e.poster, campaign_id: e.campaign || null,
 });
 
@@ -79,8 +77,8 @@ export const KINDS = {
   slot: {
     table: SLOTS, max: MAX_SLOTS, many: 'posts ippjanati', gone: 'Il-post ippjanat tneħħa.',
     clean: (b) => { const r = cleanSlot(b); return { item: r.slot, error: r.error }; },
-    toApp: (r) => ({ ...meta(r), title: r.title, day: r.day, time: r.time || '', platforms: r.platforms || [], status: r.status, campaign: r.campaign_id || '', event: r.event_id || '', notes: r.notes || '', post_id: r.post_id || '', owner: r.owner || '', due: r.due || '', category: r.category || '', caption: r.caption || '', media_url: r.media_url || '', media_name: r.media_name || '', auto: r.auto === true }),
-    toRow: (s) => ({ title: s.title, day: s.day, time: s.time, platforms: s.platforms, status: s.status, campaign_id: s.campaign || null, event_id: s.event || null, notes: s.notes, post_id: s.post_id, owner: s.owner, due: s.due, category: s.category, caption: s.caption, media_url: s.media_url, media_name: s.media_name, auto: s.auto }),
+    toApp: (r) => ({ ...meta(r), title: r.title, day: r.day, time: r.time || '', platforms: r.platforms || [], status: r.status, campaign: r.campaign_id || '', event: r.event_id || '', notes: r.notes || '', post_id: r.post_id || '', owner: r.owner || '', due: r.due || '', category: r.category || '', caption: r.caption || '', media_url: r.media_url || '', media_name: r.media_name || '' }),
+    toRow: (s) => ({ title: s.title, day: s.day, time: s.time, platforms: s.platforms, status: s.status, campaign_id: s.campaign || null, event_id: s.event || null, notes: s.notes, post_id: s.post_id, owner: s.owner, due: s.due, category: s.category, caption: s.caption, media_url: s.media_url, media_name: s.media_name }),
     order: 'day',
   },
 };
@@ -89,18 +87,13 @@ export function createEventsHandler(client = sb) {
   const sb = client;
   const byId = (id) => run(sb.from(EVENTS).select('*').eq('id', id).maybeSingle());
 
-  async function labels() {
-    const row = await run(sb.from(SETTINGS).select('*').eq('id', 1).maybeSingle());
-    return Array.isArray(row?.labels) ? row.labels : DEFAULT_LABELS;
-  }
   async function list(profile) {
-    const [rows, l, campaigns, slots] = await Promise.all([
+    const [rows, campaigns, slots] = await Promise.all([
       run(sb.from(EVENTS).select('*').eq('profile_id', profile).order('start_wall', { ascending: true })),
-      labels(),
       run(sb.from(CAMPAIGNS).select('*').eq('profile_id', profile).order('from_day', { ascending: true })),
       run(sb.from(SLOTS).select('*').eq('profile_id', profile).order('day', { ascending: true })),
     ]);
-    return { events: rows.map(toEvent), labels: l, campaigns: campaigns.map(KINDS.campaign.toApp), slots: slots.map(KINDS.slot.toApp) };
+    return { events: rows.map(toEvent), campaigns: campaigns.map(KINDS.campaign.toApp), slots: slots.map(KINDS.slot.toApp) };
   }
 
   // ── Campaigns and slots ──
@@ -214,7 +207,6 @@ export function createEventsHandler(client = sb) {
       imported++;
     }
     await importKind(KINDS.slot, body.slots, 'title');
-    if (Array.isArray(body.labels)) await saveLabels(body.labels, { merge: true });
     return { imported, skipped, bad };
   }
 
@@ -233,30 +225,12 @@ export function createEventsHandler(client = sb) {
     return toEvent(saved);
   }
 
-  async function saveLabels(input, { merge = false } = {}) {
-    // An import adds the Mac's labels to the server's (same name, any case, keeps the server's).
-    const key = (l) => String(l?.name ?? '').trim().toLowerCase();
-    const list = merge
-      ? [...(await labels()), ...(Array.isArray(input) ? input : [])].filter((l, i, all) => key(l) && all.findIndex((x) => key(x) === key(l)) === i)
-      : input;
-    const { labels: clean, error } = cleanLabels(list);
-    if (error) throw new HttpError(400, error);
-    await run(sb.from(SETTINGS).upsert({ id: 1, labels: clean }));
-    if (!merge) {
-      const names = new Set(clean.map((l) => l.name));
-      const stale = (await run(sb.from(EVENTS).select('id,label').neq('label', ''))).filter((r) => r.label && !names.has(r.label));
-      if (stale.length) await run(sb.from(EVENTS).update({ label: '' }).in('id', stale.map((r) => r.id)));
-    }
-    return clean;
-  }
-
   return async function handler(req, res) {
     if (cors(req, res) || requireAuth(req, res)) return;
     const q = req.query || {};
     const body = req.body || {};
     try {
       if (req.method === 'GET') return res.status(200).json(await list(profileOf(q.profile_id)));
-      if (req.method === 'PUT' && q.type === 'labels') return res.status(200).json(await saveLabels(body.labels));
       if (req.method === 'POST' && q.type === 'import') return res.status(200).json(await importAll(body));
       if (q.type === 'campaign' || q.type === 'slot') {
         const K = KINDS[q.type];
@@ -283,7 +257,7 @@ export function createEventsHandler(client = sb) {
       return res.status(405).json({ error: 'Method not allowed' });
     } catch (e) {
       if (e instanceof HttpError) return res.status(e.code).json({ error: e.message, ...e.extra });
-      if (['PGRST205', '42P01', '42703', 'PGRST204'].includes(e.db?.code) || /calendar_(events|settings|campaigns|slots).*(does not exist|schema cache)|could not find the (table|'campaign_id' column)[^']*'?[^']*calendar_|campaign_id/i.test(e.message || ''))
+      if (['PGRST205', '42P01', '42703', 'PGRST204'].includes(e.db?.code) || /calendar_(events|campaigns|slots).*(does not exist|schema cache)|could not find the (table|'campaign_id' column)[^']*'?[^']*calendar_|campaign_id/i.test(e.message || ''))
         return res.status(503).json({ error: 'Il-kalendarju għadu mhux lest fuq is-server: applika l-migrations 20261122_sharing.sql u 20261127_campaigns.sql fuq Supabase.' });
       console.error('[events]', e);
       return res.status(500).json({ error: e.message || 'Server error' });
