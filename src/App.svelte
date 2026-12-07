@@ -5,6 +5,7 @@
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import UpdatePrompt from './components/UpdatePrompt.svelte';
   import { anyModalOpen } from './components/Modal.svelte';
   import { app, go, openTool, openSettings, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
@@ -178,6 +179,7 @@
 </main>
 <Toasts />
 <ConfirmDialog />
+<UpdatePrompt />
 
 <style>
   .dropzone { position: fixed; inset: 52px 0 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
