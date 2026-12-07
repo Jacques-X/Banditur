@@ -25,6 +25,12 @@ export function checkPlatform(platform) {
 
 export const assetsFor = (platform) => ASSETS_BY_PLATFORM[checkPlatform(platform)];
 
+/**
+ * The engine's file list (delta updates, scripts/lib/engine-files.mjs): `engine-files.json` for the Mac,
+ * `engine-files-<platform>.json` for the others. Optional: a release without it is updated with the whole engine zip.
+ */
+export const engineFilesName = (platform) => (checkPlatform(platform) === MAC ? 'engine-files.json' : `engine-files-${platform}.json`);
+
 /** The manifest's file name: `manifest.json` for the Mac (as before), `manifest-<platform>.json` for the others. */
 export const manifestName = (platform) => (checkPlatform(platform) === MAC ? 'manifest.json' : `manifest-${platform}.json`);
 
@@ -60,9 +66,11 @@ export function cleanNotes(text, max = 4000) {
 
 /**
  * The manifest. `files` = { ui, core, engine }, each { bytes, sha256 }; `fingerprints` from pieces.mjs
- * `fingerprintAll()` (only ui, core and engine are used: the model is not part of a release).
+ * `fingerprintAll()` (only ui, core and engine are used: the model is not part of a release). `engineFiles`
+ * ({ bytes, sha256 }, optional) is the engine's file list asset: `pieces.engine.files` points at it (schema stays 1: apps
+ * that do not know the field ignore it and download the zip).
  */
-export function buildManifest({ platform = MAC, version, tag, coreApi, notes = '', fingerprints, files }) {
+export function buildManifest({ platform = MAC, version, tag, coreApi, notes = '', fingerprints, files, engineFiles }) {
   const assets = assetsFor(platform);
   checkTag(tag, version);
   if (fingerprints?.platform && fingerprints.platform !== platform) {
@@ -78,6 +86,11 @@ export function buildManifest({ platform = MAC, version, tag, coreApi, notes = '
     if (!/^[0-9a-f]{64}$/.test(f.sha256 || '')) throw new Error(`The ${piece} checksum is not a SHA-256.`);
     pieces[piece] = { fingerprint, asset: assets[piece], bytes: f.bytes, sha256: f.sha256 };
     if (!SAFE.test(pieces[piece].asset)) throw new Error(`Bad asset name ${pieces[piece].asset}.`);
+  }
+  if (engineFiles) {
+    if (!Number.isInteger(engineFiles.bytes) || engineFiles.bytes <= 0) throw new Error('The engine file list is empty.');
+    if (!/^[0-9a-f]{64}$/.test(engineFiles.sha256 || '')) throw new Error('The engine file list checksum is not a SHA-256.');
+    pieces.engine.files = { asset: engineFilesName(platform), bytes: engineFiles.bytes, sha256: engineFiles.sha256 };
   }
   return { schema: SCHEMA, version, tag, coreApi, notes: cleanNotes(notes), pieces };
 }

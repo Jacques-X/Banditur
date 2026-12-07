@@ -171,6 +171,8 @@ jobs:
           gh release create "$TAG" --draft --verify-tag --title "Banditur $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$TAG" release/ui.zip release/engine.zip release/Banditur.app.zip \
             release/engine-windows-x86_64.zip release/Banditur-setup-windows-x86_64.exe --clobber
+          # The engines' file lists (delta updates; a release can lack them: the app then takes the whole zip).
+          for f in release/engine-files*.json; do if [ -e "$f" ]; then gh release upload "$TAG" "$f" --clobber; fi; done
           # The manifests last of the files: nothing points at an asset that is not there yet.
           gh release upload "$TAG" release/manifest-windows-x86_64.json release/manifest.json --clobber
           gh release edit "$TAG" --draft=false

@@ -232,6 +232,7 @@ checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 name = "banditur"
 version = "2.6.0"
 dependencies = [
+ "flate2",
  "image",
  "kamadak-exif",
  "mozjpeg",

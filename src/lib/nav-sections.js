@@ -1,4 +1,4 @@
-// The toolbar's sections (Soċjali, Backend, Studio). A section's name opens its home page (views/SectionHome.svelte, a card
+// The toolbar's sections (Soċjali, Studio). A section's name opens its home page (views/SectionHome.svelte, a card
 // per page) and, while you are in the section, its pages sit next to the name in the bar. Pure, so it can be
 // tested; the state lives in app.svelte.js, the markup in components/Toolbar.svelte.
 
@@ -6,12 +6,11 @@ export const BACKEND_PAGES = ['website', 'screen'];
 
 /** kind: 'view' → go(id), 'tool' → openTool(id), 'backend' → openBackend(id). `key` is the ⌘ digit, if any. */
 export const SECTIONS = [
-  { id: 'social', label: 'Soċjali', blurb: 'Il-kalendarju, il-posts u l-brand guide', items: [
-    { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', desc: 'Posts, avvenimenti, kampanji u to-do', key: '1' },
+  { id: 'social', label: 'Soċjali', blurb: 'Il-kalendarju, il-pjana, il-posts, il-brand guide, il-website u l-iskrins', items: [
+    { id: 'kalendarju', kind: 'view', label: 'Kalendarju', icon: 'calendar', desc: 'Posts, avvenimenti, kampanji u to-do tal-kalendarju', key: '1' },
+    { id: 'xoghol', kind: 'view', label: 'Pjana', icon: 'grid', desc: 'Boards u Gantt tax-xogħol', key: '2' },
     { id: 'posts', kind: 'tool', label: 'Posts', icon: 'template', desc: 'Awguri, kondoljanzi u oħrajn minn template', key: '4' },
     { id: 'brand', kind: 'view', label: 'Brand guide', icon: 'flag', desc: 'Kuluri, fonts, formats u logos' },
-  ] },
-  { id: 'backend', label: 'Backend', blurb: 'Il-website u l-iskrins', items: [
     { id: 'website', kind: 'backend', label: 'Website', icon: 'link', desc: 'Aħbarijiet, paġni u messaġġi tas-sit' },
     { id: 'screen', kind: 'backend', label: 'Screen', icon: 'grid', desc: 'Kontroll tal-iskrins tal-avviżi' },
   ] },

@@ -14,16 +14,15 @@
   import CampaignForm from './kalendarju/CampaignForm.svelte';
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
-  import Xoghol from './Xoghol.svelte';
-  import { isQueued } from './kalendarju/scheduling.js';
+  import TodoView from './kalendarju/TodoView.svelte';
+  import { isQueued, postNowRequest, submitSchedule } from './kalendarju/scheduling.js';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
   import { MONTHS_SHORT as MS } from '../lib/format.js';
-  import { board as xoghol, load as loadXoghol, addTask } from './xoghol/board.svelte.js';
-  import { sortedColumns } from './xoghol/model.js';
-  import { cal, VIEWS, today, load, openTodo, rangeFor, setView, step, eventColor, createEvent, updateEvent, removeEvent,
-    setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot } from './kalendarju/calendar.svelte.js';
+  import { todosFor, counts, linkFields } from './kalendarju/todos.js';
+  import { cal, VIEWS, today, load, rangeFor, setView, step, eventColor, createEvent, updateEvent, removeEvent,
+    setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot, createTodo, updateTodo, removeTodo } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
   import { keyIntent, autofocus, required } from '../lib/formkeys.js';
@@ -50,7 +49,7 @@
   let formatFilter = $state(ls.get('banditur_cal_format', ''));
   const setFormatFilter = (f) => { formatFilter = formatFilter === f ? '' : f; ls.set('banditur_cal_format', formatFilter); };
   const formatCount = (f) => cal.slots.filter((s) => formatOf(s.category) === f).length;
-  const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done' });
+  const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done', tasks: counts(cal.todos, 'slot', s.id) });
   const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).map(slotItem));
   const eventItems = $derived(
     formatFilter ? [] : occurrences(cal.events.filter((e) => (!filterC || e.campaign === filterC.id)), range[0], range[1]).map((o) => ({
@@ -206,11 +205,22 @@
   const slotFields = (f) => Object.fromEntries(SLOT_FIELDS.map((k) => [k, f[k]]));
   function openSlot(s) { closePanels(); cal.day = s.day; slotForm = { ...s }; slotKey++; }
   function newSlot(day = cal.day) {
+    if (cal.view === 'todo') setView('month'); // the post form lives beside the calendar
     closePanels();
     cal.day = day;
     const ev = occurrences(cal.events, day, addDays(day, 1))[0]?.event;
     slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' };
     slotKey++;
+  }
+  /** "Poste issa": a new post for today; its form has the Poste issa action (refused until the server exists). */
+  function postNowStart() { newSlot(todayStr); }
+  async function postNowSlot(f) {
+    const s = storeSlot(f);
+    if (!s) return;
+    cal.day = s.day;
+    slotForm = null;
+    try { await submitSchedule(postNowRequest(s)); toast('Il-post ippubblikat.', 'ok'); }
+    catch (e) { toast(`Il-post issejvjat, imma ma ppubblikax: ${e.message}`, 'error'); }
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
   function storeSlot(f, extra = {}) {
@@ -232,17 +242,28 @@
       slotForm = null;
     } catch (e) { toast(e.message, 'error'); }
   }
-  /** A card on the To-do board on screen (its first column): the planned post, who, and the ready-by day. */
-  async function cardFromSlot(f) {
-    const s = storeSlot(f);
-    if (!s) return;
-    if (xoghol.profileId !== app.profileId || !xoghol.loaded) await loadXoghol(app.profileId);
-    const cols = sortedColumns(xoghol.columns.filter((c) => c.board_id === xoghol.boardId));
-    if (!cols.length) { toast('Agħmel board fit-tab To-do l-ewwel.', 'warn', { label: 'To-do', onClick: () => openTodo() }); return; }
-    const row = await addTask(cols[0].id, `Post: ${s.title}${s.owner ? ` (${s.owner})` : ''}`, { due_date: dueOf(s) });
-    if (row) toast(`Kard miżjuda f’“${cols[0].title}”.`, 'ok', { label: 'Iftaħ', onClick: () => openTodo() });
+  // ── To-dos ────────────────────────────────────────────────────────────────
+  /** A task tied to a post, event or campaign ('' = general). */
+  function addTodoFor(kind, id, input) {
+    try { createTodo({ ...input, ...linkFields(kind, id) }); } catch (e) { toast(e.message, 'error'); }
   }
-  const usedOwners = $derived([...new Set(cal.slots.map((s) => s.owner).filter(Boolean))].sort());
+  function toggleTodo(t) {
+    try { updateTodo(t.id, { done: !t.done, revision: t.revision }); } catch (e) { toast(e.message, 'error'); }
+  }
+  const removeTodoNow = (t) => deleting('Il-kompitu tneħħa.', () => removeTodo(t.id)).catch((e) => toast(e.message, 'error'));
+  const todoProps = (kind, id) => ({
+    todos: todosFor(cal.todos, kind, id), today: todayStr,
+    onaddtodo: (title) => addTodoFor(kind, id, { title, due: kind === 'slot' ? dueOf(cal.slots.find((s) => s.id === id) || { day: '' }) : kind === 'event' ? dayOf(cal.events.find((e) => e.id === id)?.start || '') : '' }),
+    ontoggletodo: toggleTodo, onremovetodo: removeTodoNow,
+  });
+  /** Open what a task is tied to, in the calendar. */
+  function openTodoTarget(t) {
+    const kind = t.slot ? 'slot' : t.event ? 'event' : t.campaign ? 'campaign' : '';
+    if (kind === 'slot') { const s = cal.slots.find((x) => x.id === t.slot); if (s) { setView('month'); openSlot(s); } }
+    else if (kind === 'event') { const e = cal.events.find((x) => x.id === t.event); if (e) { setView('month'); cal.day = dayOf(e.start); closePanels(); page = e.id; } }
+    else if (kind === 'campaign') { const c = campaignOf(t.campaign); if (c) { setView('month'); openCampaign(c); } }
+  }
+  const usedOwners = $derived([...new Set([...cal.slots, ...cal.todos].map((s) => s.owner).filter(Boolean))].sort());
   const usedTypes = $derived([...new Set(cal.slots.map((s) => s.category).map((c) => (c || '').trim()).filter(Boolean))]);
   // Home asks for a planned post to be opened.
   $effect(() => {
@@ -302,34 +323,41 @@
 <div class="cal">
   <section class="main">
     <div class="head">
+      {#if cal.view !== 'todo'}<h1 class="title" title={title}>{title}</h1>{/if}
+      <div class="seg" role="group" aria-label="Veduta">
+        {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
+      </div>
+      <span class="vdiv" aria-hidden="true"></span>
+      <div class="seg" role="group" aria-label="Xogħol">
+        <button type="button" aria-pressed={cal.view === 'todo'} onclick={() => setView('todo')} title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
+      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ is-server tagħna)"><Icon name="send" size={15} />Poste issa</button>
       {#if cal.view !== 'todo'}
-        <h1 class="title" title={title}>{title}</h1>
+      <div class="filters">
         <div class="nav">
           <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
           <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
           <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
         </div>
-      {/if}
-      <div class="seg" role="group" aria-label="Veduta">
-        {#each VIEWS as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
-      </div>
-      <span class="spacer"></span>
-      {#if cal.campaigns.length && cal.view !== 'todo'}
-        <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
-          <option value="">Kampanji kollha</option>
-          {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-        </select>
-      {/if}
-      {#if cal.view !== 'todo'}
+        {#if cal.campaigns.length}
+          <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
+            <option value="">Kampanji kollha</option>
+            {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+          </select>
+        {/if}
         <div class="seg fmt" role="group" aria-label="Format">
           {#each FORMATS as [f, label]}<button type="button" aria-pressed={formatFilter === f} onclick={() => setFormatFilter(f)} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})"><Icon name={f === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
         </div>
-        <button class="btn primary" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
+        <span class="spacer"></span>
         <button class="btn" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+      </div>
       {/if}
     </div>
     {#if cal.view === 'todo'}
-      <div class="todo"><Xoghol active={active && cal.view === 'todo'} /></div>
+      <div class="todo"><TodoView todos={cal.todos} slots={cal.slots} events={cal.events} campaigns={cal.campaigns} today={todayStr} owners={usedOwners}
+        onadd={(input) => { try { createTodo(input); } catch (e) { toast(e.message, 'error'); } }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
     {:else}
     {#if cal.error}<div class="notice danger" role="status">Il-kalendarju maqsum ma setax jinqara: {cal.error}</div>{/if}
     {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
@@ -350,7 +378,7 @@
   <aside class="side" aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
-        <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onremove={removeSlotNow} oncard={cardFromSlot} onclose={() => (slotForm = null)} />
+        <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onpostnow={postNowSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />
       {/key}
     {:else if campaignForm}
       {#key campKey}
@@ -359,7 +387,7 @@
     {:else if campPageC}
       <CampaignPage campaign={campPageC} slots={cal.slots} events={cal.events} today={todayStr} filtered={cal.campaign === campPageC.id}
         onedit={() => editCampaign(campPageC)} onclose={() => (campPage = '')} onfilter={() => toggleFilter(campPageC.id)}
-        onpick={(d, v) => { goTo(d, v); }} onnewslot={(d) => newSlot(d)} onopenslot={openSlot} />
+        onpick={(d, v) => { goTo(d, v); }} onnewslot={(d) => newSlot(d)} onopenslot={openSlot} {...todoProps('campaign', campPageC.id)} />
     {:else if inspector}
       <form class="insp" onsubmit={(e) => { e.preventDefault(); save(); }}>
         <div class="insp-h"><h2>{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
@@ -400,7 +428,7 @@
         </div>
       </form>
     {:else if pageEvent}
-      <EventPage event={pageEvent} onedit={() => openEdit(pageEvent)} onclose={() => (page = null)} />
+      <EventPage event={pageEvent} onedit={() => openEdit(pageEvent)} onclose={() => (page = null)} {...todoProps('event', pageEvent.id)} />
     {:else}
       <div><div class="muted small">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</div><h2 class="day">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
         {#each campaignsOn(cal.campaigns, cal.day) as c (c.id)}<button class="cchip" type="button" style:--c={c.color} onclick={() => openCampaign(c)}>{c.name}</button>{/each}
@@ -422,7 +450,7 @@
           <button class="ev" type="button" onclick={() => openSlot(s)}>
             <span class="bar" style="background: {slotColor(s)}"></span>
             <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
+            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if counts(cal.todos, 'slot', s.id).open}<span class="pill" title="Kompiti miftuħa">☐ {counts(cal.todos, 'slot', s.id).open}</span>{/if}{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
           </button>
         {:else}
           <p class="muted small">Xejn ippjanat.</p>
@@ -456,11 +484,13 @@
 </div>
 
 <style>
-  .todo { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -20px -16px; border-top: 1px solid var(--line); overflow: hidden; }
+  .todo { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .cal { overflow: hidden; display: flex; gap: 16px; height: 100%; min-height: 0; padding: 16px 20px; }
   .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; min-width: 0; }
   .head > * { flex-shrink: 0; }
+  .vdiv { width: 1px; align-self: stretch; min-height: 22px; background: var(--line); margin: 0 6px; }
+  .filters { flex-basis: 100%; display: flex; align-items: center; gap: 6px; }
   .head .spacer { flex: 1 1 0; min-width: 0; }
   .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }
   .title { font-size: 20px; margin: 0 8px 0 0; width: 176px; flex-shrink: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

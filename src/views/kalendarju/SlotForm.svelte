@@ -9,9 +9,10 @@
   import { missingForSchedule, MISSING_NAMES, scheduleRequest, isQueued, SERVER_READY } from './scheduling.js';
   import { dayOf } from './model.js';
   import { autofocus, required } from '../../lib/formkeys.js';
+  import TodoList from './TodoList.svelte';
 
   // owners / categories: names and types already used, offered while typing.
-  let { value, campaigns, events, owners = [], categories = [], onsave, onremove, oncard, onclose } = $props();
+  let { value, campaigns, events, owners = [], categories = [], onsave, onpostnow, onremove, onclose, todos = [], today = '', onaddtodo, ontoggletodo, onremovetodo } = $props();
 
   // A copy to edit; the parent re-creates this component ({#key}) for another slot.
   let f = $state(untrack(() => ({ ...value, platforms: [...(value.platforms || [])], caption: value.caption || '', media_url: value.media_url || '', media_name: value.media_name || '' })));
@@ -93,10 +94,11 @@
   <p class="sched" class:ok={!missing.length} title={SERVER_READY ? '' : 'L-iskedar jaħdem mas-server (għadu mhux hawn): għalissa xejn ma jintbagħat.'}>
     {#if missing.length}Nieqes: {missing.map((m) => MISSING_NAMES[m]).join(', ')}{:else}<b>{queued ? 'Fil-kju għall-iskeda' : 'Lest għall-iskeda'}</b> · {whenText}{/if}
   </p>
+  {#if !isNew}<TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />{/if}
   <div class="insp-actions">
     <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
+    {#if onpostnow}<button class="btn" type="button" disabled={!!missing.length || !f.title.trim()} title={missing.length ? `Nieqes: ${missing.map((m) => MISSING_NAMES[m]).join(', ')}` : 'Ippubblika issa (jeħtieġ is-server tagħna)'} onclick={() => onpostnow($state.snapshot(f))}><Icon name="send" size={14} />Poste issa</button>{/if}
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
-    {#if f.status !== 'done'}<button class="btn ghost" type="button" onclick={() => oncard($state.snapshot(f))} title="Kard fit-To-do bit-titlu, min jagħmlu u d-data “lest sa”"><Icon name="grid" size={14} />Kard fit-To-do</button>{/if}
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>
 </form>

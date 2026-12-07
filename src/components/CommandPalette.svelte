@@ -11,7 +11,7 @@
   import { cal, eventsFor, today, openTodo } from '../views/kalendarju/calendar.svelte.js';
 
   import { SECTIONS } from '../lib/nav-sections.js';
-  const BACKEND = SECTIONS.find((s) => s.id === 'backend').items;
+  const BACKEND = SECTIONS.flatMap((s) => s.items).filter((i) => i.kind === 'backend');
   const TOOL_WORDS = {
     traskrittura: 'subtitles srt video', murtali: 'murtali fireworks reel', ritratti: 'ritratti photos album marka watermark raw jpg ssortja',
     awdjo: 'awdjo audio speech enhance noise clean ħoss vuci storbju davinci resolve',
@@ -31,7 +31,8 @@
       { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
       { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
-      { title: 'To-do', hint: 'Kalendarju', icon: 'grid', keywords: 'xoghol boards tasks kanban gantt kompiti', rank: 0, run: run(() => openTodo()) },
+      { title: 'To-do', hint: 'Kalendarju', icon: 'calendar', keywords: 'kompiti tasks', rank: 0, run: run(() => openTodo()) },
+      { title: 'Pjana', hint: 'Screen', icon: 'grid', key: '2', keywords: 'xoghol boards tasks kanban gantt', rank: 0, run: run(() => go('xoghol')) },
       ...TOOLS.filter((t) => t.id !== 'awdjo' || awdjoOk()).map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: t.key ? keys(`⌘${t.key}`) : '', keywords: TOOL_WORDS[t.id] ?? '', rank: 0, run: run(() => openTool(t.id)) })),
       ...BACKEND.map((p) => ({ title: p.label, hint: 'Backend', icon: p.icon, keywords: 'backend', rank: 0, run: run(() => openBackend(p.id)) })),
       ...SECTIONS.map((sec) => ({ title: sec.label, hint: `Sezzjoni · ${sec.items.map((i) => i.label).join(', ')}`, icon: 'grid', rank: 0, run: run(() => openSection(sec.id)) })),

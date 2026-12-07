@@ -17,7 +17,7 @@ import { RANGE_TEXT, WINGET_ID, isSupported, realPythonEnv, requirementsFile, ve
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** Packages the release engine must not contain (same list as scripts/build-transcribe-sidecar.sh); Windows also never ships MLX. */
-export const FORBIDDEN_PACKAGES = ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'tokenizers', 'nltk', 'ctc_forced_aligner', 'pyannote'];
+export const FORBIDDEN_PACKAGES = ['torch', 'torchaudio', 'scipy', 'hf_xet', 'transformers', 'tokenizers', 'nltk', 'ctc_forced_aligner', 'pyannote', 'numba', 'llvmlite'];
 /** On Windows faster-whisper needs `tokenizers`, `av` and `huggingface_hub`, so `tokenizers` is allowed there; MLX is never shipped. */
 export const forbiddenFor = (platform = process.platform) => (platform === 'win32'
   ? [...FORBIDDEN_PACKAGES.filter((n) => n !== 'tokenizers'), 'mlx', 'mlx_whisper'] : FORBIDDEN_PACKAGES);
