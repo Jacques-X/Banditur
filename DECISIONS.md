@@ -961,22 +961,35 @@ Decision: no profile switcher, no Settings → Profili, no "Agħżel il-profil" 
 
 CI and release each call one Ubuntu JavaScript test job. The native CI jobs keep their own Vite, Rust, and Python checks on both platforms. CI builds each Windows trial artifact when that piece's inputs change and offers both on manual dispatch. Release still builds both platform packages and verifies the Windows ONNX Runtime CUDA provider before packaging. CI and release use the local builder's Python environment installer so Windows repairs use the same wheel pin.
 
+## 2026-12-07 — Traskrittura undo stores changes, not copies of the transcript
+
+Decided with Jacques (backlog item "Traskrittura editing").
+- Before, every edit cloned all cues for the undo stack (up to 200 steps) and redrew the whole cue list and timeline. On a 3,000-cue transcript one split cost about 17 ms in the model and 200 undo steps held about 570 MB; in the browser a delete took about 470 ms and the heap grew to about 220 MB.
+- Now an undo step is a delta of the cues that changed (`SubtitleDoc`, README → Frontend modules). Ordinary edits pass the range they may change (`EDIT_RANGE`); bulk edits (find & replace, names, articles) pass none and the document is compared before and after, keeping only the span that differs; operations that replace the whole document (re-split, SRT import, passage replacement) keep a full snapshot. Trade-off: a wrong range would corrupt undo silently, so a `verify` mode and a randomised test pin every range, and `moveFirstWordToPrev` now repairs overlaps only next to the edit (it used to touch every cue).
+- The transcript rows and timeline blocks of an edit are patched in place instead of rebuilt, rows use `content-visibility: auto` (rows off screen skip layout; the scrollbar length is an estimate until they are seen), and the capital-letter badge is computed after a 150 ms pause instead of after every edit.
+- The front and behind `.ass` files of the behind-the-speaker export share one prepared caption layout (`prepareAss`); the output is byte-identical to before (tested).
+
 ## 2026-12-06 — Kalendarju is for posts; Xogħol becomes its To-do tab; posts get a caption, a file and a scheduling check
 
 Decided with Jacques.
 - **Posts are the main layer.** A planned post is a deliverable, not an event: solid chip in its campaign's colour, a poster/video icon and shape, events drawn quieter, *Post* the primary button. Poster or video is stored in the existing type text (`category`) instead of a new column, so old data and the content mix keep working; Story is not a suggested type.
 - **No separate to-do list: Xogħol moves into Kalendarju as the To-do tab**, Gantt included (Board / Gantt switch kept). The toolbar's Xogħol tab and key `2` are gone; the stored data (`banditur_xoghol`) is untouched. Trade-off: one place for non-post tasks, but Xogħol is one click deeper.
 - **Notes for the maker vs caption.** `notes` (renamed *Noti għall-maker*) is the brief; the new `caption` is what is published.
-- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand; `auto` records the wish to schedule automatically and does nothing yet. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
+- **Prepared for the server, not scheduling anything.** A post links its finished file as a pasted Drive link (`media_url`; the app has no Drive access until the own server returns). `scheduling.js` says when a post is ready (caption + file + platform), builds the request the scheduler will get, and defaults the time to 07:30. *Skedat* is a new status between *Lest* and *Ippubblikat*, still set by hand. This refines 2026-11-27 ("nothing is scheduled automatically"): still true today.
 - The reference backend's `event-rules.js`, `events.js` and schema got the same fields (`20261206_slot_caption_media.sql`); it is not deployed.
 
 ## 2026-12-07 — The toolbar groups pages into three sideways sections
 
 Decided with Jacques.
-- **Soċjali · Studio · Backend.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Studio = Traskrittura, Murtali, Awdjo, Ritratti, YouTube, Backend = Website + Screen.
+- **Soċjali · Backend · Studio.** Home stays a button; the rest are section names (no arrows) whose pages slide out sideways, inline in the same pill, on hover (150 ms) or click. One section is open at a time. Soċjali = Kalendarju + Posts, Backend = Website + Screen, Studio = Traskrittura, Murtali, Awdjo, Album, YouTube. The order Soċjali · Backend · Studio is Jacques's choice (2026-12-07).
 - **Backend started.** Website and Screen were placeholders; see "Backend pages" below (2026-12-07).
 - **Shortcuts unchanged except ⌘3**, which now opens Traskrittura (it opened the Video part used last when Video was one button). ⌘1, ⌘4, ⌘5, ⌘6 and ⌘K keep their meaning; Murtali, Awdjo and the Backend pages have no digit.
 - **Trade-off:** the pages are one hover away instead of always visible, and the bar's width fit is measured with Studio open, so a narrow window drops to icons a little sooner.
+
+## 2026-12-07 — Ritratti is called Album
+
+Decided with Jacques. Only what the user sees changed: the toolbar page, ⌘K (still found by typing *ritratti*), Home, Settings help, the drop hint, the job title and the docs. The internal id `ritratti`, the file and folder names, the saved cull and cover data and the Rust commands keep the old name, so nothing stored is affected. Older entries above still say Ritratti.
+
 
 ## 2026-12-07 — Backend pages: Website and Screen, built against mock stores
 
@@ -985,6 +998,128 @@ Decided with Jacques.
 - **Neither real API exists.** Each page talks to `views/backend/api.js`; with no address set it uses a mock store kept in localStorage that answers the same paths and shapes (`website-store.js`, `screen-store.js`), the pattern Xogħol and Kalendarju use. Setting an address in Backend → Konnessjoni switches that page to `fetch`.
 - **No user logins** (anyone with the app may use it), but every request carries an app-level key (`X-Banditur-Key`) so the future APIs are not open to the internet. It is a shared secret stored in the app, not real authentication: anyone who extracts it can call the API.
 - **First server calls the app makes** (supersedes "no server calls"); a real connection still needs a Tauri decision (allow the hosts for `fetch`, or send calls through a Rust command to avoid CORS).
+
+## 2026-12-07 — The open page's section stays out; the pressed name stays put
+
+Decided with Jacques after trying the bar. The section holding the current page stays expanded (hovering another one swaps it, and it comes back when the pointer leaves). The name that was hovered or pressed stays under the pointer while the others slide around it; the cost is a small drift when the widest section (Studio) opens near the right-hand buttons, where the bar has no room to keep it exactly still.
+
+
+## 2026-12-06 — Colour labels removed from Kalendarju
+
+Decided with Jacques: "remove labels, they are kampanja now".
+- **A campaign gives the colour.** Events take their campaign's colour (neutral grey without one); the label list, its colour and show/hide toggles, the label picker on events and the Labels section of the side panel are gone, as are `cleanLabels`, `DEFAULT_LABELS` and the server's `PUT ?type=labels`, `calendar_settings` and `calendar_events.label` (migration `20261206_drop_labels.sql`, reference only).
+- **Lossy, on purpose.** The label list (names, colours, visibility) is dropped from the saved calendar the next time anything is saved. An event's old `label` text may stay in the stored row but nothing reads or shows it; no label was turned into a campaign, because a campaign needs a date range a label does not have. Events that were coloured only by a label turn grey until they are added to a campaign.
+- Xogħol's card colours (`TASK_LABELS`) are a different feature and stay.
+
+## 2026-12-07 — No auto-schedule switch: a complete post queues itself
+
+Decided with Jacques ("remove auto-schedule, if all fields full, schedule").
+- The `auto` switch and field are gone (and `calendar_slots.auto`, migration `20261207_drop_slot_auto.sql`, reference only). Filling caption, Drive file and platform (a post always has a day) is the trigger: `isQueued()` in `kalendarju/scheduling.js`.
+- **Still frontend only.** With no server nothing is sent, so a complete post shows as *Fil-kju* but its status stays whatever it was (not *Skedat*): marking it scheduled would claim something that did not happen. When the server exists, `submitSchedule()` is called for queued posts and moves them to *Skedat*. Trade-off: a complete post can no longer be held back by leaving a switch off; to hold one, leave a field empty or keep it out of the day's platforms.
+
+## 2026-12-07 — Brand guide in Soċjali; its files are pasted Drive links
+
+Decided with Jacques (asked for a brand guide with logos, colours, fonts, formats, tone, do/don't and a LUT folder, everything hosted on Google Drive).
+- **A Soċjali page, editable in the app.** Colours, fonts, sizes, tone and do/don't are text kept per profile on this computer (`banditur_brand:<profile>`); placeholders ship as the defaults until the real brand is entered. It is a view (`brand`), no shortcut digit.
+- **Drive by pasted share links, not by integration.** The app has no Drive access until the own server returns (2026-12-06, post files), so each logo, template, font file and the LUT folder holds an https `drive.google.com` / `docs.google.com` link that the app only opens (*Niżżel*). For a file shared as "anyone with the link" it also tries Drive's thumbnail and falls back to a plain card. Replacing a file in Drive needs no release. Links to other hosts are dropped on save.
+- **Not done:** browsing or syncing a Drive folder, downloading into the app, and any link to Murtali (it keeps its one built-in LUT; the LUT pack here is only a folder download). When the server exists the same fields can hold Drive file ids.
+- **Campaign colours are read from Kalendarju**, not copied: they change there.
+
+## 2026-12-07 — YouTube search: no waiting for tools, cached yt-dlp code, warm-up
+
+Decided with Jacques (search was very slow).
+- **A search never waits for the daily yt-dlp update or for Deno.** It uses the app's existing yt-dlp file as is, needs no JavaScript runtime (a flat search is one request), and the due update runs in the background after the search (`update_in_background`). Downloads are unchanged (they still update first and look for Deno).
+- **yt-dlp is unpacked, not imported from the zip.** Python cannot cache bytecode for zip imports, so the whole package was recompiled on every run. `ytdlp_run.py` unpacks the file into `<file>.unpacked` (marker with the file's size and time; a re-downloaded file is unpacked again; unsafe zip paths refused; falls back to the zip). Not measured on the build machine: check one search on the Mac.
+- **Warm-up and cache.** Opening YouTube calls `yt_warm` once per launch (fetch, unpack and load yt-dlp), and searches are remembered per text while the app is open (30). Nothing from this is shown: the screen only says *Qed infittex…*, and the preparing messages of the search are ignored. `CORE_API` 14.
+- Rejected for now: a long-running yt-dlp worker and a direct YouTube request from Rust (bigger, and the Rust option goes against 2026-12-03).
+
+## 2026-12-07 — Media tools: stream the light analysis, reuse the matte video, measure before keeping Awdjo loaded
+
+Decided with Jacques (backlog item "Remaining media work").
+- **Murtali's light curve is streamed.** The picture pass no longer collects every decoded frame (the whole clip's 32×18 frames) before measuring; `LightStream` keeps one piece, the previous frame and one float per frame, and finishes with the same 99th-percentile scaling. Output is identical to the all-at-once calculation, so saved projects and detection do not change.
+- **The matte video is reused when nothing changed.** `matte.json` beside `matte.mp4` records the source key (path, size, mtime), frame count and a digest of the cut-out frames. Equal means reuse, anything else rebuilds. Cheaper than always re-encoding; the cost is one small file per source, and it is dropped with the cache folder.
+- **Awdjo keep-loaded is measured, not shipped.** `ModelCache` (load once, release after an idle time) and `scripts/bench-awdjo-queue.py` exist, but the app still starts one process per file. The MLX and ONNX weights are 39 MB, so the saving may be small next to a long file; it also would need a long-lived Awdjo worker, a changed `awdjo_run` and a `CORE_API` bump, and a held model keeps GPU memory. Revisit with real numbers from a Mac and a Windows GPU. The synthetic clips and the stand-in model say nothing about the real load time.
+
+## 2026-12-07 — Home reads project summaries; Posts drafts keep images as files
+
+- **Home and the lists read summaries, whole records on demand.** `list_projects` returns each project without `data` plus a small `summary` (profile, cue or item count, source path), read from a `<id>.meta.json` cache beside the record; the cache is only a copy and is rebuilt when missing or older than the record. Opening a project calls `read_project`. Trade-off: Traskrittura's saved-session lookup became asynchronous.
+- **A Posts draft's images are files, not data URLs.** The overlay revision is pinned per draft (`overlay-<sha16>.png`, content-named so it verifies itself), so a template edit never changes an existing draft; a photo with no file on disk is copied once as `photo-<sha16>.jpg`; a photo that is a file keeps a reference with size and modification time, checked when the draft is opened. Old drafts open unchanged and convert on their next save.
+- **Portable export follows the option.** The pinned overlay always travels (appearance is not media); a copied photo travels only with *Esporta bil-media*, like any other source file. Before this change a photo without a source file was always inside the JSON, so a no-media export of such a draft now opens without its photo.
+- Unreferenced assets are removed only when a minute old, so a pin written just before its record is saved is never taken away.
+
+## 2026-12-07 — Shared code: one job runner, one list per format, `shared/` for the pure rules
+
+- **One-shot jobs share one runner.** Murtali, Awdjo and the subtitle export had three copies of the same spawn-and-forward loop (`one_shot.rs`). Each tool keeps its own request checks, state and `cancel_*` command and passes a `Contract` for what really differs: the event name, whether events carry the request id, the old-engine text and whether a non-zero exit is reported after `done` (the export always did; the other two never). A job folder is now also removed when the engine fails to start or the export's own files cannot be written. Rejected: one generic job state shared by all tools (Tauri finds state by type, and Murtali, Awdjo and the export must stay independent, so each keeps its own `child` slot).
+- **Format lists exist once.** The RAW extensions are `shared/raw-extensions.json` (interface, Rust converter, folder listing), the Awdjo output containers and sound codecs `sidecar/awdjo-formats.json` (interface, native check, sidecar; bundled by the spec). Both are also fingerprint inputs of the pieces that read them. Rejected: generating Rust or Python source from them (a build step for eight words).
+- **`shared/` holds the pure planning rules.** `malta-time.js`, `event-rules.js` and `task-rules.js` moved out of `backend/api/_lib/`, so the desktop no longer imports from a directory called backend and the reference backend can be left alone or removed without touching the app. The backend now owns `@supabase/supabase-js` (it was a desktop dev dependency only for the backend's tests) and its tests (`npm run test:backend`, a separate CI job). Trade-off: a deployment of `backend/` alone no longer contains these three files; it must ship `shared/` too (README → Cloud API). It is not deployed today.
+- **Saves put in what was saved.** Kalendarju and Xogħol used to re-read and re-copy their whole lists after every save (and Xogħol cloned the whole board before each change). A save now puts the store's answer into the lists; the stores parse their document once per distinct stored text and hand out copies; Xogħol snapshots only the rows a change edits in place and re-reads only after a failed save (Kalendarju re-reads after a removal, which unlinks other rows). Undo still puts the saved localStorage value back and reloads; revision checks and their 409 answers are unchanged (Kalendarju now shows the newer row the error carries). Nothing is polled, so nothing changes behind the screens' backs; an own server that does need a re-read adds it in `refresh()`.
+
+## 2026-12-07 — Update prompt at launch, once per launch, with the release notes
+
+Opening the app now shows a dialog when the launch check finds a newer release (or a staged one): version, the tag's message as bullets, download size, *Aġġorna* / *Aktar tard*. It reuses the existing manifest `notes`, so no new asset and no `CORE_API` change. Asked **once per launch** (the first check that finds something); the 3-hourly checks only light the dot, so a long session is never interrupted. "Aktar tard" is not remembered across launches: the user asked to be told on opening the app. The cost is that every release should have a useful tag message (RELEASE.md).
+
+## 2026-12-07 — Ritratti: a windowed grid, a bounded cache, packs streamed to staging
+
+Requested by Jacques (backlog item "Ritratti large folders and watermark packs").
+- **Window the grid instead of letting the browser skip work.** `content-visibility: auto` still kept one DOM node tree, one image and one SVG-filter definition per photo, which is slow at 10,000. Only the visible rows plus 3 rows of overscan are rendered; columns and a fixed row height come from `gridLayout(width)`, so the same numbers size the spacers and drive keyboard scrolling to rows that are not in the DOM. Trade-off: browser find-in-page does not see unrendered cells, and the cell height is fixed (the name line is one line, truncated). Selection, ranges, culling and undo stay on the full list.
+- **A soft 1 GiB limit, least recently used first.** Thumbnails, previews and measurements are rebuildable, so evicting is safe; the folder on screen is protected, so a single enormous folder may exceed the limit until another is opened. A hard limit would have blanked the grid. A manual *Naddaf* in Settings is the explicit regeneration path.
+- **Packs are streamed to a hidden staging folder, validated there, then swapped in whole.** This replaces holding every PNG of a pack (up to 1 GiB) in memory; the validation, replacement confirmation and atomic installation are unchanged, and the old pack stays untouched until the new one is complete. A preview of a pack costs a temporary copy on disk, removed straight away.
+- Not measured on real hardware: frame times of the windowed grid in the Mac webview, and a real 10,000-RAW scan, were not run (the fixture is the mock scan, `?mock&photos=10000`, and unit tests with 10,000 states).
+
+
+## 2026-12-07 — The Mac engine has no numba, and its onnxruntime is trimmed
+
+- **Audit of v2.6.0's `engine.zip` (205 MB download, 589 MB unpacked).** By download size: `mlx` 80 MB (`mlx.metallib` 215 MB unpacked + `libmlx`; needed), `llvmlite` 40 MB (129 MB unpacked), the bootloader's PYZ 24.6 MB, `imageio_ffmpeg` 22 MB (one ffmpeg), `onnxruntime` 21 MB (matte only), the rest (Python, numpy, pydantic, tiktoken, OpenSSL) about 15 MB. The PYZ held about 10 MB of code nothing runs: sympy (6.1 MB), pygments, mpmath and numba's Python, all pulled in because `collect_all('onnxruntime')` compiles its `transformers`, `tools` and `quantization` sub-packages.
+- **numba goes; a stand-in does its one job.** mlx-whisper imports numba for the word-timing alignment only (`dtw_cpu` and `backtrace`). `sidecar/numba_shim.py` installs a `numba` whose `jit` returns the function and swaps `dtw_cpu` for the same recurrence over anti-diagonals in numpy. Same float32 comparisons in the same order, so the same path and the same word times; `test_numba_shim.py` pins it to the upstream loop and to numba itself on random, tied and all-zero matrices, and a frozen engine built without numba / llvmlite produced identical alignments. Cost: about 50 ms per 100-token × 1,500-frame window (an hour of speech is about 120 windows: about 6 s); numba's own call is 1 ms but compiles on every start. Saves about 40 MB of the download and 129 MB on disk. **Trade-off:** a new mlx-whisper release that uses numba elsewhere would fail at import in the release engine only; the AGENTS.md gotcha says to read `timing.py` first, and the forbidden-package check keeps numba out of the bundle.
+- **onnxruntime keeps its session API only** on the Mac (`add_onnxruntime()` in the spec): sub-packages and data under `transformers`, `tools`, `quantization`, `datasets` are left out, which removes sympy and friends from the PYZ and about 4 MB of files. Windows keeps `collect_all` until it is run on real hardware.
+- **Not done, with the reason.** `mlx/include` and `mlx/share` (3.6 MB unpacked, 0.6 MB zipped) are headers for building extensions, but whether MLX's Metal JIT reads them was not verified, and the gain is below the noise. The pybind `.so` and `libonnxruntime` (76 MB unpacked, 21 MB zipped) are the one real remaining onnxruntime cost: see the next entry.
+
+## 2026-12-07 — Engine files are 95% identical between releases: share them on disk first, deltas later
+
+- **Measured.** v2.4.0 → v2.5.0 → v2.6.0 `engine.zip`: 561 of 589 MB (95%) of the unpacked bytes are byte-identical between consecutive releases (and between 2.4 and 2.6). What changes is `transcribe-bundle` (the 24.8 MB executable holding all Python code), `base_library.zip` (1.4 MB) and a few small files. The engine fingerprint changes with any `sidecar/` edit, so a one-line fix re-downloads 205 MB and keeps two 589 MB trees on disk (the previous one is the rollback).
+- **Cheapest step, Mac only: clone unchanged files on install.** After unpacking `engine/<n>.partial`, replace every file whose size and SHA-256 equal the same path in the previous version with an APFS `clonefile` of it. Each version stays a complete, independent tree (a rollback is still just `installed.json` pointing at `<n-1>`; deleting either never harms the other), and the second tree costs about 28 MB instead of 589. It does not reduce the download. Windows (NTFS) has no clone; hardlinks would also work for read-only engine files but a file touched by antivirus or by a user edit would change both versions, so Windows stays as it is until it can be tested on hardware.
+- **Bigger step: download only the changed files.** Publish `engine-files.json` (path, size, SHA-256) with each release and a per-file asset for the files that differ from the previous release's list (or the whole engine zip as the fallback). The updater would build `<n>.partial` from the previous tree plus the downloaded files, then run the existing `treeHash` check against the manifest, so a mistake can only fall back to the full zip. With the numbers above a typical update would download about 26 MB instead of 205 MB. It needs a manifest schema bump, a release-job change and `CORE_API` agreement, and a per-file asset naming scheme within GitHub's asset-count limits; not started, because it changes the release format and should be its own reviewed change.
+- **Decision for now:** record the numbers; implement neither. Order when picked up: the Mac clone-on-install (small, local, testable), then the delta download. *(Superseded the same day: the delta download was built, see the next entry.)*
+## 2026-12-07 — Mock-only icons stay out of the production build; Montserrat keeps its two copies for now
+
+- `public/icon.png` (used only by the `?mock` photo picker) moved to `src/lib/mock-assets/` and is imported by `lib/mock.js`, which production never loads; the unused `public/icon_invert.png` was deleted. `dist/` and `ui.zip` lose about 170 KB and `public/` holds only the fonts.
+- **Montserrat is still in two places** (`public/fonts` served to the webview, and the Tauri resource `fonts/` that libass reads: 1.5 MB each, about 1 MB zipped). Serving it from one copy means either loading it through the asset protocol (needs `font-src` to allow `asset:`, a `CORE_API` bump so an older core never loads such an interface, and a check that WKWebView accepts the CORS headers of that scheme) or copying it out of the embedded assets for libass at export time. Both need the app run on a Mac and the gain is about 1 MB, so it is left until it can be tested there.
+## 2026-12-07 — To-do is the calendar's task list; Xogħol boards become Pjana
+
+Decided with Jacques ("tasks tied to what is in the Kalendarju; take the board and Gantt somewhere else", "keep to-do, to-do and rename Xogħol to Pjana"). Supersedes the 2026-12-06 move of the Xogħol boards into a Kalendarju To-do tab.
+- **To-do = tasks tied to the calendar.** A small task (title, done, due day, owner, note) with at most one link to a post, event or campaign, or none (*Ġenerali*), stored with the calendar data and validated by `cleanTodo`. It is added inside the post, event and campaign it belongs to and listed together in the Kalendarju To-do tab, grouped by due day; chips and Home show what is open or due. Deleting the target keeps the task, unlinked. Trade-off: two task systems (To-do for calendar work, Pjana boards for everything else); the old "Kard fit-To-do" copy from a post is gone.
+- **Pjana is the old Xogħol, its own page** in Soċjali (`⌘2`), Board and Gantt unchanged. Only the label changed: the view id `xoghol`, `views/xoghol/` and the `banditur_xoghol*` keys stay, so no saved board moves.
+- The reference backend has no to-dos yet (the rules in `shared/event-rules.js` are ready for it).
+
+## 2026-12-07 — The bar follows where you are; a section name opens a home page; no Video tab strip
+
+Decided with Jacques, after using the hover version (the animation stuttered, and what was open depended on timers and earlier pointer moves). **Supersedes** the hover (150 ms), pinned and folded states and the per-frame anchoring in the two entries above.
+- **Deterministic bar.** The section holding the current page (or whose home page is open) shows its pages next to its name; the others are folded. Nothing opens on hover. The layout changes at once and only a short fade and slide is animated.
+- **A section name is a button.** Soċjali and Studio open a home page with a card per page (name, one line, shortcut), so pressing a name never does nothing. ⌘K lists the sections too.
+- **Anchored name, best effort.** The pressed name stays under the pointer by shifting the centred pill once, as far as the bar has room; Studio is wide, so from Home it cannot always be held exactly still.
+- **The Traskrittura | Murtali | Awdjo strip inside the Video screens is gone**: the Studio section does that job. `openTool('video')` and the saved last part stay for old saved state.
+
+## 2026-12-07 — To-do set apart from the calendar views; Post and Poste issa buttons
+
+Decided with Jacques ("a small divider" between To-do and the other views; "creating a post, but then posting. It's only just a button for now").
+- **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
+- **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
+
+## 2026-12-07 — Delta engine updates: fetch changed files by byte range out of the one engine zip
+
+Decided with Jacques ("I want it in the app").
+- **What.** `release-pack.mjs` publishes `engine-files.json` (per platform) listing every engine file with size, SHA-256, mode and its position inside `engine.zip`. The app hashes its installed engine, reuses every file that matches, reads the rest out of the published zip with HTTP `Range` requests and checks the finished folder against the list. A typical update downloads about 26 MB instead of 205 MB (Mac).
+- **Why ranges into the existing zip, not per-file assets.** Per-file assets would mean thousands of uploads per release and a naming scheme for GitHub's asset-count limit; a delta zip per previous version would only help one starting version. The zip is already published and older apps need it, so the list just says where each file sits in it: no second copy of the engine, and any installed version can update from any other.
+- **Decided from the installed files, not from a previous list.** A file is reused only if its size and SHA-256 match, so a damaged or edited installed file heals itself and no history of earlier lists is needed.
+- **Fallback is the old path.** No list, no installed engine, a server that answers a range with 200, a checksum or network failure, a list that does not parse, or a delta that would still fetch 70% of the zip: the partial folder is removed and the whole zip is downloaded and installed exactly as before. A list that cannot be built at release time is a warning, not a failed release.
+- **Rollback unchanged.** The new folder is complete and independent (files are copied, never hard-linked: antivirus or an edit in one version could otherwise change both), installed through the same `<n>.partial` → `<n>` and prune steps, and the previous version stays. On the Mac a copied file over 1 MB uses `cp -c` (an APFS clone), which is the "clone unchanged files" step of the entry above, so the second tree costs little disk; Windows copies plainly (about 1 GB per tree, as before).
+- **Format.** Schema stays 1 and the field is optional, so Macs on older versions ignore it. The list is a separate asset, not part of `manifest.json`, so the manifest older apps read keeps its size.
+- **Trade-offs.** The release publishes one extra small asset per platform and the pack step reads the zip's central directory (plain zips only; zip64 is refused, which is below GitHub's 2 GiB limit anyway). Hashing the installed engine costs a second or two on first check (cached afterwards). Many small range requests are slower than one big download on a poor connection, which is why nearby entries are merged and a delta close to the zip's size is skipped. The Windows path has not run on real hardware (README → Current limitations); the Rust parts are tested on Linux with the real zip format, and the Mac `cp -c` and Windows paths are covered by CI only.
+
+## 2026-12-07 — Website and Screen live in Soċjali; no separate Backend section
+
+Decided with Jacques. The bar is Soċjali and Studio again, as on `main`: Website and Screen (the pages that administer the Każin website and the notice screens) are two more pages of Soċjali, after Brand guide. Their code, mock stores and API client are unchanged (`views/backend/`, `app.view === 'backend'`). **Supersedes** "Backend section" wording in the entries above.
+
 
 ## 2026-12-08 — Website follows the real Każin API; staff sign in
 

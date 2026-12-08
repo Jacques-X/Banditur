@@ -5,21 +5,16 @@
 //   timed event   start/end = 'YYYY-MM-DDTHH:mm'
 //   all-day event start/end = 'YYYY-MM-DD', end exclusive
 
-export const LIMITS = { title: 120, label: 40, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80, caption: 2200, mediaName: 120, mediaUrl: 500 };
+export const LIMITS = { title: 120, location: 120, description: 2000, occurrences: 800, name: 80, goal: 300, owner: 60, category: 80, caption: 2200, mediaName: 120, mediaUrl: 500, todoNotes: 500 };
 export const FREQS = ['daily', 'weekly', 'monthly', 'yearly'];
 export const MAX_EVENTS = 5000;
-export const MAX_LABELS = 30;
 export const MAX_CAMPAIGNS = 200;
 export const MAX_SLOTS = 5000;
+export const MAX_TODOS = 5000;
 /** A planned post's progress: idea → draft → ready → scheduled (handed to the scheduler) → done (published). */
 export const SLOT_STATUSES = ['idea', 'draft', 'ready', 'scheduled', 'done'];
 /** Platforms a slot may name (src/platforms.js holds the full list; this is the server's copy). */
 export const SLOT_PLATFORMS = ['fb', 'ig', 'tt', 'web'];
-export const DEFAULT_LABELS = [
-  { name: 'Festa', color: '#C2410C', visible: true },
-  { name: 'Quddiesa', color: '#0F766E', visible: true },
-  { name: 'Prova', color: '#6D28D9', visible: true },
-];
 
 function dateOk(s) {
   const t = Date.parse(s + 'T00:00:00Z');
@@ -38,10 +33,8 @@ export function cleanEvent(input = {}) {
   const { start, end } = input;
   if (allDay ? !isDate(start) || !isDate(end) : !isWall(start) || !isWall(end)) return { error: 'Agħżel dati u ħinijiet validi.' };
   if (end <= start) return { error: 'It-tmiem irid ikun wara l-bidu.' };
-  const label = String(input.label ?? '').trim();
   const location = String(input.location ?? '').trim();
   const description = String(input.description ?? '').trim();
-  if (label.length > LIMITS.label) return { error: 'Il-label twila wisq.' };
   if (location.length > LIMITS.location) return { error: 'Il-post twil wisq.' };
   if (description.length > LIMITS.description) return { error: 'In-noti twal wisq.' };
   const campaign = linkOf(input.campaign);
@@ -51,7 +44,7 @@ export function cleanEvent(input = {}) {
   // The poster is a Google Drive file kept by its id and name (Drive keeps the file itself).
   const p = input.poster;
   const poster = p && typeof p.id === 'string' && p.id && p.id.length <= 200 ? { id: p.id, name: String(p.name ?? '').slice(0, 200) } : null;
-  return { event: { title, label, allDay, start, end, location, description, repeat, poster, campaign } };
+  return { event: { title, allDay, start, end, location, description, repeat, poster, campaign } };
 }
 
 function cleanRepeat(r, start) {
@@ -98,8 +91,8 @@ export function cleanCampaign(input = {}) {
 // `owner` is who prepares it (a name), `due` the day it must be ready by ('' = its own day),
 // `category` its type (Poster, Video…; the same free text as a post's Kategorija).
 // `notes` are for whoever makes the post; `caption` is the text that goes out with it;
-// `media_url` / `media_name` link the finished poster or video (a Drive link); `auto` asks for it
-// to be scheduled by itself once it has a caption and a file (needs the own server).
+// `media_url` / `media_name` link the finished poster or video (a Drive link). A post with a caption,
+// a file, a platform and a day is queued for scheduling by itself (src/views/kalendarju/scheduling.js).
 /** → { slot } with only the stored fields, or { error } in Maltese. */
 export function cleanSlot(input = {}) {
   const title = String(input.title ?? '').trim();
@@ -131,22 +124,27 @@ export function cleanSlot(input = {}) {
   if (mediaUrl && (mediaUrl.length > LIMITS.mediaUrl || !/^https:\/\/\S+$/.test(mediaUrl))) return { error: 'Il-link tal-fajl irid jibda b’https://.' };
   const mediaName = String(input.media_name ?? '').trim();
   if (mediaName.length > LIMITS.mediaName) return { error: 'L-isem tal-fajl twil wisq.' };
-  const auto = input.auto === true;
-  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName, auto } };
+  return { slot: { title, day: input.day, time, platforms, status, campaign, event, notes, post_id: postId, owner, due, category, caption, media_url: mediaUrl, media_name: mediaName } };
 }
 
-/** The label list: names unique ignoring case, colours #rrggbb. → { labels } or { error }. */
-export function cleanLabels(labels) {
-  if (!Array.isArray(labels) || labels.length > MAX_LABELS) return { error: `Massimu ${MAX_LABELS} labels.` };
-  const seen = new Set(), clean = [];
-  for (const l of labels) {
-    const name = String(l?.name ?? '').trim();
-    if (!name || name.length > LIMITS.label) return { error: 'Isem tal-label mhux validu.' };
-    if (seen.has(name.toLowerCase())) return { error: `Il-label "${name}" teżisti diġà.` };
-    seen.add(name.toLowerCase());
-    clean.push({ name, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#830026', visible: l.visible !== false });
-  }
-  return { labels: clean };
+// ── To-dos ───────────────────────────────────────────────────────────────────
+// A task for the calendar: a title, done or not, an optional due day, and a link to at most one
+// post (slot), event or campaign. No link = a general task. `owner` is a name, like a post's.
+/** → { todo } with only the stored fields, or { error } in Maltese. */
+export function cleanTodo(input = {}) {
+  const title = String(input.title ?? '').trim();
+  if (!title) return { error: 'It-titlu huwa meħtieġ.' };
+  if (title.length > LIMITS.title) return { error: `It-titlu twil wisq (massimu ${LIMITS.title}).` };
+  const due = String(input.due ?? '');
+  if (due && !isDate(due)) return { error: 'Id-data mhix valida.' };
+  const slot = linkOf(input.slot), event = linkOf(input.event), campaign = linkOf(input.campaign);
+  if (slot === false || event === false || campaign === false) return { error: 'Il-link mhux validu.' };
+  if ([slot, event, campaign].filter(Boolean).length > 1) return { error: 'Kompitu jista’ jkollu link wieħed biss.' };
+  const owner = String(input.owner ?? '').trim();
+  if (owner.length > LIMITS.owner) return { error: 'L-isem twil wisq.' };
+  const notes = String(input.notes ?? '').trim();
+  if (notes.length > LIMITS.todoNotes) return { error: 'In-noti twal wisq.' };
+  return { todo: { title, done: input.done === true, due, slot, event, campaign, owner, notes } };
 }
 
 export const validUuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);

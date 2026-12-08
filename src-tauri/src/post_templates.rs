@@ -133,12 +133,17 @@ pub(crate) fn list_post_templates(app: AppHandle) -> Result<Vec<Value>, String> 
     Ok(out)
 }
 
+/// The bytes of a template's current `overlay.png` (a draft pins a copy of them).
+pub(crate) fn read_overlay(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
+    let path = template_dir(app, id)?.join("overlay.png");
+    std::fs::read(&path).map_err(|e| format!("Ma setax naqra l-overlay: {e}"))
+}
+
 /// The overlay as a `data:` URL. A data URL never taints the canvas, so the
 /// finished image can be exported (an `asset://` image would block `toBlob`).
 #[tauri::command]
 pub(crate) fn get_post_template_overlay(app: AppHandle, id: String) -> Result<String, String> {
-    let path = template_dir(&app, &id)?.join("overlay.png");
-    let bytes = std::fs::read(&path).map_err(|e| format!("Ma setax naqra l-overlay: {e}"))?;
+    let bytes = read_overlay(&app, &id)?;
     Ok(format!("data:image/png;base64,{}", base64(&bytes)))
 }
 

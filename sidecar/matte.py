@@ -278,6 +278,31 @@ def _decode(ffmpeg, path, i0, i1, proc_holder, cancelled):
         proc.wait()
 
 
+def coverage_meta(key, total, frames):
+    """What a finished matte.mp4 was built from: the source's cache key (path, size, mtime), its length in
+    frames and exactly which frames were cut out."""
+    digest = hashlib.sha1(",".join(str(i) for i in frames).encode("ascii")).hexdigest()
+    return {"key": key, "fps": FPS, "size": SIZE, "total": int(total), "count": len(frames), "frames": digest}
+
+
+def video_is_current(video, meta_path, meta):
+    """True when `video` exists and its recorded identity and coverage equal `meta`."""
+    try:
+        if not os.path.isfile(video) or os.path.getsize(video) == 0:
+            return False
+        with open(meta_path, encoding="utf-8") as f:
+            return json.load(f) == meta
+    except (OSError, ValueError):
+        return False
+
+
+def write_meta(meta_path, meta):
+    tmp = meta_path + ".part"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+    os.replace(tmp, meta_path)
+
+
 def build_video(ffmpeg, frames_dir, total, out, proc_holder, cancelled):
     """matte.mp4: grey, FPS, `total` frames, black where no frame was cut out."""
     import numpy as np
@@ -416,10 +441,15 @@ def run_matte(job_path, find_ffmpeg, segmenter=None, emit=_emit):
         emit({"type": "status", "message": "Qed nagħmel il-matte…"})
         total = max(1, int(math.ceil(dur * FPS))) if dur else max(i1 for _, i1 in spans)
         video = os.path.join(frames_dir, "matte.mp4")
-        if not build_video(ffmpeg, frames_dir, total, video, current, cancelled):
-            emit({"type": "cancelled"})
-            return 0
         frames = sorted(int(n[:-4]) for n in os.listdir(frames_dir) if n.endswith(".png") and n[:-4].isdigit())
+        meta, meta_path = coverage_meta(key, total, frames), os.path.join(frames_dir, "matte.json")
+        if not video_is_current(video, meta_path, meta):
+            if os.path.exists(meta_path):
+                os.remove(meta_path)        # never leave a record that no longer describes the video
+            if not build_video(ffmpeg, frames_dir, total, video, current, cancelled):
+                emit({"type": "cancelled"})
+                return 0
+            write_meta(meta_path, meta)
         emit({"type": "progress", "value": 100})
         emit({"type": "done", "dir": frames_dir, "video": video, "fps": FPS, "size": SIZE, "frames": frames})
         return 0

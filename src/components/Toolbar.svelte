@@ -1,7 +1,7 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
-  import { app, go, openTool, openBackend, openSettings } from '../lib/app.svelte.js';
+  import { app, openTool, openSection, openPage, openSettings } from '../lib/app.svelte.js';
   import { SECTIONS, itemActive, activeSection } from '../lib/nav-sections.js';
   import { awdjoOk } from '../lib/capabilities.svelte.js';
   import { keys, isMac } from '../lib/platform.js';
@@ -13,74 +13,63 @@
   // A dot on the Settings button while commits wait on GitHub or an update was built but not installed.
   const update = $derived(needsAttention(upd.status) && !upd.running);
 
-  // Three sections (lib/nav-sections.js). Only the names show; hovering (after a short delay) or clicking a name
-  // slides its pages out sideways, inline in the bar. One section is open at a time. Awdjo only shows when this engine has it.
+  // Two sections (lib/nav-sections.js). A name opens the section's home page (a card per page). While you are in a
+  // section (on one of its pages or its home page) its pages sit next to its name; the other names are folded. So the
+  // bar is a plain function of where you are, with no hover or timer state. Awdjo only shows when this engine has it.
   const sections = $derived(SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== 'awdjo' || awdjoOk()) })));
-  const here = $derived(activeSection(app));
+  const shown = $derived(activeSection(app));
+  const widest = $derived(sections.reduce((w, s) => (s.items.length > w.items.length ? s : w), sections[0]).id);
+  let probe = $state(false);     // while measuring, the widest section is drawn open
 
-  let open = $state(null);       // the section whose pages are out
-  let pinned = $state(false);    // opened by a click or the keyboard: stays until Esc, a pick, an outside click or the same name again
-  let probe = $state(false);     // while measuring, Studio (the widest) is drawn open
-  let openTimer, closeTimer;
-  const HOVER_OPEN = 150, HOVER_CLOSE = 300;
-  const stopTimers = () => { clearTimeout(openTimer); clearTimeout(closeTimer); };
-  function hoverIn(id) {
-    clearTimeout(closeTimer);
-    if (open === id) return;
-    clearTimeout(openTimer);
-    if (pinned) return;          // a pinned section stays until the user closes it
-    openTimer = setTimeout(() => { open = id; }, open ? 0 : HOVER_OPEN);
+  // The pill is centred, so a section opening or folding would move the name the user just pressed. Instead that
+  // name stays where it is and the rest of the bar moves around it: the pill is shifted by the difference, once,
+  // and glides back to the centre when the pointer leaves the bar. (Changes that did not start with a press on a
+  // name, such as ⌘3, recentre at once.) The shift is clamped so the pill never touches the app name or the buttons at the right.
+  let shift = $state(0);
+  let recentring = $state(false);
+  let anchor = null;             // { id, x0 }: the name pressed and where its left edge was
+  let leaveTimer;
+  function limits() {
+    const r = navEl.getBoundingClientRect();
+    const natural = r.left - shift;
+    const brandRight = leftEl.lastElementChild?.getBoundingClientRect().right ?? 0;
+    const rightLeft = rightEl.firstElementChild?.getBoundingClientRect().left ?? barEl.clientWidth;
+    return [Math.min(0, brandRight + 14 - natural), Math.max(0, rightLeft - 14 - (natural + r.width))];
   }
-  function hoverOut() {
-    clearTimeout(openTimer);
-    if (pinned) return;
-    clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => { open = null; }, HOVER_CLOSE);
+  function pressName(id) {
+    anchor = { id, x0: navEl.querySelector(`[data-head="${id}"]`)?.getBoundingClientRect().left };
+    if (anchor.x0 === undefined) anchor = null;
+    openSection(id);
+    // Same section again: nothing changes, so nothing will settle the anchor.
+    tick().then(() => { anchor = null; });
   }
-  function close(refocus = false) {
-    stopTimers();
-    const was = open;
-    open = null; pinned = false;
-    if (refocus && was) navEl?.querySelector(`[data-head="${was}"]`)?.focus();
-  }
-  function toggle(id) {
-    stopTimers();
-    if (open === id && pinned) { open = null; pinned = false; }
-    else { open = id; pinned = true; }
-  }
-  function pick(item) {
-    close();
-    if (item.kind === 'view') go(item.id);
-    else if (item.kind === 'tool') openTool(item.id);
-    else openBackend(item.id);
-  }
-  /** Keyboard: → on a name opens its section and moves in; ← / → walk the pages; Esc folds and returns to the name. */
-  function navkey(e) {
-    if (e.key === 'Escape' && open) { e.preventDefault(); close(true); return; }
-    const t = e.target;
-    const sec = t.closest?.('[data-sec]')?.dataset.sec;
-    if (!sec) return;
-    if (t.dataset.head && e.key === 'ArrowRight') {
-      e.preventDefault(); open = sec; pinned = true;
-      tick().then(() => navEl.querySelector(`[data-sec="${sec}"] .kids .tab`)?.focus());
-    } else if (t.closest('.kids') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-      e.preventDefault();
-      const all = [...navEl.querySelectorAll(`[data-sec="${sec}"] .kids .tab`)];
-      const i = all.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1);
-      if (i < 0) close(true); else all[Math.min(i, all.length - 1)]?.focus();
-    }
-  }
-  function outside(e) { if (open && !navEl?.contains(e.target)) close(); }
-  function focusout(e) { if (pinned && open && !navEl?.contains(e.relatedTarget)) close(); }
+  $effect(() => {
+    shown;                       // runs after the DOM shows the new section
+    untrack(() => {
+      if (!navEl) return;
+      if (anchor) {
+        const head = navEl.querySelector(`[data-head="${anchor.id}"]`);
+        if (head) {
+          const [lo, hi] = limits();
+          recentring = false;
+          shift = Math.min(Math.max(shift + anchor.x0 - head.getBoundingClientRect().left, lo), hi);
+        }
+        anchor = null;
+      } else { recentring = true; shift = 0; }
+    });
+  });
+  const pointerIn = () => clearTimeout(leaveTimer);
+  const pointerOut = () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(() => { recentring = true; shift = 0; }, 500); };
 
   // The tabs sit in the middle, so they fit when they are no wider than the bar minus twice the
-  // wider side. Try icon + label, then label only, then icon only, and keep the first that fits (the section names always show; only their pages fold).
+  // wider side. Try icon + label, then label only, then icon only, and keep the first that fits (the section names always show; only the pages of the other sections fold).
   let mode = $state('full');
   let barEl = $state(), navEl = $state(), leftEl = $state(), rightEl = $state();
   const sideWidth = (el) => [...el.children].reduce((w, c) => w + c.getBoundingClientRect().width, 0) + 14 * Math.max(0, el.children.length - 1);
   async function fit() {
     if (!barEl || !navEl) return;
-    probe = true;                // measure with Studio open: the widest the pill gets
+    shift = 0; recentring = false;
+    probe = true;                // measure with the widest section open
     for (const m of ['full', 'text', 'icon']) {
       mode = m;
       await tick();
@@ -92,15 +81,13 @@
   onMount(() => {
     const ro = new ResizeObserver(() => fit());
     ro.observe(barEl);
-    return () => { ro.disconnect(); stopTimers(); };
+    return () => { ro.disconnect(); clearTimeout(leaveTimer); };
   });
 </script>
 
 
 <!-- macOS: an overlay title bar, so this bar is the drag region and leaves room for the traffic lights.
      Windows: a native title bar sits above (no drag region, no spacer; CSS [data-os=windows]). -->
-<svelte:window onpointerdown={outside} />
-
 <header class="bar" data-tauri-drag-region={drag} bind:this={barEl}>
   <div class="side-l" data-tauri-drag-region={drag} bind:this={leftEl}>
     <div class="lights" data-tauri-drag-region={drag} aria-hidden="true"></div>
@@ -108,26 +95,28 @@
     <span class="brand" data-tauri-drag-region={drag}><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
   </div>
 
-  <nav class="tabs {mode}" aria-label="Navigazzjoni" bind:this={navEl} onkeydown={navkey} onfocusout={focusout}>
+  <nav class="tabs {mode}" class:recentring style:transform={shift ? `translateX(${shift}px)` : undefined} aria-label="Navigazzjoni" bind:this={navEl}
+       onpointerenter={pointerIn} onpointerleave={pointerOut}>
     <button type="button" class="tab home-tab" aria-current={app.view === 'home' ? 'page' : undefined}
             title="Home (0)" aria-label="Home" onclick={() => openTool(null)}>
       <Icon name="home" size={16} />
     </button>
     {#each sections as sec (sec.id)}
-      {@const isOpen = open === sec.id || (probe && sec.id === 'studio')}
+      {@const isOpen = shown === sec.id || (probe && sec.id === widest)}
       <span class="sep" aria-hidden="true"></span>
-      <div class="sec" class:open={isOpen} class:probe data-sec={sec.id} role="group" aria-label={sec.label}
-           onpointerenter={() => hoverIn(sec.id)} onpointerleave={hoverOut}>
-        <button type="button" class="tab head" data-head={sec.id} data-active={here === sec.id ? '' : undefined}
-                aria-expanded={isOpen} aria-controls="kids-{sec.id}" onclick={() => toggle(sec.id)}>{sec.label}</button>
-        <div class="kids-wrap"><div class="kids" id="kids-{sec.id}" inert={!isOpen}>
-          {#each sec.items as t (t.id)}
-            <button type="button" class="tab item" aria-current={itemActive(t, app) ? 'page' : undefined}
-                    title={t.key ? `${t.label} (${keys('⌘' + t.key)})` : t.label} aria-label={t.label} onclick={() => pick(t)}>
-              <Icon name={t.icon} size={16} cls="ti" /><span class="lbl">{t.label}</span>
-            </button>
-          {/each}
-        </div></div>
+      <div class="sec" class:open={isOpen} data-sec={sec.id} role="group" aria-label={sec.label}>
+        <button type="button" class="tab head" data-head={sec.id} aria-current={app.view === 'section' && app.section === sec.id ? 'page' : undefined}
+                title="{sec.label}: {sec.items.map((i) => i.label).join(', ')}" onclick={() => pressName(sec.id)}>{sec.label}</button>
+        {#if isOpen}
+          <div class="kids">
+            {#each sec.items as t (t.id)}
+              <button type="button" class="tab item" aria-current={itemActive(t, app) ? 'page' : undefined}
+                      title={t.key ? `${t.label} (${keys('⌘' + t.key)})` : t.label} aria-label={t.label} onclick={() => openPage(t)}>
+                <Icon name={t.icon} size={16} cls="ti" /><span class="lbl">{t.label}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/each}
   </nav>
@@ -157,6 +146,7 @@
   .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
   .side-l { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .side-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .tabs.recentring { transition: transform .18s ease; }
   .tabs { display: flex; align-items: center; background: var(--track); border-radius: 9px; padding: 3px; }
   .tab {
     display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px;
@@ -169,19 +159,17 @@
   .tabs.icon .lbl { display: none; }
   .tabs.text .tab.item { padding: 0 10px; }
   .tabs.icon .tab.item { padding: 0 9px; }
-  /* A section: its name, and its pages in a wrapper that grows from 0 to its natural width (grid 0fr → 1fr). */
-  .sec { display: flex; align-items: center; border-radius: 7px; transition: background .15s, box-shadow .15s; }
+  /* A section: its name, and (while you are in it) its pages in a card next to the name. Layout changes at once;
+     only opacity and a small slide are animated, so nothing is measured or re-flowed during the animation. */
+  .sec { display: flex; align-items: center; border-radius: 7px; }
   .sec.open { background: var(--card); box-shadow: var(--shadow-sm); }
-  .kids-wrap { display: grid; grid-template-columns: 0fr; transition: grid-template-columns .18s ease; }
-  .sec.open .kids-wrap { grid-template-columns: 1fr; }
-  .kids { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .18s; }
-  .sec.open .kids { visibility: visible; transition-delay: 0s; }
-  .sec.open .kids::before { content: ''; align-self: stretch; width: 1px; margin: 4px 2px 4px 0; background: var(--line); flex-shrink: 0; }
   .sec.open .head { color: var(--fg); font-weight: 600; }
-  .sec.probe .kids-wrap, .sec.probe .kids { transition: none; }
-  .head[data-active] { box-shadow: inset 0 -2px 0 var(--accent); }
-  .sec.open .head[data-active] { box-shadow: none; }
-  @media (prefers-reduced-motion: reduce) { .kids-wrap, .kids, .sec { transition: none; } }
+  .head { cursor: pointer; }
+  .head:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  .kids { display: flex; align-items: center; gap: 2px; animation: kids-in .16s ease-out; }
+  .kids::before { content: ''; align-self: stretch; width: 1px; margin: 4px 2px 4px 0; background: var(--line); flex-shrink: 0; }
+  @keyframes kids-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .kids { animation: none; } .tabs.recentring { transition: none; } }
   .tab:hover { color: var(--fg); }
   .tab[aria-current="page"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent); }
   :global(:root[data-theme="dark"]) .tab[aria-current="page"] { background: #33363E; }

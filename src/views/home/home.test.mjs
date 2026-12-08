@@ -14,8 +14,8 @@ test('resumeCards: newest first, max 3, no events, only this profile', () => {
     { id: 'b', kind: 'fireworks', name: 'B', savedAt: 4 },
     { id: 'c', kind: 'post', name: 'C', savedAt: 3 },
     { id: 'd', kind: 'event', name: 'D', savedAt: 9 },
-    { id: 'e', kind: 'subtitles', name: 'E', savedAt: 5, data: { profileId: 'other' } },
-    { id: 'f', kind: 'subtitles', name: 'F', savedAt: 2, data: { profileId: 'me' } },
+    { id: 'e', kind: 'subtitles', name: 'E', savedAt: 5, summary: { profileId: 'other' } },
+    { id: 'f', kind: 'subtitles', name: 'F', savedAt: 2, summary: { profileId: 'me' } },
   ];
   const cards = resumeCards(items, 'me');
   assert.deepEqual(cards.map((c) => c.project.id), ['b', 'c', 'f']);

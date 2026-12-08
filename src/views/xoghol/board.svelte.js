@@ -86,12 +86,17 @@ function putColumn(row) {
   else board.columns.push(row);
 }
 
-/** Run a save; on failure restore the snapshot, explain, and re-read the board. */
+/**
+ * Run a save. A save that worked has already put its answer into the lists (`putTask`, `putRow`), so nothing is
+ * read back. On failure restore the snapshot, explain, and re-read the board once the last save has ended.
+ */
+let failed = false;
 async function write(run, snapshot) {
   pending++;
   try {
     return await run();
   } catch (e) {
+    failed = true;
     if (snapshot) {
       board.tasks = snapshot.tasks;
       board.columns = snapshot.columns;
@@ -102,10 +107,19 @@ async function write(run, snapshot) {
     return null;
   } finally {
     pending--;
-    if (!pending) refresh();
+    if (!pending && failed) { failed = false; refresh(); }
   }
 }
-const snap = () => ({ tasks: clone(board.tasks), columns: clone(board.columns), boards: clone(board.boards) });
+/**
+ * What to put back if a save fails: the three lists as they are now. Rows that the change edits in place (`touched`
+ * ids) are copied; every other row is shared, because nothing edits it, so a board of hundreds of cards is not
+ * copied for each drag or tick.
+ */
+function snap(...touched) {
+  const ids = new Set(touched);
+  const keep = (list) => list.map((x) => (ids.has(x.id) ? clone(x) : x));
+  return { tasks: keep(board.tasks), columns: keep(board.columns), boards: keep(board.boards) };
+}
 
 // ── Cards ──────────────────────────────────────────────────────────────────
 /** `extra`: optional start_date / due_date for a card made from the Gantt view. */
@@ -135,7 +149,7 @@ export function addTask(columnId, title, extra = {}) {
 export function moveTask(taskId, columnId, index) {
   if (isTemp(taskId)) return;
   const updates = planMove(board.tasks, taskId, columnId, index);
-  const before = snap();
+  const before = snap(...updates.map((u) => u.id));
   for (const u of updates) {
     const t = board.tasks.find((x) => x.id === u.id);
     if (t) Object.assign(t, { column_id: u.column_id, position: u.position });
@@ -154,7 +168,7 @@ export function moveTask(taskId, columnId, index) {
 /** Tick or untick one checklist item (straight from the card). */
 export function toggleItem(taskId, itemId, done) {
   if (isTemp(taskId)) return;
-  const before = snap();
+  const before = snap(taskId);
   const t = board.tasks.find((x) => x.id === taskId);
   const item = t?.checklist?.find((x) => x.id === itemId);
   if (!item) return;
@@ -195,7 +209,7 @@ export function setDates(taskId, { start_date, due_date }) {
   if (isTemp(taskId)) return;
   const t = board.tasks.find((x) => x.id === taskId);
   if (!t || (t.start_date === start_date && t.due_date === due_date)) return;
-  const before = snap();
+  const before = snap(taskId);
   Object.assign(t, { start_date, due_date });
   return write(async () => {
     putTask(await api('/api/tasks', { method: 'PATCH', query: { id: taskId }, body: { start_date, due_date } }));
@@ -208,7 +222,7 @@ export function addStep(taskId, text, { start_date = null, due_date = null } = {
   const clean = String(text || '').trim();
   if (!t || isTemp(taskId) || !clean) return;
   if ((t.checklist || []).length >= TASK_LIMITS.items) { toast(`Massimu ${TASK_LIMITS.items} punt.`, 'error'); return; }
-  const before = snap();
+  const before = snap(taskId);
   t.checklist = [...(t.checklist || []), { id: itemId(), text: clean, done: false, ...(start_date ? { start_date } : {}), ...(due_date ? { due_date } : {}) }];
   const checklist = t.checklist.map((x) => ({ ...x }));
   return write(async () => {
@@ -222,7 +236,7 @@ export function setStepDates(taskId, itemId, { start_date, due_date }) {
   const t = board.tasks.find((x) => x.id === taskId);
   const item = t?.checklist?.find((x) => x.id === itemId);
   if (!item || (item.start_date === start_date && item.due_date === due_date)) return;
-  const before = snap();
+  const before = snap(taskId);
   Object.assign(item, { start_date, due_date });
   const checklist = t.checklist.map((x) => ({ ...x }));
   return write(async () => {
@@ -292,7 +306,7 @@ export function rename(type, id, title) {
   const text = title.trim();
   const row = board[LISTS[type]].find((x) => x.id === id);
   if (!text || !row || row.title === text || isTemp(id)) return;
-  const before = snap();
+  const before = snap(id);
   row.title = text;
   return write(async () => {
     putRow(type, await api('/api/tasks', { method: 'PATCH', query: { type, id }, body: { title: text } }));
@@ -313,7 +327,7 @@ export function shift(type, id, dir) {
   const plan = position === null
     ? (() => { const order = [...others]; order.splice(j, 0, me); return order.map((x, k) => ({ id: x.id, position: (k + 1) * 1024 })); })()
     : [{ id, position }];
-  const before = snap();
+  const before = snap(...plan.map((u) => u.id));
   for (const u of plan) all.find((x) => x.id === u.id).position = u.position;
   return write(async () => {
     for (const u of plan)

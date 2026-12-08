@@ -2,6 +2,7 @@
 //   npm run dev → http://127.0.0.1:5173/?mock
 // Never imported by the production build (see main.js).
 
+import mockIcon from './mock-assets/icon.png';
 import { setMock } from './tauri.js';
 
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -35,6 +36,8 @@ async function invoke(cmd, args) {
     case 'cancel_photo_job': mockScan.cancel = true; return null;
     case 'scan_photos': return fakeScan(args);
     case 'photo_preview': return `${args.path.startsWith('/mock-photo/') ? args.path : mockPhotoPath(args.path)}?big`;
+    case 'photo_cache_info': return { bytes: mockCacheBytes, files: mockCacheBytes ? 260 : 0, limit: 1073741824 };
+    case 'photo_cache_clear': { const b = mockCacheBytes; mockCacheBytes = 0; return b; }
     case 'cull_load': return mockCull.get(args?.dir) || '';
     case 'cull_save': mockCull.set(args?.dir, args?.json); return null;
     case 'album_overlay_get': return mockAlbum.set ? '/mock-overlay/overlay.png' : null;
@@ -48,7 +51,7 @@ async function invoke(cmd, args) {
       if (mockQuery.has('nocaps')) throw new Error('Ma hemmx engine installat');
       return { asr: mockWin ? 'ct2' : 'mlx', device: mockWin ? (mockQuery.get('device') || 'cuda') : 'metal', awdjo: !mockQuery.has('noawdjo'), matte: !mockQuery.has('nomatte') };
     case 'allow_folder': console.info('[mock] allow_folder', args?.path); return null;
-    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 13, ui: '5', uiBad: [] };
+    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 16, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();
@@ -63,9 +66,11 @@ async function invoke(cmd, args) {
     case 'process_images': return fakeRun('done', { processed: 212, failed: 2, duplicates: 0, output_dir: args.outputDir, elapsed_ms: 9000 });
     case 'convert_raw_batch': return fakeRun('raw-done', { converted: 96, skipped: 2, output_dir: args.outputDir, elapsed_ms: 4000 });
     case 'yt_download': return fakeYt(args);
+    case 'yt_warm': return null;
     case 'yt_search': return /^xejn/i.test(args?.query || '') ? [] : mockSongs(args?.query || '', args?.limit ?? 5);
     case 'process_video': fakeTranscribe(args?.requestId); return args?.requestId || 'req-mock';
     case 'cancel_transcribe': return null;
+    case 'file_fingerprint': return { size: 1_200_000, mtimeMs: 1_700_000_000_000 };
     case 'fireworks_fingerprint': return { size: 4_200_000_000, mtimeMs: 1_700_000_000_000 };
     case 'analyse_fireworks': fakeAnalyse(args?.requestId); return null;
     case 'fireworks_thumbs': setTimeout(() => emit('fireworks-update', { type: 'done', files: (args?.times || []).map(() => null), id: args?.requestId }), 150); return null;
@@ -146,7 +151,7 @@ function mockAlbumOverlay() {
 // Two events on the day the mock photos were taken (2023-11-14), so the cover's title and date have something to pick from.
 function seedMockCalendar() {
   try {
-    const key = 'banditur_calendar', db = JSON.parse(localStorage.getItem(key) || 'null') || { version: 1, events: [] }; // no labels key: the store then uses its default labels
+    const key = 'banditur_calendar', db = JSON.parse(localStorage.getItem(key) || 'null') || { version: 1, events: [] };
     if (db.events.some((e) => String(e.id).startsWith('mock-cover'))) return;
     const profile = localStorage.getItem('banditur_profile_id') || 'main';
     const base = { profile_id: profile, allDay: false, label: '', location: '', description: '', repeat: null, revision: 0, created_at: '2023-11-01T00:00:00Z', updated_at: '2023-11-01T00:00:00Z' };
@@ -158,16 +163,18 @@ function seedMockCalendar() {
 const mockCull = new Map();
 const mockPhotoPath = (p) => `/mock-photo/${(String(p).match(/(\d+)\.[A-Za-z]+$/)?.[1] || '100') - 100}`;
 const mockHex = (n) => n.toString(16).padStart(16, '0');
+let mockCacheBytes = 48_000_000;
 async function fakeScan({ inputDir, source, jobId }) {
   mockScan.cancel = false;
   const ext = source === 'jpg' ? 'JPG' : 'ARW';
   const mask = (1n << 64n) - 1n;
   const dupOf = { 4: 3, 5: 3, 11: 10 };
   const blurry = new Set([7, 15]), dark = new Set([18, 19]);
-  const total = 24;
+  const big = Number(mockQuery.get('photos')) || 0; // ?mock&photos=10000: a big folder for the windowed grid
+  const total = big || 24;
   let count = 0;
   for (let i = 0; i < total; i++) {
-    await delay(45);
+    if (!big || i % 200 === 0) await delay(big ? 5 : 45);
     if (mockScan.cancel) { emit('photo-scan-done', { id: jobId, count, cancelled: true }); return null; }
     const base = dupOf[i] ?? i;
     const hash = ((BigInt(base + 1) * 0x9e3779b97f4a7c15n) & mask) ^ (dupOf[i] ? 1n << BigInt(i) : 0n);
@@ -312,15 +319,15 @@ export function installMock() {
     openDialog: async opts => {
       if (opts?.directory) return wp('/Users/jacques/Pictures/Purċissjoni 2026');
       if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'].map(wp);
-      // Photo pickers get the app icon (served from public/), so image flows can run in the preview.
-      if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? ['/icon.png', '/icon.png'] : '/icon.png';
+      // Photo pickers get the app icon (bundled with the mock), so image flows can run in the preview.
+      if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? [mockIcon, mockIcon] : mockIcon;
       return wp('/Users/jacques/Movies/festa-2026-intervista.mp4');
     },
     saveDialog: async () => wp('/Users/jacques/Desktop/out.jpg'),
     // Traskrittura at ?mock: a sample video next to the page (/mock-festa.mp4, when one is served) and a drawn person-shaped matte
     fileSrc: path => {
       const p = String(path);
-      if (p.startsWith('/icon')) return p;
+      if (p === mockIcon) return p;
       if (p.startsWith('/mock-overlay/')) return mockAlbumOverlay();
       if (p.startsWith('/mock-photo/')) return mockPhotoSvg(+p.slice(12).split('?')[0] || 0, p.includes('?big'));
       if (p.startsWith('/mock-matte/')) return mockMatteUrl();

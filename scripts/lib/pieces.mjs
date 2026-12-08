@@ -29,13 +29,15 @@ export const platformId = platformKey;
 export const INPUTS = {
   ui: {
     paths: ['src', 'index.html', 'vite.config.js', 'package-lock.json', 'public',
-      'backend/api/_lib/malta-time.js', 'backend/api/_lib/event-rules.js', 'backend/api/_lib/task-rules.js', 'package.json'],
+      'shared', 'sidecar/awdjo-formats.json', 'package.json'],
   },
   core: {
     paths: [
       'src-tauri/src', 'src-tauri/build.rs', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json',
       'src-tauri/tauri.local.json', 'src-tauri/capabilities', 'src-tauri/icons',
       'src-tauri/binaries', 'src-tauri/models.json', 'public/fonts',
+      // read at compile time (include_str!): the RAW extensions and the Awdjo output formats
+      'shared/raw-extensions.json', 'sidecar/awdjo-formats.json',
     ],
   },
   engine: {

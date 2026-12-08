@@ -1,5 +1,5 @@
 // Getting a planned post ready for the scheduler. The scheduler needs the own server (planned 3.0);
-// until then the app only says whether a post is ready and shows what it would send.
+// until then the app only says whether a post is ready (queued) and shows what it would send.
 // Pure; tested in scheduling.test.mjs. When the server exists, `submitSchedule` is the one function
 // to replace; the rest of the frontend already speaks in these shapes.
 import { formatOf } from './campaigns.js';
@@ -16,6 +16,12 @@ export function missingForSchedule(slot) {
   return out;
 }
 export const isScheduleReady = (slot) => missingForSchedule(slot).length === 0;
+/**
+ * Queued for scheduling: every field is filled (caption, file, platform; a post always has a day)
+ * and it is not yet Skedat or Ippubblikat. There is no switch: filling the fields is the trigger.
+ * With no server nothing is sent, so the post only shows as queued.
+ */
+export const isQueued = (slot) => isScheduleReady(slot) && slot.status !== 'scheduled' && slot.status !== 'done';
 export const MISSING_NAMES = { caption: 'caption', file: 'fajl', platform: 'pjattaforma' };
 
 /**
@@ -31,6 +37,12 @@ export function scheduleRequest(slot, defaultTime = DEFAULT_POST_TIME) {
     caption: String(slot.caption).trim(),
     media: { url: slot.media_url, name: slot.media_name || '', kind: formatOf(slot.category) === 'video' ? 'video' : 'image' },
   };
+}
+
+/** Publish right now: the schedule request with `when: 'now'`, or null when something is missing. */
+export function postNowRequest(slot) {
+  const r = scheduleRequest(slot);
+  return r && { ...r, when: 'now' };
 }
 
 /** No server yet: nothing is sent. Replace with the real call when the own server exists. */

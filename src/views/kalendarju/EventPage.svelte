@@ -8,10 +8,11 @@
   import { projects, eventWork, useEvent, saveProject } from '../../lib/projects.svelte.js';
   import { studioJobs } from '../../lib/studio-jobs.svelte.js';
   import { openProject } from '../../lib/handoff.svelte.js';
-  import { colorOf } from './calendar.svelte.js';
+  import { eventColor } from './calendar.svelte.js';
+  import TodoList from './TodoList.svelte';
   import { dayOf, timeOf } from './model.js';
 
-  let { event, onedit, onclose } = $props();
+  let { event, onedit, onclose, todos = [], today = '', onaddtodo, ontoggletodo, onremovetodo } = $props();
 
   const REPEAT = { daily: 'kuljum', weekly: 'kull ġimgħa', monthly: 'kull xahar', yearly: 'kull sena' };
   const when = $derived.by(() => {
@@ -32,11 +33,11 @@
 
 <div class="page">
   <div class="ph">
-    <span class="bar" style="background: {colorOf(event.label)}"></span>
+    <span class="bar" style="background: {eventColor(event)}"></span>
     <div class="pt"><h2>{event.title}</h2><span class="muted small">{when}{event.repeat ? ` · ↻ ${REPEAT[event.repeat.freq] || ''}` : ''}</span></div>
     <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={onclose}><Icon name="x" /></button>
   </div>
-  {#if event.location || event.label}<p class="muted small">{[event.location, event.label].filter(Boolean).join(' · ')}</p>{/if}
+  {#if event.location}<p class="muted small">{event.location}</p>{/if}
   {#if event.description}<p class="desc">{event.description}</p>{/if}
 
   <div class="acts">
@@ -59,6 +60,7 @@
     {/each}
     {#if !made.length && !outputs.length}<p class="muted small">Xejn s'issa. {active ? '' : 'Agħfas “Aħdem fuq dan l-avveniment” u x-xogħol li tagħmel jidher hawn.'}</p>{/if}
   </div>
+  <TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />
 </div>
 
 <style>

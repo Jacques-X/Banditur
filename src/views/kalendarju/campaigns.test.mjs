@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STATUS_NAMES, isOpen, campaignsOn, defaultCampaign, slotTimes, movedSlot, weeks, perWeek, campaignWeeks, emptyDays, runs, bar, dueOf, comingDue, byOwner, mix, perPlatform } from './campaigns.js';
-import { cleanCampaign, cleanSlot, cleanEvent } from '../../../backend/api/_lib/event-rules.js';
+import { cleanCampaign, cleanSlot, cleanEvent } from '../../../shared/event-rules.js';
 
 const festa = { id: 'c1', name: 'Festa', from: '2026-06-03', to: '2026-06-21', target: 7 };
 const banda = { id: 'c2', name: 'Banda', from: '2026-06-15', to: '2026-06-30', target: 0 };
@@ -60,7 +60,7 @@ test('campaign and slot validation', () => {
   assert.ok(cleanCampaign({ name: '', from: '2026-06-03', to: '2026-06-03' }).error);
   const id = '11111111-2222-4333-8444-555555555555';
   const s = cleanSlot({ title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['ig', 'fb'], campaign: id }).slot;
-  assert.deepEqual(s, { title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['fb', 'ig'], status: 'idea', campaign: id, event: '', notes: '', post_id: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '', auto: false });
+  assert.deepEqual(s, { title: 'Teaser', day: '2026-06-10', time: '18:30', platforms: ['fb', 'ig'], status: 'idea', campaign: id, event: '', notes: '', post_id: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' });
   assert.deepEqual(cleanSlot({ title: 'X', day: '2026-06-10', owner: ' Marija ', due: '2026-06-08', category: ' Reel ' }).slot.owner, 'Marija');
   assert.ok(cleanSlot({ title: 'X', day: '2026-06-10', due: '8 June' }).error);
   assert.ok(cleanSlot({ title: 'X', day: '2026-06-10', time: '25:00' }).error);

@@ -1,4 +1,4 @@
-// The calendar's reactive state: the saved events and labels for the active profile, the chosen
+// The calendar's reactive state: the saved events, campaigns and planned posts for the active profile, the chosen
 // view and day. The rules are in model.js. Everything is kept on this computer (local-store.js).
 import { app, ls, toast, go } from '../../lib/app.svelte.js';
 import { maltaWall } from '../../lib/malta-time.js';
@@ -14,9 +14,9 @@ const savedView = ls.get('banditur_cal_view', 'month');
 
 export const cal = $state({
   events: [],
-  labels: [],
   campaigns: [],
   slots: [], // planned posts
+  todos: [], // tasks tied to a post, event or campaign (or general)
   campaign: ls.get('banditur_cal_campaign', ''), // '' = everything, else only this campaign's things
   view: OLD_NAMES[savedView] || (VIEWS.some(([v]) => v === savedView) ? savedView : 'month'),
   day: today(),
@@ -26,21 +26,22 @@ export const cal = $state({
   focusSlot: '', // a planned post to open in its form (from Home)
 });
 
-/** Read the active profile's events, labels, campaigns and planned posts. */
+/** Read the active profile's events, campaigns and planned posts. */
 export function load() {
   const profileId = app.profileId;
   const r = store.list(profileId);
-  Object.assign(cal, { events: r.events, labels: r.labels, campaigns: r.campaigns, slots: r.slots, loadedFor: profileId, error: '' });
+  Object.assign(cal, { events: r.events, campaigns: r.campaigns, slots: r.slots, todos: r.todos, loadedFor: profileId, error: '' });
   return Promise.resolve();
 }
 /** The events of a profile, for screens other than Kalendarju (Home, ⌘K). */
 export const eventsFor = (profileId) => store.list(profileId).events;
 /** The planned posts of a profile, for Home. */
 export const slotsFor = (profileId) => store.list(profileId).slots;
+/** The to-dos of a profile, for Home. */
+export const todosForProfile = (profileId) => store.list(profileId).todos;
 
-export const labelOf = (name) => cal.labels.find((l) => l.name === name);
-export const colorOf = (name) => labelOf(name)?.color || '#7B808A';
-export const isVisible = (name) => !name || labelOf(name)?.visible !== false;
+/** An event's colour is its campaign's; no campaign, neutral grey. */
+export const eventColor = (event) => campaignOf(event.campaign)?.color || '#7B808A';
 
 /** [from, to) days the view needs (month view includes the grey days around the month). */
 export function rangeFor(view, day) {
@@ -57,7 +58,7 @@ export function setView(v) {
   cal.view = v;
   ls.set('banditur_cal_view', v);
 }
-/** Open Kalendarju on its To-do tab (the Xogħol boards: tasks that are not posts). */
+/** Open Kalendarju on its To-do tab (tasks tied to posts, events and campaigns). */
 export function openTodo() {
   setView('todo');
   go('kalendarju');
@@ -74,52 +75,55 @@ export function setCampaignFilter(id) {
 }
 export const campaignOf = (id) => cal.campaigns.find((c) => c.id === id) || null;
 
-export function createEvent(input) {
-  const e = store.create(app.profileId, { ...input, request_id: crypto.randomUUID() });
-  load();
-  return e;
+// ── Saving ──────────────────────────────────────────────────────────────────
+// A save puts the row the store answered with into the lists on screen; nothing is read back. Where the screen
+// does not hold this profile's lists yet, or a change reaches other rows (a removal unlinks events and posts),
+// the lists are read once again. A refused save (409) shows the newer row the store sent along.
+const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots', todo: 'todos' };
+function put(kind, row) {
+  if (cal.loadedFor !== app.profileId) { load(); return; }
+  const list = cal[LISTS[kind]];
+  const i = list.findIndex((x) => x.id === row.id);
+  if (i >= 0) list[i] = row;
+  else list.push(row);
 }
-export function updateEvent(id, patch) {
-  try {
-    return store.update(id, patch);
-  } finally {
-    load(); // on a 409 the list shows the newer version
-  }
-}
-export function removeEvent(id) {
-  store.remove(id);
-  load();
-}
-export function setLabels(list) {
-  cal.labels = store.saveLabels(list);
-  load();
-}
-
-// ── Campaigns and slots (planned posts) ─────────────────────────────────────
-const KINDS = {
-  campaign: { create: 'createCampaign', update: 'updateCampaign', remove: 'removeCampaign' },
-  slot: { create: 'createSlot', update: 'updateSlot', remove: 'removeSlot' },
-};
-function createKind(kind, input) {
-  const row = store[KINDS[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() });
-  load();
+function created(kind, row) {
+  put(kind, row);
   return row;
 }
-function updateKind(kind, id, patch) {
+function updated(kind, save) {
   try {
-    return store[KINDS[kind].update](id, patch);
-  } finally {
-    load();
+    const row = save();
+    put(kind, row);
+    return row;
+  } catch (e) {
+    if (e.current) put(kind, e.current); // on a 409 the list shows the newer version
+    else if (e.status === 404) load();
+    throw e;
   }
 }
+const STORE = {
+  event: { create: 'create', update: 'update', remove: 'remove' },
+  campaign: { create: 'createCampaign', update: 'updateCampaign', remove: 'removeCampaign' },
+  slot: { create: 'createSlot', update: 'updateSlot', remove: 'removeSlot' },
+  todo: { create: 'createTodo', update: 'updateTodo', remove: 'removeTodo' },
+};
+const createKind = (kind, input) => created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
+const updateKind = (kind, id, patch) => updated(kind, () => store[STORE[kind].update](id, patch));
 function removeKind(kind, id) {
-  store[KINDS[kind].remove](id);
+  store[STORE[kind].remove](id);
   load();
   if (kind === 'campaign' && cal.campaign === id) setCampaignFilter('');
 }
+export const createEvent = (input) => createKind('event', input);
+export const updateEvent = (id, patch) => updateKind('event', id, patch);
+export const removeEvent = (id) => removeKind('event', id);
 export const createCampaign = (input) => createKind('campaign', input);
 export const updateCampaign = (id, patch) => updateKind('campaign', id, patch);
 export const removeCampaign = (id) => removeKind('campaign', id);
 export const createSlot = (input) => createKind('slot', input);
 export const updateSlot = (id, patch) => updateKind('slot', id, patch);
 export const removeSlot = (id) => removeKind('slot', id);
+export const createTodo = (input) => createKind('todo', input);
+export const updateTodo = (id, patch) => updateKind('todo', id, patch);
+export const removeTodo = (id) => removeKind('todo', id);

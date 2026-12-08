@@ -1,0 +1,14 @@
+{
+  "codecs": {
+    "pcm_s24le": { "args": ["-c:a", "pcm_s24le"], "label": "PCM 24-bit" },
+    "aac": { "args": ["-c:a", "aac", "-b:a", "320k"], "label": "AAC 320 kbps" }
+  },
+  "outputs": {
+    "mov": { "muxer": "mov", "codec": "pcm_s24le" },
+    "mxf": { "muxer": "mxf", "codec": "pcm_s24le" },
+    "wav": { "muxer": "wav", "codec": "pcm_s24le" },
+    "mp4": { "muxer": "mp4", "codec": "aac" },
+    "m4v": { "muxer": "mp4", "codec": "aac" }
+  },
+  "nativeVideo": ["mov", "mp4", "m4v", "mxf"]
+}

@@ -164,6 +164,53 @@ class JobTests(unittest.TestCase):
         self.assertEqual(sum(calls), 6)
         self.assertEqual(len(ev2[-1]["frames"]), 24)
 
+    def test_a_finished_matte_video_is_reused_only_while_source_and_coverage_match(self):
+        job = self.job([[0.0, 1.0]])
+        job["cacheDir"] = os.path.join(self.dir, "reuse-cache")
+        builds = []
+        real = matte.build_video
+
+        def counting(*args):
+            builds.append(1)
+            return real(*args)
+
+        with mock.patch.object(matte, "build_video", counting):
+            first = run_job(job, left_half)[-1]
+            self.assertEqual(first["type"], "done")
+            self.assertEqual(len(builds), 1)
+            stamp = os.stat(first["video"]).st_mtime_ns
+            again = run_job(job, left_half)[-1]
+            self.assertEqual(len(builds), 1, "same source, same frames: the video is not rebuilt")
+            self.assertEqual(again["video"], first["video"])
+            self.assertEqual(again["frames"], first["frames"])
+            self.assertEqual(os.stat(again["video"]).st_mtime_ns, stamp)
+            run_job({**job, "ranges": [[0.0, 1.0], [2.0, 2.5]]}, left_half)
+            self.assertEqual(len(builds), 2, "more frames cut out: rebuilt")
+            # a source with another size or time has another cache key, so it never meets this video
+            self.assertEqual(matte.cache_key(self.clip), matte.cache_key(self.clip))
+            meta_path = os.path.join(first["dir"], "matte.json")
+            with open(meta_path, "w") as f:
+                f.write("{damaged")
+            run_job(job, left_half)
+            self.assertEqual(len(builds), 3, "an unreadable record means rebuild")
+
+    def test_a_missing_or_empty_video_is_rebuilt(self):
+        meta = matte.coverage_meta("k", 10, [1, 2])
+        d = tempfile.mkdtemp(prefix="matte-meta-")
+        try:
+            video, rec = os.path.join(d, "matte.mp4"), os.path.join(d, "matte.json")
+            matte.write_meta(rec, meta)
+            self.assertFalse(matte.video_is_current(video, rec, meta))
+            open(video, "wb").close()
+            self.assertFalse(matte.video_is_current(video, rec, meta))
+            open(video, "wb").write(b"x")
+            self.assertTrue(matte.video_is_current(video, rec, meta))
+            self.assertFalse(matte.video_is_current(video, rec, matte.coverage_meta("k", 10, [1, 3])))
+            self.assertFalse(matte.video_is_current(video, rec, matte.coverage_meta("k", 11, [1, 2])))
+            self.assertFalse(matte.video_is_current(video, rec, matte.coverage_meta("other", 10, [1, 2])))
+        finally:
+            shutil.rmtree(d)
+
     def test_batch_boundaries_and_cached_gaps_preserve_smoothing(self):
         job = self.job([[0, 2]])
         job["cacheDir"] = os.path.join(self.dir, "batch-cache")

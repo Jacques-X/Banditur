@@ -3,7 +3,7 @@
 // the app's local storage. Boards are per profile; nothing leaves the Mac.
 // Kept request-shaped so the board can move to the shared backend later by
 // swapping this module for api('/api/tasks', …). Tested in local-store.test.mjs.
-import { DEFAULT_COLUMNS, TASK_LIMITS, taskFields, columnFields, applyCheck, datesProblem } from '../../../backend/api/_lib/task-rules.js';
+import { DEFAULT_COLUMNS, TASK_LIMITS, taskFields, columnFields, applyCheck, datesProblem } from '../../../shared/task-rules.js';
 
 export const STORAGE_KEY = 'banditur_xoghol';
 const TABLES = { board: 'boards', column: 'columns', task: 'tasks' };
@@ -19,17 +19,28 @@ const byPosition = (a, b) => a.position - b.position;
  * request({ method, query, body }) → the same shapes as the backend.
  */
 export function createLocalStore(storage, { newId = () => crypto.randomUUID(), now = () => new Date().toISOString() } = {}) {
+  // The document is parsed once per distinct stored text, not once per request. `last` is dropped whenever a
+  // request or a write fails, so a half-applied change never outlives it.
+  let last = null; // { raw, db }
   function read() {
+    let raw = null;
+    try { raw = storage.getItem(STORAGE_KEY); } catch { /* unreadable: start empty */ }
+    if (last && last.raw === raw) return last.db;
+    let db = { version: 1, boards: [], columns: [], tasks: [] };
     try {
-      const d = JSON.parse(storage.getItem(STORAGE_KEY) || 'null');
-      if (d && Array.isArray(d.boards) && Array.isArray(d.columns) && Array.isArray(d.tasks)) return d;
+      const d = JSON.parse(raw || 'null');
+      if (d && Array.isArray(d.boards) && Array.isArray(d.columns) && Array.isArray(d.tasks)) db = d;
     } catch { /* unreadable: start empty rather than crash */ }
-    return { version: 1, boards: [], columns: [], tasks: [] };
+    last = { raw, db };
+    return db;
   }
   function write(db) {
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(db));
+      const raw = JSON.stringify(db);
+      storage.setItem(STORAGE_KEY, raw);
+      last = { raw, db };
     } catch {
+      last = null;
       throw fail(507, 'Ma stajtx nissejvja Xogħol fuq dan il-kompjuter (spazju jew permess).');
     }
   }
@@ -122,16 +133,21 @@ export function createLocalStore(storage, { newId = () => crypto.randomUUID(), n
           tasks: db.tasks.filter(own).sort(byPosition),
         });
       }
-      let result;
-      if (method === 'POST') result = create(db, clone(body));
-      else {
-        if (!query.id) throw fail(400, 'id required');
-        if (method === 'PATCH') result = edit(db, typeOf(query.type), String(query.id), clone(body));
-        else if (method === 'DELETE') { remove(db, typeOf(query.type), String(query.id)); result = { ok: true }; }
-        else throw fail(405, 'Method not allowed');
+      try {
+        let result;
+        if (method === 'POST') result = create(db, clone(body));
+        else {
+          if (!query.id) throw fail(400, 'id required');
+          if (method === 'PATCH') result = edit(db, typeOf(query.type), String(query.id), clone(body));
+          else if (method === 'DELETE') { remove(db, typeOf(query.type), String(query.id)); result = { ok: true }; }
+          else throw fail(405, 'Method not allowed');
+        }
+        write(db);
+        return clone(result);
+      } catch (e) {
+        last = null; // the next request reads what is really stored
+        throw e;
       }
-      write(db);
-      return clone(result);
     },
   };
 }

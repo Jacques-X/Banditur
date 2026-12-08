@@ -13,7 +13,8 @@
     "tauri": "tauri",
     "upload:models": "node scripts/upload-models.mjs",
     "smoke:meta": "node scripts/meta-smoke.mjs",
-    "test": "node --test \"src/**/*.test.mjs\" \"backend/tests/*.test.mjs\" \"scripts/**/*.test.mjs\"",
+    "test": "node --test \"src/**/*.test.mjs\" \"scripts/**/*.test.mjs\"",
+    "test:backend": "npm --prefix backend test",
     "test:py": "node scripts/run-py-tests.mjs",
     "check": "npm test && npm run test:py && npm run build"
   },
@@ -25,7 +26,6 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.1.1",
-    "@supabase/supabase-js": "^2.104.0",
     "@tauri-apps/cli": "^2",
     "svelte": "^5.57.2",
     "vite": "^6"

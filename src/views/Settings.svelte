@@ -3,6 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount } from './marka/packs.svelte.js';
+  import { photoCache, refreshPhotoCache, clearPhotoCache } from './ritratti/scan.svelte.js';
   import { album, refreshOverlay, pickOverlay, removeOverlay, setStyle } from './ritratti/album.svelte.js';
   import { POSITIONS, TITLE_SIZES } from './ritratti/cover.js';
   import { app, toast, confirm, setTheme, setStudioDark, TOOLS } from '../lib/app.svelte.js';
@@ -26,6 +27,12 @@
   let packsOpen = $state(false);
 
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
+  $effect(() => { if (active && app.settingsSection === 'sistema') untrack(refreshPhotoCache); });
+  async function clearCache() {
+    const freed = await clearPhotoCache();
+    if (freed < 0) toast('Ma stajtx innaddaf il-cache: ix-xogħol tar-ritratti għadu għaddej.', 'warn');
+    else toast(`Il-cache tar-ritratti tnaddfet (${sizeText(freed)}). Tinbena mill-ġdid meta tiftaħ folder.`, 'ok');
+  }
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !album.loaded) untrack(refreshOverlay); });
 
@@ -91,6 +98,14 @@
           <div class="empty">Qed niċċekkja…</div>
         {/each}
       </div>
+      <div class="card form">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span><strong>Cache tar-ritratti</strong> <span class="muted small">· {photoCache.loaded ? `${sizeText(photoCache.bytes) || '0 MB'} minn massimu ta’ ${sizeText(photoCache.limit)}` : 'qed jgħabbi…'}</span></span>
+          <span class="spacer"></span>
+          <button class="btn sm" type="button" disabled={photoCache.busy || !photoCache.bytes} onclick={clearCache}>Naddaf</button>
+        </div>
+        <p class="muted small">Thumbnails u previews ta’ Ritratti. Dejjem jistgħu jinbnew mill-ġdid mir-ritratti; l-eqdem jitneħħew waħedhom meta tinqabeż il-limitu.</p>
+      </div>
       <p class="help">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
 
     {:else if app.settingsSection === 'dehra'}
@@ -106,7 +121,7 @@
 
     {:else if app.settingsSection === 'marki'}
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span><button class="btn primary" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button></div>
-      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app: jiġu f'packs (.bwpack) li tinstalla hawn jew minn Ritratti.</p>
+      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app: jiġu f'packs (.bwpack) li tinstalla hawn jew minn Album.</p>
       <div class="card list">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
@@ -117,7 +132,7 @@
       <p class="muted small">{markCount()} watermarks installati b'kollox.</p>
 
       <div class="h"><h2>Album cover</h2></div>
-      <p class="help">Ritratti jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
+      <p class="help">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
       <div class="card form">
         <div class="cover-row">
           <div class="cover-thumb" aria-label="L-overlay tal-album cover">
@@ -209,7 +224,7 @@
     {:else}
       <div class="h"><h2>Shortcuts</h2></div>
       <div class="card keys">
-        {#each [['⌘0', 'Home'], ['⌘1', 'Kalendarju (u t-tab To-do)'], ...TOOLS.filter(t => t.key).map(t => [`⌘${t.key}`, t.label]), ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
+        {#each [['⌘0', 'Home'], ['⌘1', 'Kalendarju (u t-tab To-do)'], ['⌘2', 'Pjana'], ...TOOLS.filter(t => t.key).map(t => [`⌘${t.key}`, t.label]), ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
           <div class="krow"><kbd>{keys(k)}</kbd><span>{d}</span></div>
         {/each}
       </div>

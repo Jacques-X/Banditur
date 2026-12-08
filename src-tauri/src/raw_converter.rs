@@ -22,7 +22,17 @@ pub(crate) async fn convert_raw_batch(
     .map_err(|e| e.to_string())?
 }
 
-pub(crate) const RAW_SUPPORTED: &[&str] = &["arw", "cr2", "cr3", "nef", "orf", "rw2", "dng", "raf"];
+/// The RAW extensions Banditur converts, from `shared/raw-extensions.json` (the interface reads the same file).
+pub(crate) fn raw_extensions() -> &'static [&'static str] {
+    static RAW: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    RAW.get_or_init(|| {
+        serde_json::from_str::<Vec<String>>(include_str!("../../shared/raw-extensions.json"))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| &*Box::leak(e.into_boxed_str()))
+            .collect()
+    })
+}
 
 // BUG-9: named, bounded thresholds for the embedded-preview size instead of a
 // bare, repeated `50_000` magic number.
@@ -64,7 +74,7 @@ fn run_raw_conversion(
 
     std::fs::create_dir_all(&output_path).map_err(|e| e.to_string())?;
 
-    let mut files = files_with_ext(&input_path, RAW_SUPPORTED)?;
+    let mut files = files_with_ext(&input_path, raw_extensions())?;
     if let Some(selected) = include_files {
         let selected: std::collections::HashSet<String> = selected.into_iter().collect();
         files.retain(|p| selected.contains(p.to_string_lossy().as_ref()));
@@ -404,6 +414,11 @@ fn find_jpeg_end(data: &[u8], start: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_extensions_come_from_the_shared_file() {
+        assert_eq!(raw_extensions(), ["arw", "cr2", "cr3", "nef", "orf", "rw2", "dng", "raf"]);
+    }
 
     fn raf_header(off: u32, len: u32) -> Vec<u8> {
         let mut h = vec![0u8; RAF_HEAD_BYTES];

@@ -5,8 +5,11 @@ mod fireworks;
 mod ui_loader;
 mod image_processor;
 mod jpeg;
+mod engine_delta;
 mod models;
+mod one_shot;
 mod platform;
+mod photo_cache;
 mod photo_jobs;
 mod photo_scan;
 mod post_templates;
@@ -131,6 +134,11 @@ pub fn run() {
             photo_jobs::cancel_photo_job,
             projects::save_project,
             projects::list_projects,
+            projects::read_project,
+            projects::pin_post_overlay,
+            projects::save_project_asset,
+            projects::read_project_asset,
+            projects::file_fingerprint,
             projects::delete_project,
             projects::export_project,
             projects::import_project,
@@ -144,6 +152,8 @@ pub fn run() {
             image_processor::process_images,
             photo_scan::scan_photos,
             photo_scan::photo_preview,
+            photo_scan::photo_cache_info,
+            photo_scan::photo_cache_clear,
             photo_scan::cull_load,
             photo_scan::cull_save,
             album_cover::album_overlay_get,
@@ -194,6 +204,7 @@ pub fn run() {
             awdjo::reveal_in_finder,
             ytmp3::yt_download,
             ytmp3::yt_search,
+            ytmp3::yt_warm,
             ytmp3::cancel_download,
         ])
         .run(context)

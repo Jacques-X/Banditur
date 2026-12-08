@@ -5,6 +5,7 @@
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import UpdatePrompt from './components/UpdatePrompt.svelte';
   import { anyModalOpen } from './components/Modal.svelte';
   import { app, go, openTool, openSettings, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
@@ -24,6 +25,8 @@
   import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
+    { key: 'xoghol', load: () => import('./views/Xoghol.svelte') },
+    { key: 'brand', load: () => import('./views/Brand.svelte') },
     { key: 'tool:traskrittura', load: () => import('./views/Traskrittura.svelte') },
     { key: 'tool:murtali', load: () => import('./views/Murtali.svelte') },
     { key: 'tool:awdjo', load: () => import('./views/Awdjo.svelte') },
@@ -31,6 +34,7 @@
     { key: 'tool:ritratti', load: () => import('./views/Ritratti.svelte') },
     { key: 'tool:youtube', load: () => import('./views/YouTube.svelte') },
     { key: 'backend', load: () => import('./views/Backend.svelte') },
+    { key: 'section', load: () => import('./views/SectionHome.svelte') },
     { key: 'settings', load: () => import('./views/Settings.svelte') },
   ];
 
@@ -134,13 +138,13 @@
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
       if (tool) { e.preventDefault(); openTool(tool.id); return; }
-      const top = { 0: 'home', 1: 'kalendarju' }[e.key];
+      const top = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' }[e.key];
       if (top) { e.preventDefault(); if (top === 'home') openTool(null); else go(top); return; }
     }
     if (typing || mod || e.altKey) return;
     // Plain number keys switch tabs — but not inside Studio tools, where the editor uses them.
     if (app.view === 'studio' && app.tool) return;
-    const views = { 0: 'home', 1: 'kalendarju' };
+    const views = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' };
     if (views[e.key]) go(views[e.key]);
   }
 </script>
@@ -151,7 +155,7 @@
 {#if app.palette}<CommandPalette onclose={() => (app.palette = false)} />{/if}
 {#if dragging}
   <div class="dropzone" aria-hidden="true">
-    <div class="dz card"><strong>Waqqa' hawn</strong><span class="muted">Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Ritratti</span></div>
+    <div class="dz card"><strong>Waqqa' hawn</strong><span class="muted">Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Album</span></div>
   </div>
 {/if}
 <main class="views">
@@ -178,6 +182,7 @@
 </main>
 <Toasts />
 <ConfirmDialog />
+<UpdatePrompt />
 
 <style>
   .dropzone { position: fixed; inset: 52px 0 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }

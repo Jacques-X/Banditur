@@ -143,9 +143,12 @@ export function splitGap(cues, i, t, gap = 0.8) {
   return true;
 }
 
-/** Make sure no cue overlaps the next one and every cue has a minimum length. */
-export function fixOverlaps(cues) {
-  for (let i = 0; i < cues.length; i++) {
+/**
+ * Make sure no cue overlaps the next one and every cue has a minimum length.
+ * `from`..`to` limits the check to those cue indices (default: all), so a local edit never touches far-away cues.
+ */
+export function fixOverlaps(cues, from = 0, to = cues.length - 1) {
+  for (let i = Math.max(0, from); i <= Math.min(to, cues.length - 1); i++) {
     const c = cues[i];
     const next = cues[i + 1];
     if (next && c.end > next.start) c.end = Math.max(next.start, c.start + MIN_CUE / 2);
@@ -283,7 +286,7 @@ export function moveFirstWordToPrev(cues, i) {
     c.start = Math.max(c.start, prev.end);
     if (c.end - c.start < MIN_CUE) c.end = c.start + MIN_CUE;
   }
-  fixOverlaps(cues);
+  fixOverlaps(cues, i - 1, i);
   return true;
 }
 
@@ -571,8 +574,6 @@ export function buildSrt(cues, { maxChars = 0 } = {}) {
     .join('\n\n') + '\n';
 }
 
-// ── Undoable document ────────────────────────────────────────────────────────
-
 // ── Maltese articles across cues ─────────────────────────────────────────────
 
 /**
@@ -795,53 +796,135 @@ export function snapTimes(cues, i) {
 
 // ── Undoable document ────────────────────────────────────────────────────────
 
+/**
+ * Cue indices (before the edit) each editor operation may change, as [first, last]. `SubtitleDoc.apply` stores
+ * only these cues for undo, so an edit on a 3,000-cue transcript costs a few cues, not the whole document.
+ * The ranges are pinned by a test that runs every operation with `verify` on.
+ */
+export const EDIT_RANGE = {
+  split: i => [i, i],
+  join: i => [i, i + 1],
+  trimIn: i => [i, i],
+  trimOut: i => [i, i],
+  rollIn: i => [i - 1, i],
+  rollOut: i => [i, i + 1],
+  wordPrev: i => [i - 1, i + 1],
+  wordNext: i => [i, i + 1],
+  delete: i => [i, i],
+  cue: i => [i, i],           // one cue's text, style, look, keyword or word timing
+  cueJoin: i => [i, i + 1],   // a word glued to the next one, possibly in the next cue
+};
+
+const json = c => JSON.stringify(c);
+
+/**
+ * The cues, with undo and redo.
+ *
+ * An undo step is a delta: `{ at, before, after }` says that the cues from index `at` were `before` and became
+ * `after`, so undo and redo splice one into the other. `apply(fn, label, range)` records only the cues in
+ * `range` (see `EDIT_RANGE`); with no range it compares the document before and after and keeps just the span
+ * that differs (bulk edits such as find & replace). `replace()` and a full document import keep a whole
+ * snapshot (`{ cues }`), because nearly every cue changes.
+ *
+ * Listeners get `(kind, label, info)`; `info` is `{ at, removed, inserted }` (cues replaced at `at`) for a delta
+ * and null when the whole document changed, so the screen can redraw only the affected rows and blocks.
+ */
 export class SubtitleDoc {
-  constructor(cues = [], { limit = 200 } = {}) {
+  constructor(cues = [], { limit = 200, verify = false } = {}) {
     this.cues = cues;
     this.limit = limit;
-    this.undoStack = [];   // [{ cues, label }]
+    this.verify = verify;   // tests: check that an edit stayed inside its range
+    this.undoStack = [];    // [{ at, before, after, label } | { cues, label }]
     this.redoStack = [];
     this.listeners = new Set();
     this._live = null;
   }
 
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  _emit(kind, label) { for (const fn of this.listeners) fn(kind, label); }
+  _emit(kind, label, info = null) { for (const fn of this.listeners) fn(kind, label, info); }
 
-  _push(before, label) {
-    this.undoStack.push({ cues: before, label });
+  _push(step) {
+    this.undoStack.push(step);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
   }
 
-  /** Run fn(cues); if it returns true the previous state goes on the undo stack. */
-  apply(fn, label = '') {
-    const before = clone(this.cues);
-    const ok = fn(this.cues);
-    if (!ok) { this.cues = before; return false; }
-    this._push(before, label);
-    this._emit('edit', label);
+  /** Delta between two lists of cue JSON strings (same document before and after), or null when equal. */
+  static _span(beforeJson, afterJson) {
+    let p = 0;
+    const max = Math.min(beforeJson.length, afterJson.length);
+    while (p < max && beforeJson[p] === afterJson[p]) p++;
+    if (p === beforeJson.length && p === afterJson.length) return null;
+    let s = 0;
+    while (s < max - p && beforeJson[beforeJson.length - 1 - s] === afterJson[afterJson.length - 1 - s]) s++;
+    return {
+      at: p,
+      before: beforeJson.slice(p, beforeJson.length - s).map(x => JSON.parse(x)),
+      after: afterJson.slice(p, afterJson.length - s).map(x => JSON.parse(x)),
+    };
+  }
+
+  /**
+   * Run fn(cues); if it returns true the change goes on the undo stack. `range` = [first, last] cue indices the
+   * edit may change (before the edit); omit it for edits that may touch any cue.
+   */
+  apply(fn, label = '', range = null) {
+    const cues = this.cues;
+    if (!range) {
+      const beforeJson = cues.map(json);
+      const ok = fn(cues);
+      if (!ok) { cues.splice(0, cues.length, ...beforeJson.map(x => JSON.parse(x))); return false; }
+      const d = SubtitleDoc._span(beforeJson, cues.map(json));
+      if (!d) return false;
+      this._push({ ...d, label });
+      this._emit('edit', label, { at: d.at, removed: d.before.length, inserted: d.after.length });
+      return true;
+    }
+    const lo = Math.max(0, range[0]);
+    const hi = Math.min(cues.length - 1, range[1]);
+    const n0 = cues.length;
+    const before = clone(cues.slice(lo, hi + 1));
+    const everything = this.verify ? cues.map(json) : null;
+    const ok = fn(cues);
+    const inserted = hi - lo + 1 + cues.length - n0;
+    if (!ok) { cues.splice(lo, Math.max(0, inserted), ...clone(before)); return false; }
+    const after = clone(cues.slice(lo, lo + inserted));
+    if (everything) {
+      const now = cues.map(json);
+      const same = i => everything[i] === now[i];
+      for (let i = 0; i < lo; i++) if (!same(i)) throw new Error(`edit changed cue ${i}, outside ${lo}..${hi}`);
+      const tail = n0 - hi - 1;
+      for (let k = 0; k < tail; k++) if (everything[n0 - 1 - k] !== now[cues.length - 1 - k]) throw new Error(`edit changed cue ${n0 - 1 - k}, outside ${lo}..${hi}`);
+    }
+    this._push({ at: lo, before, after, label });
+    this._emit('edit', label, { at: lo, removed: before.length, inserted: after.length });
     return true;
   }
 
+  /** Replace the whole document: undone from a full snapshot. */
   replace(cues, label = '') {
-    return this.apply(c => { c.splice(0, c.length, ...cues); return true; }, label);
+    const before = clone(this.cues);
+    this.cues.splice(0, this.cues.length, ...cues);
+    this._push({ cues: before, label });
+    this._emit('edit', label, null);
+    return true;
   }
 
   // Live edits (timeline drags): many small changes, one undo step.
-  beginLive() { this._live = clone(this.cues); }
+  beginLive() { this._live = this.cues.map(json); }
   live(fn) { if (this._live && fn(this.cues) !== false) this._emit('live'); }
   commitLive(label = '') {
     const before = this._live;
     this._live = null;
-    if (!before || JSON.stringify(before) === JSON.stringify(this.cues)) { this._emit('live'); return false; }
-    this._push(before, label);
-    this._emit('edit', label);
+    const d = before && SubtitleDoc._span(before, this.cues.map(json));
+    if (!d) { this._emit('live'); return false; }
+    this._push({ ...d, label });
+    this._emit('edit', label, { at: d.at, removed: d.before.length, inserted: d.after.length });
     return true;
   }
   cancelLive() {
     if (!this._live) return;
-    this.cues = this._live;
+    this.cues = this._live.map(x => JSON.parse(x));
     this._live = null;
     this._emit('undo');
   }
@@ -849,22 +932,32 @@ export class SubtitleDoc {
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
 
+  // Swap a step for its mirror image: returns the step to put on the other stack and tells the listeners.
+  _flip(step, kind) {
+    if (step.cues) {
+      const mirror = { cues: clone(this.cues), label: step.label };
+      this.cues = step.cues;
+      this._emit(kind, step.label, null);
+      return mirror;
+    }
+    const mirror = { at: step.at, before: step.after, after: step.before, label: step.label };
+    this.cues.splice(step.at, step.after.length, ...clone(step.before));
+    this._emit(kind, step.label, { at: step.at, removed: step.after.length, inserted: step.before.length });
+    return mirror;
+  }
+
   /** Returns the undone step's label ('' if none), or null if nothing to undo. */
   undo() {
     if (!this.undoStack.length) return null;
     const step = this.undoStack.pop();
-    this.redoStack.push({ cues: clone(this.cues), label: step.label });
-    this.cues = step.cues;
-    this._emit('undo', step.label);
+    this.redoStack.push(this._flip(step, 'undo'));
     return step.label;
   }
 
   redo() {
     if (!this.redoStack.length) return null;
     const step = this.redoStack.pop();
-    this.undoStack.push({ cues: clone(this.cues), label: step.label });
-    this.cues = step.cues;
-    this._emit('redo', step.label);
+    this.undoStack.push(this._flip(step, 'redo'));
     return step.label;
   }
 }

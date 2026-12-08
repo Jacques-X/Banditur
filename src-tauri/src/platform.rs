@@ -182,8 +182,9 @@ fn user_agent() -> String {
     format!("Banditur/{} (+https://github.com/Jacques-X/Banditur)", env!("CARGO_PKG_VERSION"))
 }
 
-fn fetch_once(url: &str, dest: &Path, expected: u64, progress: &mut dyn FnMut(f64), allow_http: bool) -> Result<(), Fail> {
-    // Redirects are followed by hand so that a redirect to plain http is refused.
+/// GET `url` with the redirects followed by hand (a redirect to plain http is refused), optionally for the bytes
+/// `range` = (first, last inclusive) only. A 2xx answer is returned as it came.
+fn open_get(url: &str, range: Option<(u64, u64)>, allow_http: bool) -> Result<ureq::Response, Fail> {
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout_connect(Duration::from_secs(20))
@@ -192,8 +193,12 @@ fn fetch_once(url: &str, dest: &Path, expected: u64, progress: &mut dyn FnMut(f6
         .build();
     let mut current = url.to_string();
     let mut hops = 0;
-    let resp = loop {
-        match agent.get(&current).call() {
+    loop {
+        let mut req = agent.get(&current);
+        if let Some((first, last)) = range {
+            req = req.set("Range", &format!("bytes={first}-{last}"));
+        }
+        match req.call() {
             Ok(r) if (300..400).contains(&r.status()) => {
                 hops += 1;
                 let location = r.header("Location").ok_or_else(|| Fail::Fatal(OFFLINE.into()))?;
@@ -202,17 +207,51 @@ fn fetch_once(url: &str, dest: &Path, expected: u64, progress: &mut dyn FnMut(f6
                 }
                 current = resolve_redirect(&current, location, allow_http).map_err(Fail::Fatal)?;
             }
-            Ok(r) => break r,
+            Ok(r) => return Ok(r),
             Err(ureq::Error::Status(code, _)) if code >= 500 || code == 429 => {
                 return Err(Fail::Retry(format!("HTTP {code}")));
             }
             Err(ureq::Error::Status(code, _)) => return Err(Fail::Fatal(format!("HTTP {code}"))),
             Err(e) => return Err(Fail::Retry(e.to_string())),
         }
-    };
+    }
+}
+
+fn fetch_once(url: &str, dest: &Path, expected: u64, progress: &mut dyn FnMut(f64), allow_http: bool) -> Result<(), Fail> {
+    let resp = open_get(url, None, allow_http)?;
     let mut file = std::fs::File::create(dest).map_err(|e| Fail::Fatal(e.to_string()))?;
     copy_with_progress(&mut resp.into_reader(), &mut file, expected, progress).map_err(Fail::Retry)?;
     file.flush().map_err(|e| Fail::Fatal(e.to_string()))
+}
+
+/// `Content-Range: bytes 10-19/100` → (10, 19).
+pub(crate) fn parse_content_range(value: &str) -> Option<(u64, u64)> {
+    let rest = value.trim().strip_prefix("bytes ")?;
+    let (span, _total) = rest.split_once('/')?;
+    let (a, b) = span.split_once('-')?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+}
+
+fn open_range_inner(url: &str, start: u64, len: u64, allow_http: bool) -> Result<Box<dyn Read + Send>, String> {
+    if len == 0 || !url.starts_with("https://") && !(allow_http && url.starts_with("http://")) {
+        return Err("Range mhux sigur.".into());
+    }
+    let last = start + len - 1;
+    let resp = open_get(url, Some((start, last)), allow_http).map_err(|f| match f {
+        Fail::Retry(e) | Fail::Fatal(e) => e,
+    })?;
+    // 200 means the server ignored the Range header and is sending the whole file: refuse, the caller falls back.
+    if resp.status() != 206 || resp.header("Content-Range").and_then(parse_content_range) != Some((start, last)) {
+        return Err("The server did not honour the byte range.".into());
+    }
+    Ok(Box::new(resp.into_reader().take(len)))
+}
+
+/// A reader over exactly the bytes `start .. start + len` of `url` (https, redirects followed, GitHub's included),
+/// asked for with a `Range` header. Fails unless the server answers 206 for exactly that span, so a server that
+/// ignores ranges can never feed the whole file to the caller. One attempt: the caller decides about retrying.
+pub(crate) fn open_range(url: &str, start: u64, len: u64) -> Result<Box<dyn Read + Send>, String> {
+    open_range_inner(url, start, len, false)
 }
 
 /// Copy `reader` to `writer` in chunks, reporting 0.0-1.0 against `expected` (nothing when it is 0).
@@ -482,6 +521,47 @@ mod tests {
         h.join().unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body);
         assert_eq!(*seen.last().unwrap(), 1.0);
+    }
+
+    fn partial(body: &[u8], first: u64, total: u64) -> Vec<u8> {
+        let last = first + body.len() as u64 - 1;
+        let mut r = format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {first}-{last}/{total}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        r.extend_from_slice(body);
+        r
+    }
+
+    #[test]
+    fn a_byte_range_is_read_through_a_redirect() {
+        let redirect = b"HTTP/1.1 302 Found\r\nLocation: /real\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let (base, h) = serve(vec![redirect, partial(b"cdef", 2, 10)]);
+        let mut out = vec![];
+        open_range_inner(&format!("{base}/a"), 2, 4, true).unwrap().read_to_end(&mut out).unwrap();
+        h.join().unwrap();
+        assert_eq!(out, b"cdef");
+    }
+
+    #[test]
+    fn a_server_that_ignores_the_range_is_refused() {
+        let (base, h) = serve(vec![ok(b"0123456789")]);
+        assert!(open_range_inner(&format!("{base}/a"), 2, 4, true).is_err(), "a 200 would be the whole file");
+        h.join().unwrap();
+        let (base, h) = serve(vec![partial(b"cdef", 3, 10)]);
+        assert!(open_range_inner(&format!("{base}/a"), 2, 4, true).is_err(), "another span than asked for");
+        h.join().unwrap();
+        assert!(open_range("http://example.com/x", 0, 4).is_err(), "https only");
+        assert!(open_range("https://example.com/x", 0, 0).is_err());
+    }
+
+    #[test]
+    fn content_range_is_parsed() {
+        assert_eq!(parse_content_range("bytes 10-19/100"), Some((10, 19)));
+        assert_eq!(parse_content_range("bytes 0-0/*"), Some((0, 0)));
+        assert_eq!(parse_content_range("bytes */100"), None);
+        assert_eq!(parse_content_range("items 1-2/3"), None);
     }
 
     #[test]

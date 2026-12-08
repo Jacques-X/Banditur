@@ -8,9 +8,10 @@
 // Anything else returns null and the caller says it cannot be used.
 
 import { basename, dirname } from './paths.js';
+import { RAW_EXT } from './raw-ext.js';
 
 export const MEDIA_EXT = ['mp4', 'mov', 'mp3', 'wav'];
-export const RAW_EXT = ['arw', 'cr2', 'cr3', 'nef', 'orf', 'rw2', 'dng', 'raf'];
+export { RAW_EXT };
 export const PHOTO_EXT = ['jpg', 'jpeg', 'png', 'webp'];
 
 const name = basename;
@@ -28,8 +29,8 @@ export function routeDrop(paths = []) {
   const media = list.filter((p) => MEDIA_EXT.includes(extOf(p)));
   if (media.length) return { to: 'traskrittura', paths: [media[0]], label: 'Traskrittura' };
   const raw = list.filter((p) => RAW_EXT.includes(extOf(p)));
-  if (raw.length) return { to: 'ritratti', paths: [parentOf(raw[0])], label: 'Ritratti' };
+  if (raw.length) return { to: 'ritratti', paths: [parentOf(raw[0])], label: 'Album' };
   const folder = list.find((p) => !extOf(p));
-  if (folder) return { to: 'ritratti', paths: [folder], label: 'Ritratti' };
+  if (folder) return { to: 'ritratti', paths: [folder], label: 'Album' };
   return null;
 }

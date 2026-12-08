@@ -32,7 +32,7 @@ export const ERR = {
 
 // ── Tool panel: buttons and status messages ───────────────────────────────────
 export const TOOLS = {
-  run_watermark:  'Ipproċessa r-Ritratti',
+  run_watermark:  'Ipproċessa l-Album',
   run_arw:        'Ikkonverti ARW → JPG',
   running_wm:     'Qed Jipproċessa…',
   running_arw:    'Qed Jikkonverti…',
@@ -82,6 +82,10 @@ export const UPD = {
   offline:      'Ma stajtx nilħaq GitHub. Iċċekkja l-internet.',
   versions:     (cur, latest) => (latest && latest !== cur ? `Verżjoni ${cur} → ${latest}` : `Verżjoni ${cur}`),
   notes:        'X’inbidel',
+  prompt_title: v => `Verżjoni ${v} hija lesta`,
+  prompt_pending: 'L-aġġornament diġà tniżżel. Erġa’ ibda l-app biex jispiċċa.',
+  prompt_no_notes: 'Ma nkitbet ebda nota għal din il-verżjoni.',
+  prompt_later: 'Aktar tard',
   size:         bytes => `Download: ${bytes}`,
   piece:        { ui: 'interface', core: 'app', engine: 'engine' },
   downloading:  (piece, pct) => `Qed jinżel: ${piece}${Number.isFinite(pct) ? ` ${Math.round(pct)}%` : ''}…`,
@@ -405,6 +409,10 @@ export const PM = {
   badImage:       'Ma stajtx niftaħ dan ir-ritratt. Prova JPG jew PNG.',
   loadFail:       'Ma stajtx ingħabbi t-templates.',
   overlayLoadFail:'Ma stajtx ingħabbi l-overlay.',
+  draftOverlayLost:'L-overlay iffissat ta’ dan id-draft ma nstabx: qed jintuża l-overlay kurrenti tat-template.',
+  draftPhotoGone:'Ir-ritratt oriġinali ma nstabx: id-draft jinfetaħ mingħajru.',
+  draftPhotoChanged:'Ir-ritratt oriġinali nbidel minn mindu ssejvjat id-draft.',
+  draftPhotoCopyLost:'Il-kopja tar-ritratt ta’ dan id-draft ma nstabitx.',
   deleteConfirm:  name => `Tħassar it-template "${name}"? Ma terġax tinkiseb.`,
   deleted:        'Template mħassra.',
   // Editor

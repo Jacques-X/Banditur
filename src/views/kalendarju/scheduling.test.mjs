@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missingForSchedule, isScheduleReady, scheduleRequest, DEFAULT_POST_TIME, submitSchedule } from './scheduling.js';
+import { missingForSchedule, isScheduleReady, isQueued, scheduleRequest, DEFAULT_POST_TIME, submitSchedule } from './scheduling.js';
 import { formatOf, typeOfFormat, isPrepared, comingDue, CONTENT_TYPES } from './campaigns.js';
-import { cleanSlot } from '../../../backend/api/_lib/event-rules.js';
+import { cleanSlot } from '../../../shared/event-rules.js';
 
 const base = { id: 's1', title: 'T', day: '2027-01-10', time: '', platforms: ['ig'], category: 'Video', caption: ' Bonġu ', media_url: 'https://drive.google.com/file/d/x/view', media_name: 'a.mp4' };
 
@@ -44,12 +44,28 @@ test('Skedat counts as prepared: it is not late and not "coming due"', () => {
   assert.equal(comingDue([s('scheduled'), s('draft')], '2027-01-02', 3).length, 1);
 });
 
-test('slot rules: caption, file link, auto switch and the Skedat status', () => {
-  const ok = cleanSlot({ title: 'X', day: '2027-01-10', status: 'scheduled', caption: ' hi ', media_url: 'https://drive.google.com/x', media_name: 'a.mp4', auto: true });
-  assert.deepEqual([ok.slot.status, ok.slot.caption, ok.slot.media_url, ok.slot.auto], ['scheduled', 'hi', 'https://drive.google.com/x', true]);
+test('slot rules: caption, file link and the Skedat status', () => {
+  const ok = cleanSlot({ title: 'X', day: '2027-01-10', status: 'scheduled', caption: ' hi ', media_url: 'https://drive.google.com/x', media_name: 'a.mp4' });
+  assert.deepEqual([ok.slot.status, ok.slot.caption, ok.slot.media_url], ['scheduled', 'hi', 'https://drive.google.com/x']);
   const plain = cleanSlot({ title: 'X', day: '2027-01-10' });
-  assert.deepEqual([plain.slot.caption, plain.slot.media_url, plain.slot.auto], ['', '', false]);
+  assert.deepEqual([plain.slot.caption, plain.slot.media_url], ['', '']);
   assert.ok(cleanSlot({ title: 'X', day: '2027-01-10', media_url: 'javascript:alert(1)' }).error);
   assert.ok(cleanSlot({ title: 'X', day: '2027-01-10', media_url: 'http://x.example/a' }).error);
   assert.ok(cleanSlot({ title: 'X', day: '2027-01-10', caption: 'a'.repeat(2201) }).error);
+});
+
+test('filling every field queues the post by itself; there is no switch', () => {
+  assert.equal(isQueued({ ...base, status: 'draft' }), true);
+  assert.equal(isQueued({ ...base, status: 'ready' }), true);
+  assert.equal(isQueued({ ...base, status: 'scheduled' }), false, 'already handed over');
+  assert.equal(isQueued({ ...base, status: 'done' }), false);
+  assert.equal(isQueued({ ...base, status: 'draft', media_url: '' }), false, 'a missing field keeps it out');
+  assert.equal('auto' in cleanSlot({ title: 'X', day: '2027-01-10', auto: true }).slot, false);
+});
+
+test('post now is the schedule request with when "now", and is refused until the server exists', async () => {
+  const { postNowRequest } = await import('./scheduling.js');
+  assert.equal(postNowRequest({ ...base, caption: '' }), null);
+  assert.deepEqual(postNowRequest(base), { ...scheduleRequest(base), when: 'now' });
+  await assert.rejects(() => submitSchedule(postNowRequest(base)));
 });

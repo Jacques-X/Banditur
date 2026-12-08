@@ -1,6 +1,6 @@
 <script>
   // Create or edit a campaign: a name, a colour, the days it runs, a goal, and how many posts a
-  // week it should have (0 = no target). Rules: cleanCampaign in backend/api/_lib/event-rules.js.
+  // week it should have (0 = no target). Rules: cleanCampaign in shared/event-rules.js.
   import { untrack } from 'svelte';
   import { keys } from '../../lib/platform.js';
   import Icon from '../../components/Icon.svelte';

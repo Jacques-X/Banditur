@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCalendarStore, STORAGE_KEY, DEFAULT_LABELS } from './local-store.js';
+import { createCalendarStore, STORAGE_KEY } from './local-store.js';
 
 const mem = (init = {}) => { const m = { ...init }; return { getItem: (k) => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }, m }; };
 const make = (storage = mem()) => { let n = 0; return { storage, store: createCalendarStore(storage, { newId: () => `id${++n}`, now: () => '2026-11-12T10:00:00.000Z' }) }; };
 const body = (o = {}) => ({ title: 'Festa', start: '2026-11-12T19:00', end: '2026-11-12T21:00', ...o });
 const throws = (fn, status) => assert.throws(fn, (e) => e.status === status);
 
-test('an empty store lists nothing and offers the default labels', () => {
+test('an empty store lists nothing', () => {
   const { store } = make();
-  assert.deepEqual(store.list('p1'), { events: [], labels: DEFAULT_LABELS, campaigns: [], slots: [] });
+  assert.deepEqual(store.list('p1'), { events: [], campaigns: [], slots: [], todos: [] });
 });
 
 test('create stores the cleaned event, per profile', () => {
@@ -69,14 +69,13 @@ test('remove twice is fine', () => {
   assert.equal(store.list('p1').events.length, 0);
 });
 
-test('labels: validated, unique ignoring case; removing one clears it from events', () => {
-  const { store } = make();
-  const e = store.create('p1', body({ label: 'Festa' }));
-  throws(() => store.saveLabels([{ name: 'A', color: '#000000' }, { name: 'a', color: '#000000' }]), 400);
-  throws(() => store.saveLabels([{ name: '  ' }]), 400);
-  const saved = store.saveLabels([{ name: 'Prova', color: 'oops', visible: false }]);
-  assert.deepEqual(saved, [{ name: 'Prova', color: '#830026', visible: false }]);
-  assert.equal(store.get(e.id).label, '', 'event lost its removed label');
+test('colour labels are gone: an old save with labels opens, and a label sent with an event is not kept', () => {
+  const old = { version: 1, events: [{ id: 'e1', profile_id: 'p1', title: 'Festa', label: 'Festa', allDay: false, start: '2026-08-15T19:00', end: '2026-08-15T19:30', campaign: '', revision: 0 }], labels: [{ name: 'Festa', color: '#C2410C', visible: true }] };
+  const { store } = make(mem({ [STORAGE_KEY]: JSON.stringify(old) }));
+  const listed = store.list('p1');
+  assert.equal(listed.events.length, 1);
+  assert.equal('labels' in listed, false);
+  assert.equal('label' in store.create('p1', body({ label: 'Festa' })), false);
 });
 
 test('unreadable storage starts empty and a full disk is reported', () => {
@@ -110,7 +109,31 @@ test('campaigns and slots: per profile, validated, revisions; removing unlinks',
 });
 
 test('an old saved calendar without campaigns or slots still opens', () => {
-  const { store } = make(mem({ [STORAGE_KEY]: JSON.stringify({ version: 1, events: [], labels: [] }) }));
+  const { store } = make(mem({ [STORAGE_KEY]: JSON.stringify({ version: 1, events: [] }) }));
   assert.deepEqual(store.list('p1').campaigns, []);
   assert.deepEqual(store.list('p1').slots, []);
+});
+
+test('a change made behind the store is seen by the next read; a failed save leaves nothing behind', () => {
+  const { storage, store } = make();
+  const e = store.create('p1', body());
+  const saved = storage.m[STORAGE_KEY];
+  store.update(e.id, { title: 'Ġdid' });
+  storage.m[STORAGE_KEY] = saved; // Undo puts the older document back
+  assert.equal(store.list('p1').events[0].title, 'Festa');
+  const real = storage.setItem;
+  storage.setItem = () => { throw new Error('quota'); };
+  throws(() => store.update(e.id, { title: 'Ma jissejvjax' }), 507);
+  throws(() => store.createSlot('p1', { title: 'Teaser', day: '2026-06-10', platforms: ['ig'] }), 507);
+  storage.setItem = real;
+  assert.equal(store.list('p1').events[0].title, 'Festa');
+  assert.equal(store.list('p1').events[0].revision, 0);
+  assert.equal(store.list('p1').slots.length, 0);
+});
+
+test('a stale revision is refused with the stored row attached', () => {
+  const { store } = make();
+  const e = store.create('p1', body());
+  store.update(e.id, { title: 'B', revision: 0 });
+  assert.throws(() => store.update(e.id, { title: 'C', revision: 0 }), (err) => err.status === 409 && err.current.title === 'B' && err.current.revision === 1);
 });

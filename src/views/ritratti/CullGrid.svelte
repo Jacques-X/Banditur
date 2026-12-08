@@ -12,6 +12,7 @@
     chipCounts, visible, suggestedNames, isKept, previewGamma, previewLook, gammaOf, sliderOf, gammaLabel, stepGamma, lookTables, lookKey, isNeutralLook,
     ownValues, hasOwnLook, signed, moveIndex, rangeBetween, SLIDER_MIN, SLIDER_MAX, SLIDER_STEP,
   } from './cull.js';
+  import { gridLayout, windowRange, scrollToCell, distinctLooks, PAD } from './window.js';
   import { photoCount } from './plan.js';
   import { album, refreshOverlay } from './album.svelte.js';
   import CoverEditor from './CoverEditor.svelte';
@@ -39,10 +40,13 @@
   const pos = $derived(vis.indexOf(cur));
   const gOf = (i) => previewGamma(items[i], states[i]?.gamma ?? null, bright);
   const lookOf = (i) => previewLook(items[i], states[i], bright);
-  // one SVG filter per distinct look on screen (keyed by the rounded triple k / warmth / contrast)
+  // Windowing (window.js): only the rows near the viewport are in the DOM; the columns are set from the width.
+  let viewW = $state(0), viewH = $state(0), scrollTop = $state(0);
+  const lay = $derived(gridLayout(viewW));
+  const win = $derived(windowRange(vis.length, lay, scrollTop, viewH));
+  // one SVG filter per distinct look among the rendered cells and the open photo (keyed by the rounded triple k / warmth / contrast)
   const defs = $derived.by(() => {
-    const m = new Map();
-    for (const i of vis) { const l = lookOf(i); if (!isNeutralLook(l)) m.set(lookKey(l), l); }
+    const m = distinctLooks(vis, win.first, win.last, lookOf, lookKey, isNeutralLook, [cur]);
     return [...m].map(([k, l]) => ({ k, t: lookTables(l).map((c) => c.map((y) => y.toFixed(5)).join(' ')) }));
   });
   const filterOf = (i) => { if (compare) return null; const l = lookOf(i); return isNeutralLook(l) ? null : `url(#rg${lookKey(l)})`; };
@@ -100,16 +104,20 @@
   function closeCover() { cover = false; root?.focus(); }
   const auto = (i) => states[i]?.gamma == null && bright;
 
-  function columns() {
-    return gridEl ? Math.max(1, getComputedStyle(gridEl).gridTemplateColumns.split(' ').length) : 1;
+  const columns = () => lay.cols;
+  /** Bring the photo at position `p` of the list into view even when its row is not rendered. */
+  function reveal(p) {
+    if (!gridEl || p < 0) return;
+    const t = scrollToCell(p, lay, gridEl.scrollTop, gridEl.clientHeight);
+    if (t != null) { gridEl.scrollTop = Math.max(0, t); scrollTop = gridEl.scrollTop; }
   }
   async function goTo(i, extend) {
     if (i == null || i < 0) return;
     cursor = i;
     if (extend && anchor >= 0 && vis.includes(anchor)) selected = new Set(rangeBetween(vis.indexOf(anchor), vis.indexOf(i)).map((p) => vis[p]));
     else { anchor = i; selected = new Set([i]); }
+    reveal(vis.indexOf(i));
     await tick();
-    root?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest' });
   }
   function pick(i, e) {
     root?.focus();
@@ -273,8 +281,10 @@
         title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</button>
       <label class="check small"><input type="checkbox" bind:checked={hideOff} />Aħbi l-imwarrba</label>
     </div>
-    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Ritratti">
-      {#each vis as i (items[i].path)}
+    <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Album" aria-rowcount={Math.ceil(vis.length / lay.cols)}
+      bind:clientWidth={viewW} bind:clientHeight={viewH} onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
+     <div class="cells" style:--cols={lay.cols} style:--rowh="{lay.rowH}px" style:padding-top="{PAD + win.padTop}px" style:padding-bottom="{PAD + win.padBottom}px">
+      {#each vis.slice(win.first, win.last) as i (items[i].path)}
         {@const st = states[i]}
         {@const b = badge(st)}
         <button type="button" class="cell" class:off={!isKept(st)} class:sel={selected.has(i)} class:cur={i === cur} data-i={i} data-cell="1" tabindex="-1"
@@ -290,6 +300,7 @@
           <span class="nm truncate">{items[i].name}</span>
         </button>
       {/each}
+     </div>
     </div>
     <p class="muted small keys">P żomm · X warrab · U awtomatiku · [ ] dawl · C album cover · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
   {/if}
@@ -301,9 +312,11 @@
   .scanbar { display: flex; align-items: center; gap: 12px; }
   .grow { flex: 1; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; padding: 2px; }
+  .grid { flex: 1; min-height: 0; overflow: auto; }
+  /* the spacers are padding of this inner grid (padding on the flex item itself would stop it shrinking to the pane) */
+  .cells { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: var(--rowh); gap: 10px; align-content: start; padding: 2px; }
   .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--muted); font-size: 11px;
-    content-visibility: auto; contain-intrinsic-size: 140px 128px; }
+    height: var(--rowh); }
   .cell:hover { background: var(--hover); }
   .cell.sel { background: var(--accent-soft); border-color: var(--accent-soft-2); }
   .cell.cur { border-color: var(--accent); }
@@ -311,6 +324,7 @@
   .box img { width: 100%; height: 100%; object-fit: contain; }
   .cell.off .box img { opacity: .4; }
   .cell.off .nm { text-decoration: line-through; }
+  .nm { height: 16px; line-height: 16px; }
   .err { color: var(--danger-fg); }
   .badge { position: absolute; left: 4px; top: 4px; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; }
   .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }

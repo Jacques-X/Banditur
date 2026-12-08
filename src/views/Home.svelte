@@ -5,7 +5,8 @@
   import { app, go, openTool, openSettings, ls } from '../lib/app.svelte.js';
   import { longDateWithDay, DAYS } from '../lib/format.js';
   import { withoutShown, resumeCards } from './home/home.js';
-  import { cal, store, today } from './kalendarju/calendar.svelte.js';
+  import { cal, store, today, openTodo } from './kalendarju/calendar.svelte.js';
+  import { dueTodos } from './kalendarju/todos.js';
   import { comingDue, isOpen, slotTimes, STATUS_NAMES } from './kalendarju/campaigns.js';
   import { occurrences, addDays, dayOf, timeOf } from './kalendarju/model.js';
   import { invoke, isTauri, isMock } from '../lib/tauri.js';
@@ -18,8 +19,8 @@
     return allDay ? day : `${day} · ${timeOf(start)}`;
   }
   const calendarSnapshot = $derived.by(() => {
-    if (app.view !== 'home') return { events: [], slots: [] };
-    try { return store.list(app.profileId); } catch { return { events: [], slots: [] }; }
+    if (app.view !== 'home') return { events: [], slots: [], todos: [] };
+    try { return store.list(app.profileId); } catch { return { events: [], slots: [], todos: [] }; }
   });
   const coming = $derived.by(() => {
     if (app.view !== 'home') return [];
@@ -59,7 +60,7 @@
     if (!comps && (isTauri || isMock())) invoke('components_status').then(c => (comps = c)).catch(() => {});
   });
   const setup = $derived([
-    { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Ritratti', act: 'Watermarks', run: () => openSettings('marki') },
+    { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Album', act: 'Watermarks', run: () => openSettings('marki') },
     { done: !comps || (comps.engine !== 'missing' && comps.model !== 'missing'), label: 'Installa l-engine u l-model tat-traskrizzjoni', hint: 'npm run build:local fil-folder tal-proġett', act: 'Components', run: () => openSettings('aggornamenti') },
   ]);
   const setupLeft = $derived(setupHidden ? 0 : setup.filter(s => !s.done).length);
@@ -67,7 +68,12 @@
   const toolOf = j => (['raw', 'marka'].includes(j.kind) ? 'ritratti' : j.kind === 'youtube' ? 'youtube' : String(j.kind).startsWith('murtali') ? 'murtali' : j.kind === 'awdjo' ? 'awdjo' : 'traskrittura');
   const stuck = $derived(studioJobs.filter(j => ['failed', 'interrupted'].includes(j.state)));
   const running = $derived(studioJobs.filter(j => ['running', 'queued'].includes(j.state)));
-  const needsMe = $derived(!!(due.length || stuck.length || running.length || projects.error));
+  // To-dos due today or late.
+  const tasksDue = $derived.by(() => {
+    if (app.view !== 'home') return [];
+    try { return dueTodos(calendarSnapshot.todos || [], today()); } catch { return []; }
+  });
+  const needsMe = $derived(!!(due.length || tasksDue.length || stuck.length || running.length || projects.error));
 </script>
 
 <div class="studio scroll">
@@ -105,6 +111,18 @@
         {/each}
       </div>
       {#if due.length > 6}<button class="link small" type="button" onclick={() => go('kalendarju')}>+{due.length - 6} oħra fil-Kalendarju</button>{/if}
+    {/if}
+    {#if tasksDue.length}
+      <div class="table card">
+        {#each tasksDue.slice(0, 6) as d (d.todo.id)}
+          <button class="jr" type="button" onclick={openTodo}>
+            <span class="mono" class:lateTxt={d.late}>{d.late ? 'Tard' : 'Illum'}</span>
+            <span class="truncate name">{d.todo.title}{#if d.todo.owner}<span class="muted">&nbsp;· {d.todo.owner}</span>{/if}</span>
+            <span class="small st {d.late ? 'error' : 'warn'}">To-do</span>
+          </button>
+        {/each}
+      </div>
+      {#if tasksDue.length > 6}<button class="link small" type="button" onclick={openTodo}>+{tasksDue.length - 6} oħra fit-To-do</button>{/if}
     {/if}
     {#each stuck.slice(0,4) as j}<button class="btn" onclick={()=>openTool(toolOf(j))}>{j.name} · {j.state==='failed'?'Falla':'Ġie interrott'} · Iftaħ biex tkompli</button>{/each}
     {#each running as j}<button class="btn" onclick={()=>openTool(toolOf(j))}>{j.name} · {j.state==='running'?'Għaddej':'Fil-queue'}</button>{/each}
