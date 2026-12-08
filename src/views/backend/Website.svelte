@@ -43,7 +43,7 @@
     if (!user) return;
     loading = true; error = '';
     try {
-      if (tab === 'settings') { settings = (await api('GET', `${A}/settings`)).settings; images = (await api('GET', `${A}/media`, undefined, { limit: 200 })).media.filter((m) => m.mime.startsWith('image/')); }
+      if (tab === 'settings') { settings = await api('GET', `${A}/site-settings`); images = (await api('GET', `${A}/media`, undefined, { limit: 200 })).media.filter((m) => m.mime.startsWith('image/')); }
       else {
         const query = isContent ? { locale, limit: 200 } : tab === 'forms' ? { form: 'contact', limit: 200 } : { limit: 200 };
         const r = await api('GET', `${A}/${tab}`, undefined, query);
@@ -117,7 +117,12 @@
     catch (e) { if (e.usedBy) toast(`Għadha tintuża f’: ${e.usedBy.join(', ')}`, 'error'); else handle(e); }
   }
   async function saveSettings() {
-    try { settings = (await api('PUT', `${A}/settings`, settings)).settings; toast('Issejvjat.', 'ok'); } catch (e) { handle(e); }
+    try { settings = await api('PUT', `${A}/site-settings`, settings); toast('Issejvjat.', 'ok'); }
+    catch (e) {
+      if (e.status === 409 && e.current) {
+        if (await confirm('Xi ħadd ieħor biddel is-settings. Nagħmel użu tal-verżjoni l-ġdida (it-tibdil tiegħek jintilef)?', { yes: 'Uża l-ġdida' })) settings = e.current;
+      } else handle(e);
+    }
   }
   async function publish() {
     try { const r = await api('POST', `${A}/publish`); toast(r.message || 'Qed jinbena s-sit.', 'ok'); } catch (e) { handle(e); }
@@ -202,6 +207,7 @@
           <strong>{f.fields.name || f.fields.email || '—'}</strong>
           <span class="muted">{when(f.receivedAt)}</span>
           {#each Object.entries(f.fields).filter(([k]) => k !== 'name') as [k, v]}<div class="kv"><span class="muted">{k}</span> {v}</div>{/each}
+          {#if f.handledBy}<div class="muted">Mimli minn {f.handledBy.displayName}</div>{/if}
           <textarea class="textarea note" rows="2" aria-label="Nota" placeholder="Nota (mhux obbligatorju)" value={f.note ?? ''} onchange={(e) => saveNote(f, e.currentTarget.value)}></textarea>
         </div>
         <select class="select st" aria-label="Status" value={f.status} onchange={(e) => setStatus(f, e.currentTarget.value)}>
@@ -233,18 +239,25 @@
     {/each}
   {:else if settings}
     <form class="card form" onsubmit={(e) => { e.preventDefault(); saveSettings(); }}>
-      <div class="field"><label class="label" for="s-title">Titlu tas-sit</label><input id="s-title" class="input" bind:value={settings.site_title} required /></div>
       <div class="field-row">
-        <div class="field grow"><label class="label" for="s-mail">Email</label><input id="s-mail" class="input" type="email" bind:value={settings.contact_email} /></div>
-        <div class="field grow"><label class="label" for="s-tel">Telefon</label><input id="s-tel" class="input" bind:value={settings.contact_phone} /></div>
+        <div class="field grow"><label class="label" for="s-title-mt">Titlu tas-sit (MT)</label><input id="s-title-mt" class="input" bind:value={settings.siteTitle.mt} /></div>
+        <div class="field grow"><label class="label" for="s-title-en">Titlu tas-sit (EN)</label><input id="s-title-en" class="input" bind:value={settings.siteTitle.en} /></div>
       </div>
-      <div class="field"><label class="label" for="s-addr">Indirizz</label><input id="s-addr" class="input" bind:value={settings.contact_address} /></div>
       <div class="field-row">
-        <div class="field grow"><label class="label" for="s-fb">Facebook</label><input id="s-fb" class="input" placeholder="https://…" bind:value={settings.facebook_url} /></div>
-        <div class="field grow"><label class="label" for="s-ig">Instagram</label><input id="s-ig" class="input" placeholder="https://…" bind:value={settings.instagram_url} /></div>
+        <div class="field grow"><label class="label" for="s-mail">Email</label><input id="s-mail" class="input" type="email" bind:value={settings.contactEmail} /></div>
+        <div class="field grow"><label class="label" for="s-tel">Telefon</label><input id="s-tel" class="input" bind:value={settings.contactPhone} /></div>
+      </div>
+      <div class="field-row">
+        <div class="field grow"><label class="label" for="s-fb">Facebook</label><input id="s-fb" class="input" placeholder="https://…" bind:value={settings.social.facebook} /></div>
+        <div class="field grow"><label class="label" for="s-ig">Instagram</label><input id="s-ig" class="input" placeholder="https://…" bind:value={settings.social.instagram} /></div>
+      </div>
+      <div class="field-row">
+        <div class="field grow"><label class="label" for="s-yt">YouTube</label><input id="s-yt" class="input" placeholder="https://…" bind:value={settings.social.youtube} /></div>
+        <div class="field grow"><label class="label" for="s-tt">TikTok</label><input id="s-tt" class="input" placeholder="https://…" bind:value={settings.social.tiktok} /></div>
+        <div class="field grow"><label class="label" for="s-x">X</label><input id="s-x" class="input" placeholder="https://…" bind:value={settings.social.x} /></div>
       </div>
       <div class="field"><label class="label" for="s-share">Stampa għall-kondiviżjoni (link ta’ Facebook, WhatsApp…)</label>
-        <select id="s-share" class="select" bind:value={settings.share_image}><option value="">Xejn</option>{#each images as m (m.id)}<option value={m.url}>{m.filename}</option>{/each}</select></div>
+        <select id="s-share" class="select" bind:value={settings.defaultOgImage}><option value="">Xejn</option>{#each images as m (m.id)}<option value={m.url}>{m.filename}</option>{/each}</select></div>
       <div class="field-row"><button class="btn primary" type="submit">Issejvja</button></div>
     </form>
   {/if}

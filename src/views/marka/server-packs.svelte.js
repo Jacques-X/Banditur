@@ -74,6 +74,7 @@ export async function pushPack(p) {
     let file;
     try { await invoke('allow_file', { path }).catch(() => {}); file = await fileFromPath(path); }
     catch (e) { if (!isMock()) throw e; file = new File([`mock ${p.id}`], baseName(path)); }   // the browser dev mock has no files
+    if (file.size > 90 * 1024 * 1024) { toast(`Il-pack "${p.name}" huwa kbir wisq biex jintbagħat (aktar minn 90 MB). Pakketti kbar għadhom ma jistgħux jiġu ppubblikati.`, 'warn'); server.busy = ''; return; }
     const fd = new FormData();
     fd.append('file', file);
     fd.append('meta', JSON.stringify({ id: p.id, name: p.name, version: p.version, watermarks: p.watermarks }));   // a hint: the server reads the file's own manifest

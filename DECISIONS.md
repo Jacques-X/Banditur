@@ -1211,3 +1211,7 @@ The backend's final answer, superseding the invite-code idea and "accounts are m
 ## 2026-12-08 — Backend's consolidated contract reconciled
 
 Checked against what is built: accounts (login, logout, me, change password, sign-up with approval, sliding 90-day keys), the `banditur` role, chunked uploads, no profiles and the Tauri origins all match. Open: the stable codes for rejected and disabled accounts (the app shows a generic message for any other `403` on login), whether membership applications are visible to the role (the app never asks for them), how packs over 90 MB are uploaded (the app sends one multipart request), and the site settings and form note shapes. The keys list and revoke are confirmed but have no screen yet.
+
+## 2026-12-08 — Backend's third round applied
+
+Site settings moved to `GET|PUT /v1/admin/site-settings` (`siteTitle` mt/en, contact, five social links, `defaultOgImage`, `revision`; a stale revision answers 409 with `current` and the app offers the newer copy). Membership applications are 404 for the Banditur role; contact messages carry `note` and `handledBy`. Sign-up rules: username 3–40, password 12–256; wrong password is 401 `invalid_credentials` (the session is kept), 5 failures lock for 15 minutes (423 `locked`); rejected and disabled accounts have their own codes. Packs over 90 MB are refused with a message until the server adds chunked pack upload (phase E). Keys slide 90 days, capped at 365. The mock follows all of this.

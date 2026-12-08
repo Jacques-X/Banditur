@@ -91,10 +91,10 @@ test('website: forms are contact messages only; notes and handled; the secretary
   const r = await signedIn();
   const list = await r({ path: `${A}/forms`, query: { form: 'contact' } });
   assert.equal(list.total, 1); assert.equal((await r({ path: `${A}/forms` })).total, 1);      // the membership application is never listed
-  await rejects(r({ path: `${A}/forms`, query: { form: 'membership' } }), 403);
-  await rejects(r({ path: `${A}/forms/f2` }), 403);
+  assert.equal((await r({ path: `${A}/forms`, query: { form: 'membership' } })).total, 0);
+  await rejects(r({ path: `${A}/forms/f2` }), 404);
   const f = await r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'handled', note: 'Wieġbt bl-email' } });
-  assert.equal(f.status, 'handled'); assert.equal(f.note, 'Wieġbt bl-email'); assert.ok(f.decidedAt);
+  assert.equal(f.status, 'handled'); assert.equal(f.note, 'Wieġbt bl-email'); assert.ok(f.decidedAt); assert.ok(f.handledBy.displayName);
   await rejects(r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'approved' } }), 403);
   await rejects(r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'zzz' } }), 400);
   assert.equal((await r({ path: `${A}/forms`, query: { status: 'new' } })).total, 0);
@@ -114,17 +114,17 @@ test('website: media upload, alt text, delete refused while in use', async () =>
   await r({ method: 'DELETE', path: `${A}/media/${m.id}` });
 });
 
-test('website: the Banditur role gets the site settings and can change its password', async () => {
+test('website: site settings use revisions; password change', async () => {
   const r = await signedIn();
-  const s = await r({ method: 'PUT', path: `${A}/settings`, body: { site_title: 'Ġdid', facebook_url: 'https://facebook.com/x', share_image: 'm1', club_name: 'no' } });
-  assert.equal(s.settings.site_title, 'Ġdid'); assert.equal(s.settings.share_image, 'm1');
-  assert.equal(s.settings.club_name, undefined);                          // club / receipt / email settings are admin-only
-  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { facebook_url: 'http://nope' } }), 400);
-  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { contact_email: 'nope' } }), 400);
-  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { site_title: '' } }), 400);
+  const s0 = await r({ path: `${A}/site-settings` });
+  assert.equal(typeof s0.revision, 'number'); assert.ok(s0.siteTitle);
+  const s = await r({ method: 'PUT', path: `${A}/site-settings`, body: { revision: s0.revision, siteTitle: { mt: 'Ġdid', en: 'New' }, social: { facebook: 'https://facebook.com/x' } } });
+  assert.equal(s.siteTitle.mt, 'Ġdid'); assert.equal(s.revision, s0.revision + 1); assert.equal(s.social.facebook, 'https://facebook.com/x');
+  await assert.rejects(r({ method: 'PUT', path: `${A}/site-settings`, body: { revision: s0.revision, contactPhone: '1' } }), (e) => e.status === 409 && !!e.current);
+  await rejects(r({ path: `${A}/settings` }), 403);
   assert.equal((await r({ method: 'POST', path: `${A}/publish` })).ok, true);
-  assert.equal((await r({ method: 'POST', path: `${A}/auth/password`, body: { current: 'x', new: 'a long new password' } })).ok, true);
   await rejects(r({ method: 'POST', path: `${A}/auth/password`, body: { current: 'x', new: 'short' } }), 400);
+  assert.equal((await r({ method: 'POST', path: `${A}/auth/password`, body: { current: 'x', new: 'a long new password' } })).ok, true);
 });
 
 test('screen: views validate, reorder, apply on the next poll', async () => {

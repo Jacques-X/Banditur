@@ -111,7 +111,7 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
         if (!res.ok) throw apiError(res.status, data);
         return data;
       } catch (e) {
-        if (e.status === 401 && path !== '/v1/admin/auth/login' && key) { writeSession(storage, null); endListeners.forEach((fn) => fn()); }   // the key is no good any more
+        if (e.status === 401 && e.code !== 'invalid_credentials' && path !== '/v1/admin/auth/login' && key) { writeSession(storage, null); endListeners.forEach((fn) => fn()); }   // the key is no good any more
         throw e;
       }
     },

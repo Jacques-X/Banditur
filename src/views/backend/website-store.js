@@ -1,16 +1,18 @@
 // The Każin website API (spec: Każin API 0.1.0, /v1/admin/…), answered from this computer until a real server
 // address is set, so the pages work offline and a real URL needs no change. Covers what the Website page uses:
-//   POST /v1/admin/auth/login · POST /v1/admin/auth/logout · GET /v1/admin/auth/me   (staff key `kz_…`)
+//   POST /v1/admin/auth/login · POST /v1/admin/auth/logout · GET /v1/admin/auth/me   (staff key `kz_…`; a wrong password is 401 `invalid_credentials`,
+//        5 failures lock the account for 15 minutes: 423 `locked`. The mock checks passwords only for accounts that signed up through it.)
 //   POST /v1/admin/auth/register {username,password,displayName,device} → 202 {status:"pending"}, no key: an administrator approves or rejects
 //        the account; until then login answers 403 `pending_approval`; unapproved sign-ups expire after 30 days (backend, 2026-12-08).
 //        The mock plays the administrator: a pending account is approved the SECOND time it tries to sign in.
 //   GET|POST /v1/admin/pages, GET|PATCH|DELETE /v1/admin/pages/item?route=&locale=   (PATCH needs `revision`; 409 → `current`)
 //   GET|POST /v1/admin/activities, GET|PATCH|DELETE /v1/admin/activities/item?slug=&locale=
-//   GET /v1/admin/forms?form=contact&status=, GET|PATCH /v1/admin/forms/:id {status?, note?}   (contact messages only: the Banditur role
-//        gets 403 on membership applications and on the statuses approved / rejected / info_requested)
+//   GET /v1/admin/forms?form=contact&status=, GET|PATCH /v1/admin/forms/:id {status?, note?}   (contact messages only: a membership application is
+//        404 for the Banditur role; the server sets `handledBy {userId, displayName}`; the statuses approved / rejected / info_requested are the secretary's)
 //   GET|POST /v1/admin/media, PATCH|DELETE /v1/admin/media/:id          (one-go multipart upload for images ≤ 10 MB and files < 90 MB; 409 `usedBy`)
 //   POST /v1/admin/media/uploads, PUT …/uploads/:id/parts/:n, GET|DELETE …/uploads/:id, POST …/uploads/:id/complete   (videos and files > 90 MB, in parts)
-//   GET|PUT /v1/admin/settings          (the SITE settings: title, contact, social links, share image; club/receipt/email settings are admin-only)
+//   GET|PUT /v1/admin/site-settings     (the SITE settings {siteTitle:{mt,en}, contactEmail, contactPhone, social:{facebook,instagram,youtube,tiktok,x}, defaultOgImage, revision, updatedAt};
+//        PUT is partial and needs `revision` (409 + `current`). Club, receipt and email settings are admin-only: /v1/admin/settings answers 403)
 //   POST /v1/admin/auth/password {current,new} · POST /v1/admin/publish                  (202)
 // Errors are `{error:{code,message,fields?}}` in the real API; here they are Errors with `status`, `code`, `fields`.
 // Left out on purpose: members, renewals, receipts, email, form approval (another project). Tested in backend.test.mjs.
@@ -24,10 +26,11 @@ const ALL_STATUSES = ['new', 'read', 'handled', 'info_requested', 'approved', 'r
 const LOCALES = ['mt', 'en'], STATUSES = ['draft', 'published'];
 const ROUTE = /^\/[a-z0-9\-_/]*$/, SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm', 'application/pdf'];
-const SITE_FIELDS = ['site_title', 'contact_email', 'contact_phone', 'contact_address', 'facebook_url', 'instagram_url', 'share_image'];
+const SOCIAL = ['facebook', 'instagram', 'youtube', 'tiktok', 'x'];
+const LOCK_MS = 15 * 60 * 1000;
 
 const seed = (t) => ({
-  version: 3, keys: [], users: [], published_at: null,
+  version: 4, keys: [], users: [], published_at: null,
   pages: [
     { route: '/', locale: 'mt', title: 'Bidu', status: 'published', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Merħba' }, { type: 'paragraph', text: 'Dan huwa test.' }] },
     { route: '/', locale: 'en', title: 'Home', status: 'draft', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Welcome' }] },
@@ -36,17 +39,20 @@ const seed = (t) => ({
     { slug: 'festa', route: '/activities/festa/', locale: 'mt', title: 'Festa', excerpt: 'Il-festa annwali.', date: '2027-06-20', time: '19:00', image: null, blocks: [], status: 'draft', revision: 1, updatedAt: t },
   ],
   forms: [
-    { id: 'f1', form: 'contact', page: '/kuntatt/', status: 'new', fields: { name: 'Marija', email: 'marija@example.com', message: 'Bonġu, kif nista nissieħeb?' }, idCardLast4: null, idCardNumber: null, note: '', receivedAt: t, decidedAt: null },
+    { id: 'f1', form: 'contact', page: '/kuntatt/', status: 'new', fields: { name: 'Marija', email: 'marija@example.com', message: 'Bonġu, kif nista nissieħeb?' }, idCardLast4: null, idCardNumber: null, note: '', handledBy: null, receivedAt: t, decidedAt: null },
     { id: 'f2', form: 'membership', page: '/sieħeb/', status: 'new', fields: { name: 'Karl Borg', email: 'karl@example.com' }, idCardLast4: '123A', idCardNumber: null, note: '', receivedAt: t, decidedAt: null },
   ],
   media: [],
-  settings: { site_title: 'Każin', contact_email: '', contact_phone: '', contact_address: '', facebook_url: '', instagram_url: '', share_image: '' },
+  siteSettings: { siteTitle: { mt: 'Każin', en: 'Każin' }, contactEmail: '', contactPhone: '', social: { facebook: '', instagram: '', youtube: '', tiktok: '', x: '' }, defaultOgImage: '', revision: 1, updatedAt: null },
+  passwords: {}, fails: {},
   uploads: {},
 });
-const valid = (d) => d && d.version >= 3 && d.uploads && Array.isArray(d.pages) && Array.isArray(d.activities) && Array.isArray(d.forms) && Array.isArray(d.media) && d.settings && Array.isArray(d.keys);
+const valid = (d) => d && d.version >= 4 && d.siteSettings && d.uploads && Array.isArray(d.pages) && Array.isArray(d.activities) && Array.isArray(d.forms) && Array.isArray(d.media) && Array.isArray(d.keys);
 
 const bad = (fields) => fail(400, Object.values(fields)[0], { code: 'invalid', fields });
 const need = (cond, field, msg) => { if (!cond) throw bad({ [field]: msg }); };
+/** Sign-up validation answers `400 bad_request` (the backend's code for register). */
+const regNeed = (cond, field, msg) => { if (!cond) throw fail(400, msg, { code: 'bad_request', fields: { [field]: msg } }); };
 
 function checkBlocks(blocks) {
   need(Array.isArray(blocks) && blocks.length <= 500, 'blocks', 'Il-blokok mhumiex validi.');
@@ -160,7 +166,7 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     }
     if ((m = match(`${U}/:id`, path))) {
       const u = db.uploads[m.id]; if (!u) throw fail(404, 'Il-ħatt tal-fajl ma nstabx jew skada.', { code: 'not_found' });
-      if (method === 'GET') return { uploadId: u.id, size: u.size, chunkSize: u.chunkSize, parts: Object.keys(u.parts).map(Number).sort((a, b) => a - b) };
+      if (method === 'GET') return { uploadId: u.id, size: u.size, chunkSize: u.chunkSize, expiresAt: new Date(Date.parse(u.createdAt) + 24 * 3600 * 1000).toISOString(), parts: Object.keys(u.parts).map(Number).sort((a, b) => a - b) };
       if (method === 'DELETE') { delete db.uploads[u.id]; return { ok: true }; }
     }
     throw fail(404, 'Mhux magħruf.', { code: 'not_found' });
@@ -208,7 +214,16 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
       if (body.username === 'locked') throw fail(423, 'L-account inqafel wara wisq tentattivi.', { code: 'locked' });
       const name = body.username.trim().toLowerCase(), pend = db.pending?.[name];
       if (pend && pend.tries++ < 1) { doc.write(db); throw fail(403, 'Il-kont għadu qed jistenna approvazzjoni.', { code: 'pending_approval' }); }   // the mock approves on the second try
-      if (pend) { delete db.pending[name]; db.users.push(name); }
+      if (pend) { delete db.pending[name]; db.users.push(name); db.passwords[name] = pend.password; }
+      const f = db.fails[name];
+      if (f && f.until && Date.parse(now()) < f.until) throw fail(423, 'L-account inqafel għal 15-il minuta.', { code: 'locked' });
+      if (db.passwords[name] !== undefined && db.passwords[name] !== body.password) {
+        const n = (f && !(f.until && Date.parse(now()) >= f.until) ? f.n : 0) + 1;
+        db.fails[name] = n >= 5 ? { n: 0, until: Date.parse(now()) + LOCK_MS } : { n, until: 0 };
+        doc.write(db);
+        throw fail(401, 'Isem jew password ħażin.', { code: 'invalid_credentials' });
+      }
+      delete db.fails[name];
       const k = `kz_mock_${newId()}`;
       db.keys.push({ key: k, keyId: newId(), user: name });
       const user = { id: 'u-' + name, username: name, displayName: pend?.displayName ?? name, role: 'banditur' };
@@ -217,14 +232,14 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     }
     if (path === '/v1/admin/auth/register' && method === 'POST') {
       const u = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
-      need(/^[a-z0-9._-]{3,32}$/.test(u), 'username', 'Isem tal-utent: 3 sa 32 ittra żgħira, numri, punt, "-" jew "_".');
-      text(body.displayName, 'displayName', 80, 1);
-      need(typeof body.password === 'string' && body.password.length >= 10 && body.password.length <= 256, 'password', 'Il-password trid tkun tal-anqas 10 karattri.');
-      text(body.device, 'device', 80, 1);
+      regNeed(/^[a-z0-9._-]{3,40}$/.test(u), 'username', 'Isem tal-utent: 3 sa 40 ittra żgħira, numri, punt, "-" jew "_".');
+      regNeed(typeof body.displayName === 'string' && body.displayName.trim().length >= 1 && body.displayName.length <= 80, 'displayName', 'Ikteb l-isem.');
+      regNeed(typeof body.password === 'string' && body.password.length >= 12 && body.password.length <= 256, 'password', 'Il-password trid tkun bejn 12 u 256 karattru.');
+      regNeed(typeof body.device === 'string' && body.device.length >= 1 && body.device.length <= 80, 'device', 'Meħtieġ l-apparat.');
       if (!Array.isArray(db.users)) db.users = [];
       if (!db.pending) db.pending = {};
       if (db.users.includes(u) || db.pending[u] || u === 'locked') throw fail(409, 'Dan l-isem tal-utent diġà jintuża.', { code: 'username_taken' });
-      db.pending[u] = { displayName: body.displayName.trim(), tries: 0 };
+      db.pending[u] = { displayName: body.displayName.trim(), tries: 0, password: body.password };
       doc.write(db);
       return { status: 'pending' };
     }
@@ -233,30 +248,34 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     if (path === '/v1/admin/auth/me' && method === 'GET') out = { id: 'u-' + session.user, username: session.user, displayName: session.user, role: 'editor' };
     else if (path === '/v1/admin/auth/logout' && method === 'POST') { db.keys.splice(db.keys.indexOf(session), 1); out = { ok: true }; }
     else if (path === '/v1/admin/publish' && method === 'POST') { db.published_at = now(); out = { ok: true, message: 'Qed jinbena s-sit.' }; }
-    else if (path === '/v1/admin/settings') {
+    else if (path === '/v1/admin/settings') throw fail(403, 'Is-settings tal-każin huma tal-amministratur.', { code: 'forbidden' });
+    else if (path === '/v1/admin/site-settings') {
+      const st = db.siteSettings;
       if (method === 'PUT') {
-        const p = body, st = db.settings;
-        for (const f of SITE_FIELDS) {
-          if (p[f] === undefined) continue;
-          text(p[f], f, f === 'contact_address' ? 500 : 300, f === 'site_title' ? 1 : 0);
-          if (['facebook_url', 'instagram_url'].includes(f)) need(p[f] === '' || /^https:\/\/\S+$/.test(p[f]), f, 'Il-link irid jibda b’https://.');
-          if (f === 'contact_email') need(p[f] === '' || /^\S+@\S+\.\S+$/.test(p[f]), f, 'L-email mhix valida.');
-          st[f] = p[f];
-        }
+        const p = body;
+        need(Number.isInteger(p.revision), 'revision', 'Meħtieġ in-numru tar-reviżjoni.');
+        if (p.revision !== st.revision) throw fail(409, 'Xi ħadd ieħor biddel is-settings.', { code: 'conflict', current: clone(st) });
+        const next = clone(st);
+        for (const l of ['mt', 'en']) if (p.siteTitle?.[l] !== undefined) next.siteTitle[l] = text(p.siteTitle[l], 'siteTitle', 300);
+        for (const f of ['contactEmail', 'contactPhone', 'defaultOgImage']) if (p[f] !== undefined) next[f] = text(p[f], f, f === 'contactPhone' ? 60 : 500);
+        need(next.contactEmail === '' || /^\S+@\S+\.\S+$/.test(next.contactEmail), 'contactEmail', 'L-email mhix valida.');
+        for (const k of SOCIAL) if (p.social?.[k] !== undefined) { next.social[k] = text(p.social[k], `social.${k}`, 500); need(next.social[k] === '' || /^https:\/\/\S+$/.test(next.social[k]), `social.${k}`, 'Il-link irid jibda b’https://.'); }
+        Object.assign(st, next, { revision: st.revision + 1, updatedAt: now() });
       } else if (method !== 'GET') throw fail(405, 'Metodu mhux sapport.', { code: 'method_not_allowed' });
-      out = { settings: clone(db.settings) };
+      out = clone(st);
     } else if (path === '/v1/admin/auth/password' && method === 'POST') {
       need(typeof body.current === 'string' && body.current.length > 0, 'current', 'Ikteb il-password preżenti.');
-      need(typeof body.new === 'string' && body.new.length >= 10 && body.new.length <= 256, 'new', 'Il-password il-ġdida trid tkun tal-anqas 10 karattri.');
+      need(typeof body.new === 'string' && body.new.length >= 12 && body.new.length <= 256, 'new', 'Il-password il-ġdida trid tkun bejn 12 u 256 karattru.');
+      if (db.passwords[session.user] !== undefined && db.passwords[session.user] !== body.current) throw fail(401, 'Il-password preżenti mhix tajba.', { code: 'invalid_credentials' });
+      if (db.passwords[session.user] !== undefined) db.passwords[session.user] = body.new;
       out = { ok: true };
     } else if (path === '/v1/admin/forms' && method === 'GET') {
-      if (query.form && query.form !== 'contact') throw fail(403, 'Dan mhux għall-kont tiegħek.', { code: 'forbidden' });
-      const rows = db.forms.filter((f) => f.form === 'contact' && (!query.status || f.status === query.status)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+      const rows = db.forms.filter((f) => f.form === 'contact' && (!query.form || query.form === 'contact') && (!query.status || f.status === query.status)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
       out = slice(rows, query, 'submissions');
     } else if ((m = match('/v1/admin/forms/:id', path))) {
       const f = db.forms.find((x) => x.id === m.id);
       if (!f) throw fail(404, 'Is-sottomissjoni ma nstabitx.', { code: 'not_found' });
-      if (f.form !== 'contact') throw fail(403, 'L-applikazzjonijiet tas-sħubija huma tas-segretarju.', { code: 'forbidden' });
+      if (f.form !== 'contact') throw fail(404, 'Is-sottomissjoni ma nstabitx.', { code: 'not_found' });   // applications are the secretary's: invisible to this role
       if (method === 'PATCH') {
         if (body.status !== undefined) {
           need(ALL_STATUSES.includes(body.status), 'status', 'Status mhux magħruf.');
@@ -264,6 +283,7 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
           f.status = body.status; f.decidedAt = ['handled', 'spam'].includes(body.status) ? now() : null;
         }
         if (body.note !== undefined) f.note = text(body.note, 'note', 2000);
+        f.handledBy = { userId: 'u-' + session.user, displayName: session.user };
       } else if (method !== 'GET') throw fail(405, 'Metodu mhux sapport.', { code: 'method_not_allowed' });
       out = clone(f);
     } else if (path.startsWith('/v1/admin/media/uploads')) {

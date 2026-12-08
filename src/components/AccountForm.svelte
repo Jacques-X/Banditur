@@ -29,8 +29,13 @@
 
   function fail(e) {
     fields = e.fields ?? {};
-    toast(e.status === 423 ? 'L-account inqafel. Erġa’ pprova aktar tard.'
-      : e.status === 401 && mode === 'in' ? 'Isem jew password ħażin.'
+    toast(e.status === 423 || e.code === 'locked' ? 'Wisq tentattivi ħżiena: il-kont inqafel għal 15-il minuta.'
+      : e.code === 'invalid_credentials' || (e.status === 401 && mode === 'in') ? 'Isem jew password ħażin.'
+      : e.code === 'signup_disabled' ? 'Is-sinjali ġodda huma mwaqqfa bħalissa.'
+      : e.code === 'signup_full' ? 'Ma jistgħux jinfetħu aktar talbiet bħalissa. Erġa’ pprova aktar tard.'
+      : e.code === 'rate_limited' || e.status === 429 ? 'Wisq tentattivi. Erġa’ pprova aktar tard.'
+      : e.code === 'account_rejected' ? 'It-talba tal-kont ġiet miċħuda. Kellem lill-amministratur.'
+      : e.code === 'account_disabled' ? 'Dan il-kont ġie mwaqqaf. Kellem lill-amministratur.'
       : e.code === 'username_taken' ? 'Dan l-isem tal-utent diġà jintuża.'
       : e.code === 'pending_approval' ? 'Il-kont tiegħek għadu qed jistenna approvazzjoni ta’ amministratur.'
       : e.status === 403 && mode === 'in' ? 'Dan il-kont ma jistax jidħol (miċħud jew imwaqqaf). Kellem lill-amministratur.'
@@ -54,8 +59,8 @@
   {#if changing}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); savePassword(); }}>
       <div class="field"><label class="label" for="pw-cur">Password preżenti</label><input id="pw-cur" class="input" type="password" autocomplete="current-password" bind:value={pw.current} required /></div>
-      <div class="field"><label class="label" for="pw-new">Password ġdida</label><input id="pw-new" class="input" type="password" autocomplete="new-password" bind:value={pw.next} aria-invalid={fields.new ? 'true' : undefined} required />
-        {#if fields.new}<span class="field-error">{fields.new}</span>{:else}<span class="help">Tal-anqas 10 karattri.</span>{/if}</div>
+      <div class="field"><label class="label" for="pw-new">Password ġdida</label><input id="pw-new" class="input" type="password" autocomplete="new-password" minlength="12" maxlength="256" bind:value={pw.next} aria-invalid={fields.new ? 'true' : undefined} required />
+        {#if fields.new}<span class="field-error">{fields.new}</span>{:else}<span class="help">Bejn 12 u 256 karattru.</span>{/if}</div>
       <div class="field"><label class="label" for="pw-again">Erġa’ ikteb il-password ġdida</label><input id="pw-again" class="input" type="password" autocomplete="new-password" bind:value={pw.again} required /></div>
       <div class="field-row"><button class="btn primary" type="submit" disabled={busy}>Biddel</button></div>
     </form>
@@ -73,7 +78,7 @@
       <button type="button" aria-pressed={mode === 'up'} onclick={() => { mode = 'up'; fields = {}; }}>Kont ġdid</button>
     </div>
     <div class="field"><label class="label" for="acc-user">Isem tal-utent</label>
-      <input id="acc-user" class="input" autocomplete="username" autocapitalize="none" bind:value={username} aria-invalid={fields.username ? 'true' : undefined} required />
+      <input id="acc-user" class="input" autocomplete="username" autocapitalize="none" minlength="3" maxlength="40" bind:value={username} aria-invalid={fields.username ? 'true' : undefined} required />
       {#if fields.username}<span class="field-error">{fields.username}</span>{/if}</div>
     {#if mode === 'up'}
       <div class="field"><label class="label" for="acc-name">Isem li jidher</label>
@@ -81,8 +86,8 @@
         {#if fields.displayName}<span class="field-error">{fields.displayName}</span>{/if}</div>
     {/if}
     <div class="field"><label class="label" for="acc-pass">Password</label>
-      <input id="acc-pass" class="input" type="password" autocomplete={mode === 'up' ? 'new-password' : 'current-password'} bind:value={password} aria-invalid={fields.password ? 'true' : undefined} required />
-      {#if fields.password}<span class="field-error">{fields.password}</span>{:else if mode === 'up'}<span class="help">Tal-anqas 10 karattri.</span>{/if}</div>
+      <input id="acc-pass" class="input" type="password" autocomplete={mode === 'up' ? 'new-password' : 'current-password'} minlength={mode === 'up' ? 12 : undefined} maxlength="256" bind:value={password} aria-invalid={fields.password ? 'true' : undefined} required />
+      {#if fields.password}<span class="field-error">{fields.password}</span>{:else if mode === 'up'}<span class="help">Bejn 12 u 256 karattru.</span>{/if}</div>
     {#if mode === 'up'}
       <div class="field"><label class="label" for="acc-again">Erġa’ ikteb il-password</label>
         <input id="acc-again" class="input" type="password" autocomplete="new-password" bind:value={again} required /></div>
