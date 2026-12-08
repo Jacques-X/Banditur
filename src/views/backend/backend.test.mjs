@@ -156,14 +156,14 @@ test('client: an old per-page address is still read; logout drops the key even w
 
 test('brand: publish needs a revision after the first; 409 returns the current one', async () => {
   const { request: r } = createBrandStore(mem(), opts); const k = 'kz_x', A = '/v1/admin/brand';
-  await rejects(r({ path: A, query: { profile_id: 'p1' } }), 401);
-  await rejects(r({ path: A, query: { profile_id: 'p1' }, key: k }), 404);
-  const a = await r({ method: 'PUT', path: A, body: { profile_id: 'p1', guide: { logos: [] } }, key: k });
+  await rejects(r({ path: A }), 401);
+  await rejects(r({ path: A, key: k }), 404);
+  const a = await r({ method: 'PUT', path: A, body: { guide: { logos: [] } }, key: k });
   assert.equal(a.brand.revision, 1);
-  await assert.rejects(r({ method: 'PUT', path: A, body: { profile_id: 'p1', guide: { logos: [1] } }, key: k }), (e) => e.status === 409 && e.current.revision === 1);
-  const b = await r({ method: 'PUT', path: A, body: { profile_id: 'p1', revision: 1, guide: { logos: [1] } }, key: k });
-  assert.equal(b.brand.revision, 2); assert.deepEqual((await r({ path: A, query: { profile_id: 'p1' }, key: k })).brand.guide, { logos: [1] });
-  await rejects(r({ method: 'PUT', path: A, body: { profile_id: 'p1', revision: 2, guide: 'x' }, key: k }), 400);
+  await assert.rejects(r({ method: 'PUT', path: A, body: { guide: { logos: [1] } }, key: k }), (e) => e.status === 409 && e.current.revision === 1);
+  const b = await r({ method: 'PUT', path: A, body: { revision: 1, guide: { logos: [1] } }, key: k });
+  assert.equal(b.brand.revision, 2); assert.deepEqual((await r({ path: A, key: k })).brand.guide, { logos: [1] });
+  await rejects(r({ method: 'PUT', path: A, body: { revision: 2, guide: 'x' }, key: k }), 400);
 });
 
 test('packs: publish, list, version must rise, download, unpublish', async () => {

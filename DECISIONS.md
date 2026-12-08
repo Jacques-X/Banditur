@@ -1176,3 +1176,13 @@ Decided with Jacques: they are created in Banditur, then pushed so other users g
 ## 2026-12-08 — No roles: every account can do everything
 
 Decided with Jacques. Anyone with the app and a valid sign-in can use every server-backed feature (website, screens, brand guide, watermark packs, and later Kalendarju and boards). The app hides nothing by role and the server spec asks for no role or capability checks; the Każin API's own `user.role` is ignored by Banditur. Trade-off: no way to limit who may publish or delete; accounts are the only gate.
+
+## 2026-12-08 — Backend answers: direct https, a Banditur role, shared data, 30–60 s screen polling
+
+The backend side answered the server spec's questions. Refines the entries above.
+- **Direct `fetch`, no native proxy**: the server allows the Tauri origins (`tauri://localhost`, `http://tauri.localhost`) itself. The app's content-security policy already allows `https:` for `connect-src`, so the server address must be **https** (a plain-http address is blocked). This closes the open "Tauri decision" in the earlier entries.
+- **Roles**: Banditur accounts have their own role (everything in Banditur, no members, payments or receipts). The app still checks no roles itself; refines "No roles" above.
+- **No profiles on the server**: calendar, boards and the brand guide are shared by all Banditur accounts, so the brand guide API has no `profile_id` (the app's local profile list stays for local data; each local profile's brand guide syncs with the one shared guide). The backend side manages the accounts.
+- **Screens poll every 30 to 60 s**: the Screen page says "Qed jitwettaq… (sa minuta)" and re-reads every 10 s against a real server (2.5 s against the mock).
+- **Media limits**: images 10 MB, videos 2 GB, PDFs and watermark packs 200 MB; large files upload in parts. The chunked protocol is only *proposed* in the spec (`/v1/admin/uploads`), so the app does not chunk yet: it sends each file as one multipart request until the protocol is agreed (watermark packs are well under the limit in practice).
+- **Recurring events** are stored on the server as a rule; **social publishing** comes later in the same API once Meta credentials and a go-ahead exist.

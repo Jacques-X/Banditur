@@ -50,7 +50,7 @@
     const id = app.profileId;
     if (draft || !account.user) return;
     try {
-      const { brand } = await client.request({ path: BRAND, query: { profile_id: id } });
+      const { brand } = await client.request({ path: BRAND });
       const d = pullDecision(sync, brand.revision, saved, BLANK);
       if (d === 'none') return;
       if (d === 'ask' && !(await confirm('Il-brand guide fuq is-server hija aktar ġdida, imma għandek bidliet li ma ppubblikajtx. Nieħu dik tas-server? Il-bidliet tiegħek jintilfu.', { yes: 'Ħu tas-server', no: 'Żomm tiegħi' }))) return;
@@ -67,7 +67,7 @@
       let revision = sync?.revision;
       for (let tries = 0; tries < 2; tries++) {
         try {
-          const { brand } = await client.request({ method: 'PUT', path: BRAND, body: { profile_id: id, ...(revision ? { revision } : {}), guide: $state.snapshot(saved) } });
+          const { brand } = await client.request({ method: 'PUT', path: BRAND, body: { ...(revision ? { revision } : {}), guide: $state.snapshot(saved) } });
           sync = { revision: brand.revision, hash: JSON.stringify(saved) };
           ls.set(syncKey(id), makeSync(brand.revision, saved));
           toast('Il-brand guide ġiet ippubblikata. L-oħrajn jaġġornawha waħedhom.', 'ok');

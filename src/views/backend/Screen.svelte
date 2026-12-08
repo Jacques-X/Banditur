@@ -32,7 +32,7 @@
       views = current ? await api('GET', `/screens/${current.id}/views`) : [];
     } catch (e) { error = friendlyError(e.message); }
     clearTimeout(timer);
-    if (screens.some((s) => s.pending)) timer = setTimeout(load, 2500);   // wait for the screen to confirm
+    if (screens.some((s) => s.pending)) timer = setTimeout(load, account.url ? 10000 : 2500);   // wait for the screen to confirm (real screens poll every 30–60 s)
   }
   $effect(() => { if (account.user) untrack(load); });   // on open and after signing in
   onDestroy(() => clearTimeout(timer));
@@ -91,7 +91,7 @@
 {#if current}
   <div class="status card">
     <span><strong>{current.name}</strong>{current.location ? ' · ' + current.location : ''}</span>
-    <span class="muted">{current.pending ? 'Qed jitwettaq…' : 'Mgħodda'} · {current.view_count} veduti</span>
+    <span class="muted">{current.pending ? (account.url ? 'Qed jitwettaq… (sa minuta)' : 'Qed jitwettaq…') : 'Mgħodda'} · {current.view_count} veduti</span>
     <span class="spacer"></span>
     <label class="check"><input type="checkbox" checked={current.enabled} onchange={(e) => run(() => api('PATCH', base(), { enabled: e.currentTarget.checked }))} /> Mixgħul</label>
     <button class="btn sm danger" type="button" onclick={removeScreen}>Neħħi l-iskrin</button>
