@@ -1105,6 +1105,12 @@ Decided with Jacques ("a small divider" between To-do and the other views; "crea
 - **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
 - **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
 
+## 2026-12-07 — A kampanja is a category, not a bar across the calendar
+
+Decided with Jacques ("I don't want a kampanja bar to show up across the kalendar, it's a way to categorise"). **Supersedes** the campaign bands in the month view from the 2026-10 campaign work.
+- The month view no longer draws campaign bands. A campaign still colours its posts and events, the header filter still narrows to it, and its page, side-panel list and the *Kampanji* tab are unchanged. The run's *Mill-* / *Sa* dates stay (they drive the weekly target, the orange empty-day dot and the *Kampanji* tab); nothing was dropped from the data.
+- Open question for Jacques: whether the *Kampanji* tab should also lose its bars (it is the planning view, so it was left).
+
 ## 2026-12-07 — Delta engine updates: fetch changed files by byte range out of the one engine zip
 
 Decided with Jacques ("I want it in the app").
@@ -1130,3 +1136,23 @@ Decided with Jacques, who sent the OpenAPI spec (Każin API 0.1.0). Supersedes t
 - **No "unpublished changes" flag**: the API has none, so Ippubblika is always available.
 - **Screen is unchanged** (mock, app key `X-Banditur-Key`) until its API exists.
 - Still open: a real connection needs a Tauri decision (allow the host for `fetch`, or go through a Rust command to avoid CORS).
+
+## 2026-12-07 — Warm Charcoal palette (dark and light neutrals)
+
+Decided with Jacques, who disliked the cool grey-black dark mode; he picked option A of three (warm charcoal, midnight navy, wine) from a side-by-side of Home and Kalendarju.
+- **Neutrals warmed in both themes.** Dark is warm brown-grey (`--bg` `#1B1917`, cards `#211F1C`); light gets a faint warm paper tint (`--bg` `#FFFDFB`). Dark accent text is a softer rose (`#F0899F`, filled buttons `#A3173F`).
+- **Unchanged:** the brand red in light (`#830026`), the white-on-accent button text, campaign colours (fixed picker, same on every background) and the status hues, which were only retuned per background. Dark contrast stays WCAG AA (body 14.5:1, muted 6.9:1, accent text 7.3:1, white on filled buttons 7.6:1).
+- **Supersedes** the dark values in the 2026-11-29 entry (`#E5728E`, `#9E1239`). Everything is in `src/styles/tokens.css`; the Settings theme swatches follow it. The Murtali video stage stays neutral black on purpose.
+- **App-wide.** Dark-only hard-coded greys were warmed to match (active tab and segmented control `#3A3631`, subtitle timeline ticks and wave, Gantt bar, the neutral colour of items without a campaign `#8A8379`); toast dots and the video stage use the tokens (`--ok`, `--warn`, `--danger`, `--stage`). Colours on video overlays, subtitle previews and white-on-colour chips stay as they were.
+
+## 2026-12-07 — Anything server-related ships in 3.0.0; 2.x stays local-only
+
+Decided with Jacques while closing 2.7.0.
+- **What.** Every feature that needs a server, including the `backend` branch's Website and Screen pages and anything built on `backend/`, is held for **3.0.0**. The 2.x line stays fully local (no account, no hosted service), as since 2.2.0.
+- **Why.** A server changes what the app is (hosting, accounts, privacy, running costs), so it gets a major version rather than arriving piecemeal in a minor release.
+- **Consequence.** `backend/` stays a reference folder and is not released (2026-11-27); 2.7.0 contains no server-related UI.
+
+## 2026-12-08 — Hover peeks again; the name still opens the home page
+
+Decided with Jacques, who wanted the bar to expand on hover as well. A name hovered for 120 ms opens its section (the one you are in folds), the layout changes at once like every other change, and the bar goes back to where you are 250 ms after the pointer leaves it. Pressing a name opens the section home page as before. This brings back hover, but not the pinned and folded states or the per-frame anchoring that made the first version unpredictable: one `peek` value, two short timers.
+

@@ -43,7 +43,7 @@
   // ── Campaign filter (header) ──
   const filterC = $derived(cal.campaign ? campaignOf(cal.campaign) : null);
   const shownCampaigns = $derived(filterC ? [filterC] : cal.campaigns);
-  const slotColor = (s) => campaignOf(s.campaign)?.color || '#7B808A';
+  const slotColor = (s) => campaignOf(s.campaign)?.color || '#8A8379';
   // Posts are the main thing on the calendar. A Poster / Video filter narrows to one format
   // (events are hidden while it is on).
   let formatFilter = $state(ls.get('banditur_cal_format', ''));
@@ -76,7 +76,6 @@
     }
     return out;
   });
-  const bandsOn = (d) => campaignsOn(shownCampaigns, d);
 
   const title = $derived.by(() => {
     const d = cal.day, m = (s) => MONTHS[+s.slice(5, 7) - 1];
@@ -362,7 +361,7 @@
     {#if cal.error}<div class="notice danger" role="status">Il-kalendarju maqsum ma setax jinqara: {cal.error}</div>{/if}
     {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
     {#if cal.view === 'month'}
-      <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} bands={bandsOn} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} onband={openCampaign} />
+      <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} />
     {:else if cal.view === 'plan'}
       <PlanView from={range[0]} to={range[1]} campaigns={shownCampaigns} {dated} {datedFor} today={todayStr} onopen={openCampaign} onpick={goTo} oncreate={() => newCampaign()} />
     {:else if cal.view === 'list'}
