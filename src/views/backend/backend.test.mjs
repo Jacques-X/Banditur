@@ -33,27 +33,26 @@ test('website: staff login, locked account, no key → 401, logout ends the key'
   await rejects(store.request({ path: `${A}/pages`, key }), 401);
 });
 
-test('register: signs in at once, validates, refuses a taken name; the key then works', async () => {
+test('register: no key, pending until approved; login says pending_approval; then it works', async () => {
   const store = createWebsiteStore(mem(), opts);
   const reg = (b) => store.request({ method: 'POST', path: `${A}/auth/register`, body: { username: 'Maria', displayName: 'Maria B', password: 'long enough pw', device: 'd', ...b } });
-  const r = await reg({});
-  assert.ok(r.key.startsWith('kz_')); assert.equal(r.expiresAt, null); assert.equal(r.user.username, 'maria'); assert.equal(r.user.displayName, 'Maria B');
-  assert.equal((await store.request({ path: `${A}/pages`, key: r.key })).total, 2);
+  const login = () => store.request({ method: 'POST', path: `${A}/auth/login`, body: { username: 'maria', password: 'long enough pw', device: 'd' } });
+  assert.deepEqual(await reg({}), { status: 'pending' });
+  await assert.rejects(login(), (e) => e.status === 403 && e.code === 'pending_approval');
+  const { key, user } = await login();                                    // the mock's administrator approves on the second try
+  assert.ok(key.startsWith('kz_')); assert.equal(user.displayName, 'Maria B'); assert.equal(user.role, 'banditur');
   await assert.rejects(reg({}), (e) => e.status === 409 && e.code === 'username_taken');
   await assert.rejects(reg({ username: 'x', password: 'long enough pw' }), (e) => e.status === 400 && !!e.fields.username);
   await assert.rejects(reg({ username: 'other', password: 'short' }), (e) => e.status === 400 && !!e.fields.password);
   await rejects(reg({ username: 'other', displayName: '' }), 400);
 });
 
-test('client: register keeps the session; a pending answer keeps none', async () => {
+test('client: register keeps no session (waits for approval)', async () => {
   const st = mem(); const c = createClient('website', st);
-  const user = await c.register({ username: 'karl', displayName: 'Karl', password: 'long enough pw' });
-  assert.equal(user.username, 'karl'); assert.ok(c.session.key.startsWith('kz_mock'));
-  const st2 = mem();
-  const pending = createClient('website', st2, { fetchImpl: async () => ({ ok: true, status: 202, json: async () => ({ pending: true }) }) });
-  writeServerUrl(st2, 'https://x.test');
-  assert.equal(await pending.register({ username: 'ann', displayName: 'Ann', password: 'long enough pw' }), null);
-  assert.equal(pending.session, null);
+  assert.equal(await c.register({ username: 'karl', displayName: 'Karl', password: 'long enough pw' }), undefined);
+  assert.equal(c.session, null);
+  await assert.rejects(c.login('karl', 'long enough pw'), (e) => e.code === 'pending_approval');
+  assert.equal((await c.login('karl', 'long enough pw')).displayName, 'Karl'); assert.ok(c.session);
 });
 
 test('website: pages are per route and language, with revisions and conflicts', async () => {

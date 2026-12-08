@@ -66,16 +66,12 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
       return r.user;
     },
     /**
-     * First-time sign-up (`POST /v1/admin/auth/register`): the account is made and the person is signed in at once
-     * (the key stays until it is revoked). Resolves to the profile, or to null when the server wants an administrator
-     * to approve the account first (`202 { pending: true }`).
+     * First-time sign-up (`POST /v1/admin/auth/register {username, displayName, password, device}`). The server answers
+     * `202 {status: "pending"}` with no key: an administrator approves or rejects the account (unapproved sign-ups expire after
+     * 30 days), and until then a login answers `403 pending_approval`. Resolves to nothing; the person signs in once approved.
      */
-    async register({ username, displayName, password, inviteCode = '', device = 'Banditur' }) {
-      const body = { username, displayName, password, device, ...(inviteCode ? { inviteCode } : {}) };
-      const r = await this.request({ method: 'POST', path: '/v1/admin/auth/register', body }, 'website');
-      if (r.pending || !r.key) return null;
-      writeSession(storage, { key: r.key, user: r.user, expiresAt: r.expiresAt });
-      return r.user;
+    async register({ username, displayName, password, device = 'Banditur' }) {
+      await this.request({ method: 'POST', path: '/v1/admin/auth/register', body: { username, displayName, password, device } }, 'website');
     },
     /** Change the signed-in account's password (`POST /v1/admin/auth/password`). */
     async changePassword(current, next) {

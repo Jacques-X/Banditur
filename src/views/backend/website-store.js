@@ -1,8 +1,9 @@
 // The Każin website API (spec: Każin API 0.1.0, /v1/admin/…), answered from this computer until a real server
 // address is set, so the pages work offline and a real URL needs no change. Covers what the Website page uses:
 //   POST /v1/admin/auth/login · POST /v1/admin/auth/logout · GET /v1/admin/auth/me   (staff key `kz_…`)
-//   POST /v1/admin/auth/register {username,password,displayName,device,inviteCode?} → the same as login (first-time sign-up; the key lasts until revoked)
-//        or 202 {pending:true} when the server wants an administrator to approve the account first (proposed, not in the Każin API 0.1.0)
+//   POST /v1/admin/auth/register {username,password,displayName,device} → 202 {status:"pending"}, no key: an administrator approves or rejects
+//        the account; until then login answers 403 `pending_approval`; unapproved sign-ups expire after 30 days (backend, 2026-12-08).
+//        The mock plays the administrator: a pending account is approved the SECOND time it tries to sign in.
 //   GET|POST /v1/admin/pages, GET|PATCH|DELETE /v1/admin/pages/item?route=&locale=   (PATCH needs `revision`; 409 → `current`)
 //   GET|POST /v1/admin/activities, GET|PATCH|DELETE /v1/admin/activities/item?slug=&locale=
 //   GET /v1/admin/forms?form=contact&status=, GET|PATCH /v1/admin/forms/:id {status?, note?}   (contact messages only: the Banditur role
@@ -205,9 +206,12 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     if (path === '/v1/admin/auth/login' && method === 'POST') {
       text(body.username, 'username', 64, 1); text(body.password, 'password', 256, 1); text(body.device, 'device', 80, 1);
       if (body.username === 'locked') throw fail(423, 'L-account inqafel wara wisq tentattivi.', { code: 'locked' });
+      const name = body.username.trim().toLowerCase(), pend = db.pending?.[name];
+      if (pend && pend.tries++ < 1) { doc.write(db); throw fail(403, 'Il-kont għadu qed jistenna approvazzjoni.', { code: 'pending_approval' }); }   // the mock approves on the second try
+      if (pend) { delete db.pending[name]; db.users.push(name); }
       const k = `kz_mock_${newId()}`;
-      db.keys.push({ key: k, keyId: newId(), user: body.username });
-      const user = { id: 'u-' + body.username, username: body.username, displayName: body.username, role: 'editor' };
+      db.keys.push({ key: k, keyId: newId(), user: name });
+      const user = { id: 'u-' + name, username: name, displayName: pend?.displayName ?? name, role: 'banditur' };
       doc.write(db);
       return { key: k, keyId: db.keys.at(-1).keyId, expiresAt: null, user };
     }
@@ -218,12 +222,11 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
       need(typeof body.password === 'string' && body.password.length >= 10 && body.password.length <= 256, 'password', 'Il-password trid tkun tal-anqas 10 karattri.');
       text(body.device, 'device', 80, 1);
       if (!Array.isArray(db.users)) db.users = [];
-      if (db.users.includes(u) || u === 'locked') throw fail(409, 'Dan l-isem tal-utent diġà jintuża.', { code: 'username_taken' });
-      db.users.push(u);
-      const k = `kz_mock_${newId()}`, keyId = newId();
-      db.keys.push({ key: k, keyId, user: u });
+      if (!db.pending) db.pending = {};
+      if (db.users.includes(u) || db.pending[u] || u === 'locked') throw fail(409, 'Dan l-isem tal-utent diġà jintuża.', { code: 'username_taken' });
+      db.pending[u] = { displayName: body.displayName.trim(), tries: 0 };
       doc.write(db);
-      return { key: k, keyId, expiresAt: null, user: { id: 'u-' + u, username: u, displayName: body.displayName.trim(), role: 'banditur' } };
+      return { status: 'pending' };
     }
     const session = db.keys.find((k) => k.key === key);
     if (!session) throw fail(401, 'Id-dħul skada. Idħol mill-ġdid.', { code: 'unauthenticated' });

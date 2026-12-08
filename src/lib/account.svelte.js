@@ -22,10 +22,8 @@ export function setServer(url) {
 }
 export async function signIn(username, password) { account.user = await client.login(username, password, 'Banditur'); }
 export async function signOut() { await client.logout(); account.user = null; }
-/** First-time sign-up; signs in at once. Returns false when the account waits for an administrator's approval. */
+/** First-time sign-up: the account waits for an administrator's approval; nobody is signed in yet. */
 export async function signUp(details) {
-  const user = await client.register({ ...details, device: 'Banditur' });
-  account.user = user;
-  return !!user;
+  await client.register({ ...details, device: 'Banditur' });
 }
 export const changePassword = (current, next) => client.changePassword(current, next);

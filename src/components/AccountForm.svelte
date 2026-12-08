@@ -1,7 +1,8 @@
 <script>
   // Sign in / sign up / sign out of the app-wide account (lib/account.svelte.js). Used in Settings → Kont and by any
-  // page that needs the server while signed out. After signing in or up the person stays signed in (the key is kept
-  // until they sign out or the server revokes it).
+  // page that needs the server while signed out. Signing up does not sign in: an administrator approves the account first
+  // (until then a sign-in answers `pending_approval`). After signing in the person stays signed in (the key is kept until
+  // they sign out or the server revokes it).
   import { account, signIn, signUp, signOut, changePassword } from '../lib/account.svelte.js';
   import { toast } from '../lib/app.svelte.js';
   import { friendlyError } from '../strings.js';
@@ -11,7 +12,7 @@
   let displayName = $state('');
   let password = $state('');
   let again = $state('');
-  let inviteCode = $state('');
+  let waiting = $state(false);        // signed up; waiting for an administrator to approve
   let busy = $state(false);
   let fields = $state({});            // the server's per-field messages
   let changing = $state(false);       // the change-password form is open
@@ -31,7 +32,7 @@
     toast(e.status === 423 ? 'L-account inqafel. Erġa’ pprova aktar tard.'
       : e.status === 401 && mode === 'in' ? 'Isem jew password ħażin.'
       : e.code === 'username_taken' ? 'Dan l-isem tal-utent diġà jintuża.'
-      : e.code === 'invalid_invite' || e.status === 403 ? 'Il-kodiċi tal-invit mhux tajjeb.'
+      : e.code === 'pending_approval' ? 'Il-kont tiegħek għadu qed jistenna approvazzjoni ta’ amministratur.'
       : e.fields ? Object.values(e.fields)[0] : friendlyError(e.message), 'error');
   }
   async function submit() {
@@ -40,8 +41,7 @@
     busy = true;
     try {
       if (mode === 'in') await signIn(username, password);
-      else if (await signUp({ username, displayName, password, inviteCode: inviteCode.trim() })) toast('Il-kont inħoloq. Dħalt.', 'ok');
-      else toast('Il-kont inħoloq u jistenna approvazzjoni. Idħol wara li tiġi approvata.', 'info');
+      else { await signUp({ username, displayName, password }); waiting = true; }
       password = ''; again = '';
     } catch (e) { fail(e); }
     busy = false;
@@ -59,6 +59,12 @@
       <div class="field-row"><button class="btn primary" type="submit" disabled={busy}>Biddel</button></div>
     </form>
   {/if}
+{:else if waiting}
+  <div class="stack waiting" role="status">
+    <strong>Il-kont inħoloq u jistenna approvazzjoni.</strong>
+    <p class="muted">Amministratur irid japprovah. Meta tiġi approvata, idħol b’<strong>{username}</strong> u l-password li għażilt. Sinjali li ma jiġux approvati jiskadu wara 30 jum.</p>
+    <div class="field-row"><button class="btn primary" type="button" onclick={() => { waiting = false; mode = 'in'; }}>Idħol</button></div>
+  </div>
 {:else}
   <form class="stack" onsubmit={(e) => { e.preventDefault(); submit(); }}>
     <div class="seg" role="group" aria-label="Kont">
@@ -79,11 +85,8 @@
     {#if mode === 'up'}
       <div class="field"><label class="label" for="acc-again">Erġa’ ikteb il-password</label>
         <input id="acc-again" class="input" type="password" autocomplete="new-password" bind:value={again} required /></div>
-      <div class="field"><label class="label" for="acc-invite">Kodiċi tal-invit</label>
-        <input id="acc-invite" class="input" autocomplete="off" bind:value={inviteCode} aria-invalid={fields.inviteCode ? 'true' : undefined} />
-        <span class="help">Jekk is-server jitlob wieħed, jagħtih l-amministratur tal-grupp.</span></div>
     {/if}
-    {#if !account.url}<span class="help">Data ta’ eżempju: {mode === 'in' ? 'kwalunkwe isem u password jaħdmu' : 'il-kont jinħoloq biss fuq dan il-kompjuter'}.</span>{/if}
+    {#if !account.url}<span class="help">Data ta’ eżempju: {mode === 'in' ? 'kwalunkwe isem u password jaħdmu' : 'il-kont jistenna approvazzjoni fuq dan il-kompjuter biss (is-sistema tal-eżempju tapprovah mat-tieni tentattiv ta’ dħul)'}.</span>{/if}
     <div class="field-row"><button class="btn primary" type="submit" disabled={busy}>{mode === 'in' ? 'Idħol' : 'Oħloq il-kont'}</button></div>
   </form>
 {/if}
