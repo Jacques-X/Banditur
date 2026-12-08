@@ -4,6 +4,9 @@ import { createWebsiteStore } from './website-store.js';
 import { createScreenStore } from './screen-store.js';
 import { createBrandStore } from './brand-store.js';
 import { createPacksStore } from './packs-store.js';
+import { uploadFile, fileProblem, needsParts, kindOf } from './upload.js';
+import { createSha256, sha256Blob } from './sha256.js';
+import { createHash } from 'node:crypto';
 import { createClient, writeServerUrl, readServerUrl, readSession, onSessionEnd } from './api.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -85,18 +88,23 @@ test('website: activities validate slug and date; when filter', async () => {
   assert.equal((await r({ path: `${A}/activities`, query: { when: 'upcoming' } })).activities.some((x) => x.slug === 'kwiz'), false);
 });
 
-test('website: forms inbox filters and changes status', async () => {
+test('website: forms are contact messages only; notes and handled; the secretary\'s statuses are refused', async () => {
   const r = await signedIn();
-  assert.equal((await r({ path: `${A}/forms`, query: { form: 'contact' } })).total, 1);
-  const f = await r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'handled' } });
-  assert.equal(f.status, 'handled'); assert.ok(f.decidedAt);
+  const list = await r({ path: `${A}/forms`, query: { form: 'contact' } });
+  assert.equal(list.total, 1); assert.equal((await r({ path: `${A}/forms` })).total, 1);      // the membership application is never listed
+  await rejects(r({ path: `${A}/forms`, query: { form: 'membership' } }), 403);
+  await rejects(r({ path: `${A}/forms/f2` }), 403);
+  const f = await r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'handled', note: 'Wieġbt bl-email' } });
+  assert.equal(f.status, 'handled'); assert.equal(f.note, 'Wieġbt bl-email'); assert.ok(f.decidedAt);
+  await rejects(r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'approved' } }), 403);
   await rejects(r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'zzz' } }), 400);
-  assert.equal((await r({ path: `${A}/forms`, query: { status: 'new' } })).total, 1);
+  assert.equal((await r({ path: `${A}/forms`, query: { status: 'new' } })).total, 0);
 });
 
 test('website: media upload, alt text, delete refused while in use', async () => {
   const r = await signedIn();
-  await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.pdf', type: 'application/pdf', size: 5 } } }), 415);
+  await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.zip', type: 'application/zip', size: 5 } } }), 415);
+  await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.mp4', type: 'video/mp4', size: 5 } } }), 400);   // videos go in parts
   await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.png', type: 'image/png', size: 99_000_000 } } }), 413);
   const m = await r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.png', type: 'image/png', size: 5 }, alt_mt: 'x' } });
   assert.equal(m.altMt, 'x');
@@ -107,13 +115,17 @@ test('website: media upload, alt text, delete refused while in use', async () =>
   await r({ method: 'DELETE', path: `${A}/media/${m.id}` });
 });
 
-test('website: settings validate, publish answers ok', async () => {
+test('website: the Banditur role gets the site settings and can change its password', async () => {
   const r = await signedIn();
-  const s = await r({ method: 'PUT', path: `${A}/settings`, body: { club_name: 'Ġdid', membership_fee_cents: { socjeta: 2000 } } });
-  assert.equal(s.settings.club_name, 'Ġdid'); assert.equal(s.settings.membership_fee_cents.zghazagh, 500);
-  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { receipt_prefix: 'no way!' } }), 400);
-  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { renewal_month: 13 } }), 400);
+  const s = await r({ method: 'PUT', path: `${A}/settings`, body: { site_title: 'Ġdid', facebook_url: 'https://facebook.com/x', share_image: 'm1', club_name: 'no' } });
+  assert.equal(s.settings.site_title, 'Ġdid'); assert.equal(s.settings.share_image, 'm1');
+  assert.equal(s.settings.club_name, undefined);                          // club / receipt / email settings are admin-only
+  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { facebook_url: 'http://nope' } }), 400);
+  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { contact_email: 'nope' } }), 400);
+  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { site_title: '' } }), 400);
   assert.equal((await r({ method: 'POST', path: `${A}/publish` })).ok, true);
+  assert.equal((await r({ method: 'POST', path: `${A}/auth/password`, body: { current: 'x', new: 'a long new password' } })).ok, true);
+  await rejects(r({ method: 'POST', path: `${A}/auth/password`, body: { current: 'x', new: 'short' } }), 400);
 });
 
 test('screen: views validate, reorder, apply on the next poll', async () => {
@@ -211,4 +223,56 @@ test('client: a pack comes down as a Blob in mock mode', async () => {
   await c.request({ method: 'POST', path: '/v1/admin/watermark-packs', body: fd });
   const blob = await c.blob({ path: '/v1/admin/watermark-packs/k/download' });
   assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
+});
+
+test('sha256: the streaming hash equals Node\'s for many sizes and split points', async () => {
+  for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 1000, 100_000]) {
+    const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 255);
+    const want = createHash('sha256').update(bytes).digest('hex');
+    for (const cut of [1, 7, 64, 100]) { const h = createSha256(); for (let i = 0; i < n; i += cut) h.update(bytes.subarray(i, i + cut)); assert.equal(h.hex(), want, `${n}/${cut}`); }
+  }
+  assert.equal(await sha256Blob(new Blob([new Uint8Array(20_000).fill(3)]), { slice: 4096 }), createHash('sha256').update(new Uint8Array(20_000).fill(3)).digest('hex'));
+});
+
+test('upload: images and pdfs go in one go, videos in parts; limits are checked first', async () => {
+  const st = mem(); await createClient('website', st).login('maria', 'x');
+  const c = createClient('website', st);
+  const png = new File([new Uint8Array(10)], 'a.png', { type: 'image/png' });
+  assert.equal(needsParts(png), false); assert.equal((await uploadFile(c, png)).filename, 'a.png');
+  assert.equal(kindOf('application/pdf'), 'pdf'); assert.equal(needsParts(new File([new Uint8Array(3)], 'm.mp4', { type: 'video/mp4' })), true);
+  assert.match(fileProblem(new File([new Uint8Array(1)], 'a.zip', { type: 'application/zip' })), /stampi/);
+  assert.match(fileProblem({ type: 'image/png', size: 11 * 1024 * 1024 }), /10 MB/);
+  assert.equal(fileProblem({ type: 'video/mp4', size: 3 * 1024 ** 3 }) !== '', true);
+});
+
+test('upload in parts: parts are sent, an interrupted upload resumes, the same file is the same upload', async () => {
+  const st = mem(); await createClient('website', st).login('maria', 'x');
+  // a store with 4-byte parts, so a 10-byte "video" is 3 parts
+  const calls = [];
+  const store = createWebsiteStore(st, { ...opts, chunkSize: 4 });
+  const key = (await createClient('website', st).session).key;
+  let failPart = 1, failed = 0;
+  const client = { request: async (req) => {
+    calls.push(`${req.method ?? 'GET'} ${req.path.replace(/.*uploads\/?[^/]*/, '')}`);
+    if (req.method === 'PUT' && req.path.endsWith('/parts/1') && failed < 1 && failPart === 1) { failed++; throw Object.assign(new Error('net'), { status: 503 }); }
+    return store.request({ ...req, key });
+  } };
+  const video = new File([Uint8Array.from({ length: 10 }, (_, i) => i)], 'v.mp4', { type: 'video/mp4' });
+  const seen = [];
+  const rec = await uploadFile(client, video, { onProgress: (p) => seen.push(p), wait: async () => {} });
+  assert.equal(rec.filename, 'v.mp4'); assert.equal(rec.bytes, 10);
+  assert.equal(calls.filter((c) => c.startsWith('PUT')).length, 4);   // part 1 retried once
+  assert.equal(seen.at(-1), 1);
+  // an interrupted upload: only part 0 arrives, then the same file is picked again → only the missing parts are sent
+  const st2 = mem(); await createClient('website', st2).login('maria', 'x');
+  const store2 = createWebsiteStore(st2, { ...opts, chunkSize: 4 }); const key2 = createClient('website', st2).session.key;
+  let n = 0; const sent = [];
+  const flaky = { request: async (req) => { if (req.method === 'PUT') { sent.push(req.path.split('/').pop()); if (++n === 2) throw Object.assign(new Error('gone'), { status: 400 }); } return store2.request({ ...req, key: key2 }); } };
+  await rejects(uploadFile(flaky, video, { wait: async () => {} }), 400);
+  const sent2 = []; const again = { request: async (req) => { if (req.method === 'PUT') sent2.push(req.path.split('/').pop()); return store2.request({ ...req, key: key2 }); } };
+  assert.equal((await uploadFile(again, video, { wait: async () => {} })).bytes, 10);
+  assert.deepEqual(sent2, ['1', '2']);
+  // cancel
+  const ctl = new AbortController(); ctl.abort();
+  await assert.rejects(uploadFile(again, video, { signal: ctl.signal }), (e) => e.code === 'aborted');
 });

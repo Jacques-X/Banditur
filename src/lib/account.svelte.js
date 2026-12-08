@@ -28,3 +28,4 @@ export async function signUp(details) {
   account.user = user;
   return !!user;
 }
+export const changePassword = (current, next) => client.changePassword(current, next);

@@ -77,6 +77,10 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
       writeSession(storage, { key: r.key, user: r.user, expiresAt: r.expiresAt });
       return r.user;
     },
+    /** Change the signed-in account's password (`POST /v1/admin/auth/password`). */
+    async changePassword(current, next) {
+      await this.request({ method: 'POST', path: '/v1/admin/auth/password', body: { current, new: next } }, 'website');
+    },
     /** End the session; the key is dropped even when the server cannot be reached. */
     async logout() {
       try { await this.request({ method: 'POST', path: '/v1/admin/auth/logout' }, 'website'); } catch { /* the key goes either way */ }
@@ -102,9 +106,10 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
         if (!url) return await (as === name ? mock : target.mock(storage)).request({ method, path, query, body, key });
         const headers = key ? { authorization: `Bearer ${key}` } : {};
         const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-        if (body && !isForm) headers['content-type'] = 'application/json';
+        const isRaw = (typeof Blob !== 'undefined' && body instanceof Blob) || ArrayBuffer.isView(body);   // one part of an upload
+        if (body && !isForm) headers['content-type'] = isRaw ? 'application/octet-stream' : 'application/json';
         const res = await fetchImpl(url + target.prefix + withQuery(path, query), {
-          method, headers, body: method !== 'GET' && body ? (isForm ? body : JSON.stringify(body)) : undefined,
+          method, headers, body: method !== 'GET' && body ? (isForm || isRaw ? body : JSON.stringify(body)) : undefined,
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw apiError(res.status, data);

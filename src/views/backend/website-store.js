@@ -5,22 +5,28 @@
 //        or 202 {pending:true} when the server wants an administrator to approve the account first (proposed, not in the Każin API 0.1.0)
 //   GET|POST /v1/admin/pages, GET|PATCH|DELETE /v1/admin/pages/item?route=&locale=   (PATCH needs `revision`; 409 → `current`)
 //   GET|POST /v1/admin/activities, GET|PATCH|DELETE /v1/admin/activities/item?slug=&locale=
-//   GET /v1/admin/forms?form=&status=, GET|PATCH /v1/admin/forms/:id                  (contact + membership submissions)
-//   GET|POST /v1/admin/media, PATCH|DELETE /v1/admin/media/:id                         (multipart upload; 409 `usedBy`)
-//   GET|PUT /v1/admin/settings · POST /v1/admin/publish                               (202)
+//   GET /v1/admin/forms?form=contact&status=, GET|PATCH /v1/admin/forms/:id {status?, note?}   (contact messages only: the Banditur role
+//        gets 403 on membership applications and on the statuses approved / rejected / info_requested)
+//   GET|POST /v1/admin/media, PATCH|DELETE /v1/admin/media/:id          (one-go multipart upload for images ≤ 10 MB and files < 90 MB; 409 `usedBy`)
+//   POST /v1/admin/media/uploads, PUT …/uploads/:id/parts/:n, GET|DELETE …/uploads/:id, POST …/uploads/:id/complete   (videos and files > 90 MB, in parts)
+//   GET|PUT /v1/admin/settings          (the SITE settings: title, contact, social links, share image; club/receipt/email settings are admin-only)
+//   POST /v1/admin/auth/password {current,new} · POST /v1/admin/publish                  (202)
 // Errors are `{error:{code,message,fields?}}` in the real API; here they are Errors with `status`, `code`, `fields`.
 // Left out on purpose: members, renewals, receipts, email, form approval (another project). Tested in backend.test.mjs.
 import { fail, clone, createDoc, match } from './mock-core.js';
+import { kindOf, LIMITS } from './upload.js';
 
 export const STORAGE_KEY = 'banditur_backend_website';
 export const BLOCK_TYPES = ['heading', 'paragraph', 'list', 'image', 'gallery', 'link', 'legacy_html'];
-export const SUBMISSION_STATUSES = ['new', 'read', 'handled', 'info_requested', 'approved', 'rejected', 'spam'];
+export const SUBMISSION_STATUSES = ['new', 'read', 'handled', 'spam'];   // what the Banditur role may set on a contact message
+const ALL_STATUSES = ['new', 'read', 'handled', 'info_requested', 'approved', 'rejected', 'spam'];
 const LOCALES = ['mt', 'en'], STATUSES = ['draft', 'published'];
 const ROUTE = /^\/[a-z0-9\-_/]*$/, SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm', 'application/pdf'];
+const SITE_FIELDS = ['site_title', 'contact_email', 'contact_phone', 'contact_address', 'facebook_url', 'instagram_url', 'share_image'];
 
 const seed = (t) => ({
-  version: 2, keys: [], users: [], published_at: null,
+  version: 3, keys: [], users: [], published_at: null,
   pages: [
     { route: '/', locale: 'mt', title: 'Bidu', status: 'published', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Merħba' }, { type: 'paragraph', text: 'Dan huwa test.' }] },
     { route: '/', locale: 'en', title: 'Home', status: 'draft', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Welcome' }] },
@@ -29,13 +35,14 @@ const seed = (t) => ({
     { slug: 'festa', route: '/activities/festa/', locale: 'mt', title: 'Festa', excerpt: 'Il-festa annwali.', date: '2027-06-20', time: '19:00', image: null, blocks: [], status: 'draft', revision: 1, updatedAt: t },
   ],
   forms: [
-    { id: 'f1', form: 'contact', page: '/kuntatt/', status: 'new', fields: { name: 'Marija', email: 'marija@example.com', message: 'Bonġu, kif nista nissieħeb?' }, idCardLast4: null, idCardNumber: null, receivedAt: t, decidedAt: null },
-    { id: 'f2', form: 'membership', page: '/sieħeb/', status: 'new', fields: { name: 'Karl Borg', email: 'karl@example.com' }, idCardLast4: '123A', idCardNumber: null, receivedAt: t, decidedAt: null },
+    { id: 'f1', form: 'contact', page: '/kuntatt/', status: 'new', fields: { name: 'Marija', email: 'marija@example.com', message: 'Bonġu, kif nista nissieħeb?' }, idCardLast4: null, idCardNumber: null, note: '', receivedAt: t, decidedAt: null },
+    { id: 'f2', form: 'membership', page: '/sieħeb/', status: 'new', fields: { name: 'Karl Borg', email: 'karl@example.com' }, idCardLast4: '123A', idCardNumber: null, note: '', receivedAt: t, decidedAt: null },
   ],
   media: [],
-  settings: { membership_fee_cents: { socjeta: 1000, zghazagh: 500 }, currency: 'eur', renewal_month: 1, receipt_prefix: 'KZ', receipt_numbering: 'per_year', receipt_footer_text: '', receipt_signatory: '', club_name: 'Każin', club_address: '' },
+  settings: { site_title: 'Każin', contact_email: '', contact_phone: '', contact_address: '', facebook_url: '', instagram_url: '', share_image: '' },
+  uploads: {},
 });
-const valid = (d) => d && Array.isArray(d.pages) && Array.isArray(d.activities) && Array.isArray(d.forms) && Array.isArray(d.media) && d.settings && Array.isArray(d.keys);
+const valid = (d) => d && d.version >= 3 && d.uploads && Array.isArray(d.pages) && Array.isArray(d.activities) && Array.isArray(d.forms) && Array.isArray(d.media) && d.settings && Array.isArray(d.keys);
 
 const bad = (fields) => fail(400, Object.values(fields)[0], { code: 'invalid', fields });
 const need = (cond, field, msg) => { if (!cond) throw bad({ [field]: msg }); };
@@ -59,7 +66,7 @@ function slice(list, query, key) {
 }
 const summary = ({ blocks, description, ogImage, legacy, ...rest }) => rest;
 
-export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(), now = () => new Date().toISOString() } = {}) {
+export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(), now = () => new Date().toISOString(), chunkSize = 50_000_000 } = {}) {
   const doc = createDoc(storage, STORAGE_KEY, () => seed(now()), valid);
 
   /** A content item (page or activity) addressed by (idKey, locale), with revisions. */
@@ -111,6 +118,53 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     throw fail(405, 'Metodu mhux sapport.', { code: 'method_not_allowed' });
   }
 
+  /** The limits the server settings hold: image 10 MB, PDF 200 MB, video 2 GB; other types are refused. */
+  function checkFile(type, size) {
+    if (!MIMES.includes(type)) throw fail(415, 'Biss stampi (JPEG, PNG, WebP, GIF), videos u PDFs.', { code: 'unsupported_media_type' });
+    if (size > LIMITS[kindOf(type)]) throw fail(413, 'Il-fajl huwa kbir wisq.', { code: 'too_large' });
+  }
+  const sizeOf = (b) => (b && (b.size ?? b.byteLength ?? b.length)) || 0;
+
+  /** Uploads in parts. The mock keeps part sizes only (not bytes) and cannot check the sha256. */
+  function uploads(method, path, body, db) {
+    const U = '/v1/admin/media/uploads';
+    if (path === U && method === 'POST') {
+      need(body.filename && typeof body.filename === 'string', 'filename', 'Meħtieġ l-isem tal-fajl.');
+      need(Number.isInteger(body.size) && body.size > 0, 'size', 'Id-daqs mhux validu.');
+      need(typeof body.sha256 === 'string' && /^[0-9a-f]{64}$/.test(body.sha256), 'sha256', 'Is-sha256 mhux validu.');
+      checkFile(body.contentType, body.size);
+      const same = body.requestId && Object.values(db.uploads).find((u) => u.requestId === body.requestId);
+      if (same) return { uploadId: same.id, chunkSize: same.chunkSize };
+      const id = newId();
+      db.uploads[id] = { id, requestId: body.requestId ?? null, filename: body.filename, contentType: body.contentType, size: body.size, sha256: body.sha256, chunkSize, parts: {}, createdAt: now() };
+      return { uploadId: id, chunkSize };
+    }
+    let m;
+    if ((m = match(`${U}/:id/parts/:n`, path)) && method === 'PUT') {
+      const u = db.uploads[m.id]; if (!u) throw fail(404, 'Il-ħatt tal-fajl ma nstabx jew skada.', { code: 'not_found' });
+      const n = Number(m.n), count = Math.ceil(u.size / u.chunkSize), len = sizeOf(body);
+      need(Number.isInteger(n) && n >= 0 && n < count, 'part', 'In-numru tal-parti mhux validu.');
+      const expected = n === count - 1 ? u.size - n * u.chunkSize : u.chunkSize;
+      if (len !== expected) throw fail(400, 'Id-daqs tal-parti mhux korrett.', { code: 'invalid', fields: { part: 'Id-daqs tal-parti mhux korrett.' } });
+      u.parts[n] = len;
+      return { received: Object.keys(u.parts).length };
+    }
+    if ((m = match(`${U}/:id/complete`, path)) && method === 'POST') {
+      const u = db.uploads[m.id]; if (!u) throw fail(404, 'Il-ħatt tal-fajl ma nstabx jew skada.', { code: 'not_found' });
+      const count = Math.ceil(u.size / u.chunkSize);
+      if (Object.keys(u.parts).length !== count) throw fail(409, 'Għad hemm partijiet nieqsa.', { code: 'incomplete', missing: [...Array(count).keys()].filter((i) => u.parts[i] === undefined) });
+      const mid = newId(), rec = { id: mid, sha256: u.sha256, filename: u.filename, mime: u.contentType, bytes: u.size, width: 0, height: 0, altMt: '', altEn: '', url: `/v1/media/${mid}/${encodeURIComponent(u.filename)}`, createdAt: now() };
+      db.media.push(rec); delete db.uploads[u.id];
+      return clone(rec);
+    }
+    if ((m = match(`${U}/:id`, path))) {
+      const u = db.uploads[m.id]; if (!u) throw fail(404, 'Il-ħatt tal-fajl ma nstabx jew skada.', { code: 'not_found' });
+      if (method === 'GET') return { uploadId: u.id, size: u.size, chunkSize: u.chunkSize, parts: Object.keys(u.parts).map(Number).sort((a, b) => a - b) };
+      if (method === 'DELETE') { delete db.uploads[u.id]; return { ok: true }; }
+    }
+    throw fail(404, 'Mhux magħruf.', { code: 'not_found' });
+  }
+
   function media(method, id, body, query, db) {
     if (method === 'GET' && !id) {
       const q = String(query.q ?? '').toLowerCase();
@@ -121,8 +175,8 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
       const f = body instanceof FormData ? Object.fromEntries(body.entries()) : body;
       const file = f.file;
       need(file && file.name, 'file', 'Agħżel stampa.');
-      if (!MIMES.includes(file.type)) throw fail(415, 'Biss JPEG, PNG, WebP jew GIF.', { code: 'unsupported_media_type' });
-      if (file.size > 10_000_000) throw fail(413, 'L-istampa hija kbira wisq.', { code: 'too_large' });
+      checkFile(file.type, file.size);
+      if (kindOf(file.type) === 'video' || file.size > 90 * 1024 * 1024) throw fail(400, 'Dan il-fajl jitla’ f’partijiet.', { code: 'use_parts' });
       const mid = newId(), m = { id: mid, sha256: mid, filename: file.name, mime: file.type, bytes: file.size, width: 0, height: 0, altMt: String(f.alt_mt ?? ''), altEn: String(f.alt_en ?? ''), url: `/v1/media/${mid}/${encodeURIComponent(file.name)}`, createdAt: now() };
       db.media.push(m);
       return clone(m);
@@ -178,27 +232,39 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
     else if (path === '/v1/admin/publish' && method === 'POST') { db.published_at = now(); out = { ok: true, message: 'Qed jinbena s-sit.' }; }
     else if (path === '/v1/admin/settings') {
       if (method === 'PUT') {
-        const p = body, s = db.settings;
-        if (p.club_name !== undefined) s.club_name = text(p.club_name, 'club_name', 200, 1);
-        if (p.club_address !== undefined) s.club_address = text(p.club_address, 'club_address', 500);
-        if (p.receipt_footer_text !== undefined) s.receipt_footer_text = text(p.receipt_footer_text, 'receipt_footer_text', 1000);
-        if (p.receipt_signatory !== undefined) s.receipt_signatory = text(p.receipt_signatory, 'receipt_signatory', 200);
-        if (p.receipt_prefix !== undefined) { need(/^[A-Za-z0-9]{1,10}$/.test(p.receipt_prefix), 'receipt_prefix', 'Sa 10 ittri jew numri.'); s.receipt_prefix = p.receipt_prefix; }
-        if (p.renewal_month !== undefined) { need(Number.isInteger(p.renewal_month) && p.renewal_month >= 1 && p.renewal_month <= 12, 'renewal_month', 'Xahar bejn 1 u 12.'); s.renewal_month = p.renewal_month; }
-        for (const t of ['socjeta', 'zghazagh']) if (p.membership_fee_cents?.[t] !== undefined) { need(Number.isInteger(p.membership_fee_cents[t]) && p.membership_fee_cents[t] >= 0, 'membership_fee_cents', 'Ħlas mhux validu.'); s.membership_fee_cents[t] = p.membership_fee_cents[t]; }
+        const p = body, st = db.settings;
+        for (const f of SITE_FIELDS) {
+          if (p[f] === undefined) continue;
+          text(p[f], f, f === 'contact_address' ? 500 : 300, f === 'site_title' ? 1 : 0);
+          if (['facebook_url', 'instagram_url'].includes(f)) need(p[f] === '' || /^https:\/\/\S+$/.test(p[f]), f, 'Il-link irid jibda b’https://.');
+          if (f === 'contact_email') need(p[f] === '' || /^\S+@\S+\.\S+$/.test(p[f]), f, 'L-email mhix valida.');
+          st[f] = p[f];
+        }
       } else if (method !== 'GET') throw fail(405, 'Metodu mhux sapport.', { code: 'method_not_allowed' });
       out = { settings: clone(db.settings) };
+    } else if (path === '/v1/admin/auth/password' && method === 'POST') {
+      need(typeof body.current === 'string' && body.current.length > 0, 'current', 'Ikteb il-password preżenti.');
+      need(typeof body.new === 'string' && body.new.length >= 10 && body.new.length <= 256, 'new', 'Il-password il-ġdida trid tkun tal-anqas 10 karattri.');
+      out = { ok: true };
     } else if (path === '/v1/admin/forms' && method === 'GET') {
-      const rows = db.forms.filter((f) => (!query.form || f.form === query.form) && (!query.status || f.status === query.status)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+      if (query.form && query.form !== 'contact') throw fail(403, 'Dan mhux għall-kont tiegħek.', { code: 'forbidden' });
+      const rows = db.forms.filter((f) => f.form === 'contact' && (!query.status || f.status === query.status)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
       out = slice(rows, query, 'submissions');
     } else if ((m = match('/v1/admin/forms/:id', path))) {
       const f = db.forms.find((x) => x.id === m.id);
       if (!f) throw fail(404, 'Is-sottomissjoni ma nstabitx.', { code: 'not_found' });
+      if (f.form !== 'contact') throw fail(403, 'L-applikazzjonijiet tas-sħubija huma tas-segretarju.', { code: 'forbidden' });
       if (method === 'PATCH') {
-        need(SUBMISSION_STATUSES.includes(body.status), 'status', 'Status mhux magħruf.');
-        f.status = body.status; f.decidedAt = ['handled', 'approved', 'rejected', 'spam'].includes(body.status) ? now() : null;
+        if (body.status !== undefined) {
+          need(ALL_STATUSES.includes(body.status), 'status', 'Status mhux magħruf.');
+          if (!SUBMISSION_STATUSES.includes(body.status)) throw fail(403, 'Dan l-istatus huwa tas-segretarju.', { code: 'forbidden' });
+          f.status = body.status; f.decidedAt = ['handled', 'spam'].includes(body.status) ? now() : null;
+        }
+        if (body.note !== undefined) f.note = text(body.note, 'note', 2000);
       } else if (method !== 'GET') throw fail(405, 'Metodu mhux sapport.', { code: 'method_not_allowed' });
       out = clone(f);
+    } else if (path.startsWith('/v1/admin/media/uploads')) {
+      out = uploads(method, path, body, db);
     } else if (path === '/v1/admin/media' || (m = match('/v1/admin/media/:id', path))) {
       out = media(method, m?.id, body, query, db);
     } else if (/^\/v1\/admin\/pages(\/item)?$/.test(path)) out = content('pages', method, { ...query, _path: path }, body, db);

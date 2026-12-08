@@ -2,7 +2,7 @@
   // Sign in / sign up / sign out of the app-wide account (lib/account.svelte.js). Used in Settings → Kont and by any
   // page that needs the server while signed out. After signing in or up the person stays signed in (the key is kept
   // until they sign out or the server revokes it).
-  import { account, signIn, signUp, signOut } from '../lib/account.svelte.js';
+  import { account, signIn, signUp, signOut, changePassword } from '../lib/account.svelte.js';
   import { toast } from '../lib/app.svelte.js';
   import { friendlyError } from '../strings.js';
 
@@ -14,6 +14,17 @@
   let inviteCode = $state('');
   let busy = $state(false);
   let fields = $state({});            // the server's per-field messages
+  let changing = $state(false);       // the change-password form is open
+  let pw = $state({ current: '', next: '', again: '' });
+
+  async function savePassword() {
+    fields = {};
+    if (pw.next !== pw.again) { fields = { new: 'Iż-żewġ passwords ma jaqblux.' }; return; }
+    busy = true;
+    try { await changePassword(pw.current, pw.next); toast('Il-password inbidlet.', 'ok'); pw = { current: '', next: '', again: '' }; changing = false; }
+    catch (e) { fields = e.fields ?? {}; toast(e.status === 401 || e.status === 403 ? 'Il-password preżenti mhix tajba.' : e.fields ? Object.values(e.fields)[0] : friendlyError(e.message), 'error'); }
+    busy = false;
+  }
 
   function fail(e) {
     fields = e.fields ?? {};
@@ -38,7 +49,16 @@
 </script>
 
 {#if account.user}
-  <div class="field-row"><span>Dħalt bħala <strong>{account.user.displayName}</strong></span><button class="btn sm" type="button" onclick={signOut}>Oħroġ</button></div>
+  <div class="field-row"><span>Dħalt bħala <strong>{account.user.displayName}</strong></span><button class="btn sm" type="button" onclick={() => (changing = !changing)} aria-expanded={changing}>Biddel il-password</button><button class="btn sm" type="button" onclick={signOut}>Oħroġ</button></div>
+  {#if changing}
+    <form class="stack" onsubmit={(e) => { e.preventDefault(); savePassword(); }}>
+      <div class="field"><label class="label" for="pw-cur">Password preżenti</label><input id="pw-cur" class="input" type="password" autocomplete="current-password" bind:value={pw.current} required /></div>
+      <div class="field"><label class="label" for="pw-new">Password ġdida</label><input id="pw-new" class="input" type="password" autocomplete="new-password" bind:value={pw.next} aria-invalid={fields.new ? 'true' : undefined} required />
+        {#if fields.new}<span class="field-error">{fields.new}</span>{:else}<span class="help">Tal-anqas 10 karattri.</span>{/if}</div>
+      <div class="field"><label class="label" for="pw-again">Erġa’ ikteb il-password ġdida</label><input id="pw-again" class="input" type="password" autocomplete="new-password" bind:value={pw.again} required /></div>
+      <div class="field-row"><button class="btn primary" type="submit" disabled={busy}>Biddel</button></div>
+    </form>
+  {/if}
 {:else}
   <form class="stack" onsubmit={(e) => { e.preventDefault(); submit(); }}>
     <div class="seg" role="group" aria-label="Kont">

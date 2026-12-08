@@ -1,9 +1,11 @@
 <script>
   // Website: the admin for the Każin website (Każin API, /v1/admin). Staff sign in first. Tabs: Paġni, Attivitajiet,
-  // Formoli (contact and membership submissions), Midja, Settings (club). "Ippubblika" rebuilds the static site.
+  // Formoli (contact messages: handle and add notes; membership applications belong to the secretary), Midja (images, PDFs,
+  // videos; big files go up in parts), Settings (the site's title, contact, social links, share image). "Ippubblika" rebuilds the static site.
   import { untrack } from 'svelte';
   import { accountClient, account } from '../../lib/account.svelte.js';
   import { SUBMISSION_STATUSES } from './website-store.js';
+  import { uploadFile, fileProblem, needsParts } from './upload.js';
   import { toast, confirm, openSettings } from '../../lib/app.svelte.js';
   import { friendlyError } from '../../strings.js';
   import AccountForm from '../../components/AccountForm.svelte';
@@ -14,7 +16,7 @@
   const client = accountClient('website');
   const api = (method, path, body, query) => client.request({ method, path, body, query });
   const TABS = [['pages', 'Paġni'], ['activities', 'Attivitajiet'], ['forms', 'Formoli'], ['media', 'Midja'], ['settings', 'Settings']];
-  const STATUS_LABEL = { new: 'Ġdid', read: 'Moqri', handled: 'Mimli', info_requested: 'Mitluba info', approved: 'Approvat', rejected: 'Miċħud', spam: 'Spam' };
+  const STATUS_LABEL = { new: 'Ġdid', read: 'Moqri', handled: 'Mimli', spam: 'Spam' };
 
   const user = $derived(account.user);   // the app-wide account; a refused key (401) clears it
   let tab = $state('pages');
@@ -23,7 +25,8 @@
   let total = $state(0);
   let editing = $state(null);   // the full record open in the form; `isNew` marks an unsaved one
   let settings = $state(null);
-  let formFilter = $state('');
+  let uploading = $state(null);   // { name, pct } while a file goes up
+  let images = $state([]);        // for the share-image picker
   let loading = $state(false);
   let error = $state('');
 
@@ -40,9 +43,9 @@
     if (!user) return;
     loading = true; error = '';
     try {
-      if (tab === 'settings') settings = (await api('GET', `${A}/settings`)).settings;
+      if (tab === 'settings') { settings = (await api('GET', `${A}/settings`)).settings; images = (await api('GET', `${A}/media`, undefined, { limit: 200 })).media.filter((m) => m.mime.startsWith('image/')); }
       else {
-        const query = isContent ? { locale, limit: 200 } : tab === 'forms' ? { form: formFilter, limit: 200 } : { limit: 200 };
+        const query = isContent ? { locale, limit: 200 } : tab === 'forms' ? { form: 'contact', limit: 200 } : { limit: 200 };
         const r = await api('GET', `${A}/${tab}`, undefined, query);
         items = r[tab === 'forms' ? 'submissions' : tab]; total = r.total;
       }
@@ -91,11 +94,19 @@
   async function setStatus(f, status) {
     try { await api('PATCH', `${A}/forms/${f.id}`, { status }); await load(); } catch (e) { handle(e); }
   }
+  async function saveNote(f, note) {
+    if (note === (f.note ?? '')) return;
+    try { await api('PATCH', `${A}/forms/${f.id}`, { note }); f.note = note; } catch (e) { handle(e); }
+  }
   async function upload(e) {
     const file = e.currentTarget.files?.[0]; e.currentTarget.value = '';
     if (!file) return;
-    const fd = new FormData(); fd.append('file', file);
-    try { await api('POST', `${A}/media`, fd); toast('Stampa mgħoddija.', 'ok'); await load(); } catch (err) { handle(err); }
+    const problem = fileProblem(file);
+    if (problem) { toast(problem, 'warn'); return; }
+    uploading = { name: file.name, pct: 0, parts: needsParts(file) };
+    try { await uploadFile(client, file, { onProgress: (p) => (uploading.pct = Math.round(p * 100)) }); toast('Il-fajl tela’.', 'ok'); await load(); }
+    catch (err) { handle(err); }
+    uploading = null;
   }
   async function saveAlt(m, field, value) {
     try { await api('PATCH', `${A}/media/${m.id}`, { [field]: value }); } catch (e) { handle(e); }
@@ -111,8 +122,6 @@
   async function publish() {
     try { const r = await api('POST', `${A}/publish`); toast(r.message || 'Qed jinbena s-sit.', 'ok'); } catch (e) { handle(e); }
   }
-  const money = (c) => (c / 100).toFixed(2);
-  const cents = (v) => Math.round(Number(v) * 100);
   const when = (iso) => (iso ? new Date(iso).toLocaleString('mt-MT', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 </script>
 
@@ -135,9 +144,6 @@
       <div class="seg" role="group" aria-label="Lingwa">
         {#each ['mt', 'en'] as l}<button type="button" aria-pressed={locale === l} onclick={() => { locale = l; editing = null; load(); }}>{l.toUpperCase()}</button>{/each}
       </div>
-    {/if}
-    {#if tab === 'forms'}
-      <select class="select" aria-label="Formola" bind:value={formFilter} onchange={load}><option value="">Kollox</option><option value="contact">Kuntatt</option><option value="membership">Sħubija</option></select>
     {/if}
   </div>
 
@@ -189,28 +195,31 @@
       {/each}
     {/if}
   {:else if tab === 'forms'}
+    <p class="help">Messaġġi tal-kuntatt: aqrahom, immarkahom u żid noti. L-applikazzjonijiet tas-sħubija huma tas-segretarju.</p>
     {#each items as f (f.id)}
       <div class="row card" class:unread={f.status === 'new'}>
         <div class="grow">
           <strong>{f.fields.name || f.fields.email || '—'}</strong>
-          <span class="muted">{f.form === 'contact' ? 'Kuntatt' : 'Sħubija'} · {when(f.receivedAt)}{f.idCardLast4 ? ` · ID …${f.idCardLast4}` : ''}</span>
+          <span class="muted">{when(f.receivedAt)}</span>
           {#each Object.entries(f.fields).filter(([k]) => k !== 'name') as [k, v]}<div class="kv"><span class="muted">{k}</span> {v}</div>{/each}
+          <textarea class="textarea note" rows="2" aria-label="Nota" placeholder="Nota (mhux obbligatorju)" value={f.note ?? ''} onchange={(e) => saveNote(f, e.currentTarget.value)}></textarea>
         </div>
         <select class="select st" aria-label="Status" value={f.status} onchange={(e) => setStatus(f, e.currentTarget.value)}>
-          {#each SUBMISSION_STATUSES as s}<option value={s}>{STATUS_LABEL[s]}</option>{/each}
+          {#each SUBMISSION_STATUSES as st}<option value={st}>{STATUS_LABEL[st]}</option>{/each}
         </select>
       </div>
     {:else}
-      {#if !loading}<div class="empty"><strong>Xejn hawn</strong></div>{/if}
+      {#if !loading}<div class="empty"><strong>Ebda messaġġ</strong></div>{/if}
     {/each}
-    {#if items.some((f) => f.form === 'membership')}<p class="help">L-approvazzjoni tal-applikazzjonijiet tas-sħubija ssir fl-app tal-membri, mhux hawn.</p>{/if}
   {:else if tab === 'media'}
-    <div class="top"><label class="btn primary sm"><Icon name="plus" size={14} />Tella’ stampa<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onchange={upload} /></label></div>
+    <div class="top"><label class="btn primary sm"><Icon name="plus" size={14} />Tella’ fajl<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,application/pdf" hidden disabled={!!uploading} onchange={upload} /></label>
+      <span class="help">Stampi sa 10 MB, PDFs sa 200 MB, videos sa 2 GB (jitilgħu f’partijiet).</span></div>
+    {#if uploading}<div class="card up" role="status"><span class="grow">{uploading.name}{uploading.parts ? ' · f’partijiet' : ''}</span><progress max="100" value={uploading.pct}></progress><span class="muted">{uploading.pct}%</span></div>{/if}
     {#each items as m (m.id)}
       <div class="row card">
-        <img class="thumb" src={client.live ? m.url : ''} alt="" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+        {#if m.mime.startsWith('image/')}<img class="thumb" src={client.live ? m.url : ''} alt="" onerror={(e) => (e.currentTarget.style.visibility = 'hidden')} />{:else}<span class="thumb kind">{m.mime.startsWith('video/') ? 'VIDEO' : 'PDF'}</span>{/if}
         <div class="grow">
-          <strong>{m.filename}</strong> <span class="muted">{m.width && m.height ? `${m.width}×${m.height} · ` : ''}{Math.round(m.bytes / 1024)} KB</span>
+          <strong>{m.filename}</strong> <span class="muted">{m.width && m.height ? `${m.width}×${m.height} · ` : ''}{m.bytes >= 1048576 ? `${(m.bytes / 1048576).toFixed(1)} MB` : `${Math.round(m.bytes / 1024)} KB`}</span>
           <div class="field-row">
             <input class="input" aria-label="Test alternattiv (MT)" placeholder="Alt MT" value={m.altMt} onchange={(e) => saveAlt(m, 'alt_mt', e.currentTarget.value)} />
             <input class="input" aria-label="Test alternattiv (EN)" placeholder="Alt EN" value={m.altEn} onchange={(e) => saveAlt(m, 'alt_en', e.currentTarget.value)} />
@@ -220,22 +229,22 @@
         <button class="btn sm danger" type="button" onclick={() => removeMedia(m)} aria-label="Neħħi"><Icon name="trash" size={14} /></button>
       </div>
     {:else}
-      {#if !loading}<div class="empty"><strong>Ebda stampa</strong></div>{/if}
+      {#if !loading}<div class="empty"><strong>Ebda fajl</strong></div>{/if}
     {/each}
   {:else if settings}
     <form class="card form" onsubmit={(e) => { e.preventDefault(); saveSettings(); }}>
-      <div class="field"><label class="label" for="s-name">Isem tal-każin</label><input id="s-name" class="input" bind:value={settings.club_name} required /></div>
-      <div class="field"><label class="label" for="s-addr">Indirizz</label><input id="s-addr" class="input" bind:value={settings.club_address} /></div>
+      <div class="field"><label class="label" for="s-title">Titlu tas-sit</label><input id="s-title" class="input" bind:value={settings.site_title} required /></div>
       <div class="field-row">
-        <div class="field"><label class="label" for="s-f1">Ħlas Soċjetà (€)</label><input id="s-f1" class="input" type="number" min="0" step="0.01" value={money(settings.membership_fee_cents.socjeta)} onchange={(e) => (settings.membership_fee_cents.socjeta = cents(e.currentTarget.value))} /></div>
-        <div class="field"><label class="label" for="s-f2">Ħlas Żgħażagħ (€)</label><input id="s-f2" class="input" type="number" min="0" step="0.01" value={money(settings.membership_fee_cents.zghazagh)} onchange={(e) => (settings.membership_fee_cents.zghazagh = cents(e.currentTarget.value))} /></div>
-        <div class="field"><label class="label" for="s-mo">Xahar tat-tiġdid</label><input id="s-mo" class="input" type="number" min="1" max="12" bind:value={settings.renewal_month} /></div>
+        <div class="field grow"><label class="label" for="s-mail">Email</label><input id="s-mail" class="input" type="email" bind:value={settings.contact_email} /></div>
+        <div class="field grow"><label class="label" for="s-tel">Telefon</label><input id="s-tel" class="input" bind:value={settings.contact_phone} /></div>
       </div>
+      <div class="field"><label class="label" for="s-addr">Indirizz</label><input id="s-addr" class="input" bind:value={settings.contact_address} /></div>
       <div class="field-row">
-        <div class="field"><label class="label" for="s-pre">Prefiss tal-irċevuti</label><input id="s-pre" class="input" bind:value={settings.receipt_prefix} /></div>
-        <div class="field grow"><label class="label" for="s-sig">Firmatarju</label><input id="s-sig" class="input" bind:value={settings.receipt_signatory} /></div>
+        <div class="field grow"><label class="label" for="s-fb">Facebook</label><input id="s-fb" class="input" placeholder="https://…" bind:value={settings.facebook_url} /></div>
+        <div class="field grow"><label class="label" for="s-ig">Instagram</label><input id="s-ig" class="input" placeholder="https://…" bind:value={settings.instagram_url} /></div>
       </div>
-      <div class="field"><label class="label" for="s-foot">Test fil-qiegħ tal-irċevuta</label><textarea id="s-foot" class="textarea" rows="2" bind:value={settings.receipt_footer_text}></textarea></div>
+      <div class="field"><label class="label" for="s-share">Stampa għall-kondiviżjoni (link ta’ Facebook, WhatsApp…)</label>
+        <select id="s-share" class="select" bind:value={settings.share_image}><option value="">Xejn</option>{#each images as m (m.id)}<option value={m.url}>{m.filename}</option>{/each}</select></div>
       <div class="field-row"><button class="btn primary" type="submit">Issejvja</button></div>
     </form>
   {/if}
@@ -254,6 +263,10 @@
   .row.unread { border-color: var(--accent); }
   .kv { margin-top: 2px; white-space: pre-wrap; }
   .st { width: 150px; flex: none; }
+  .note { margin-top: 6px; }
+  .up { display: flex; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 8px; }
+  .up progress { width: 160px; accent-color: var(--accent); }
+  .kind { display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--muted); }
   .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--track); flex: none; }
   .link-btn { all: unset; flex: 1; min-width: 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
   .link-btn:focus-visible { box-shadow: var(--focus); }
