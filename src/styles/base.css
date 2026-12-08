@@ -94,7 +94,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .seg > button[aria-pressed="true"], .seg > button[aria-selected="true"] {
   background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm);
 }
-:root[data-theme="dark"] .seg > button[aria-pressed="true"], :root[data-theme="dark"] .seg > button[aria-selected="true"] { background: #33363E; }
+:root[data-theme="dark"] .seg > button[aria-pressed="true"], :root[data-theme="dark"] .seg > button[aria-selected="true"] { background: #3A3631; }
 
 /* Toggle chip (platforms, quick times, filters) */
 .chip {
