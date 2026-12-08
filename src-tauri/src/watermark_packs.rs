@@ -101,3 +101,42 @@ pub(crate) async fn remove_watermark(
 ) -> Result<PackInfo, String> {
     blocking(app, move |root| wm_pack::remove_watermark(root, &pack_id, &watermark_id)).await
 }
+
+/// Folder in the system temp directory where packs wait while they are pushed to, or fetched from, the server.
+fn transfer_dir() -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join("banditur-packs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Writes an installed pack to a `.bwpack` in the temp folder and returns its path, so the interface can send it
+/// to the server (2026-12-08). The id is checked before it becomes part of a file name.
+#[tauri::command]
+pub(crate) async fn stage_watermark_pack(app: AppHandle, pack_id: String) -> Result<String, String> {
+    blocking(app, move |root| {
+        if !wm_pack::valid_id(&pack_id) {
+            return Err(format!("Id tal-pack invalidu: '{pack_id}'"));
+        }
+        let dest = transfer_dir()?.join(format!("{pack_id}.bwpack"));
+        wm_pack::export_pack(root, &pack_id, &dest)?;
+        Ok(dest.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Keeps the bytes of a pack fetched from the server in the temp folder (one fixed file name, overwritten each
+/// time) and returns the path; the interface then inspects and installs it like a picked file. Not a general
+/// file-write primitive: the name is fixed, the size is capped.
+#[tauri::command]
+pub(crate) fn save_downloaded_pack(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    const MAX_PACK_BYTES: usize = 200 * 1024 * 1024;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("save_downloaded_pack: expected raw pack data".into());
+    };
+    if data.is_empty() || data.len() > MAX_PACK_BYTES {
+        return Err("save_downloaded_pack: pack size is out of range".into());
+    }
+    let dest = transfer_dir()?.join("download.bwpack");
+    std::fs::write(&dest, data).map_err(|e| e.to_string())?;
+    Ok(dest.to_string_lossy().into_owned())
+}

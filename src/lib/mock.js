@@ -45,13 +45,17 @@ async function invoke(cmd, args) {
     case 'album_overlay_clear': mockAlbum.set = false; return null;
     case 'save_post_image': console.info('[mock] save_post_image', args?.byteLength ?? args?.length, 'bytes'); return null;
     case 'list_watermark_packs': return packs;
+    case 'stage_watermark_pack': return `/mock-packs/${args?.packId}.bwpack`;
+    case 'save_downloaded_pack': return '/mock-packs/download.bwpack';
+    case 'inspect_watermark_pack': return { pack: { id: 'mock-pack', name: 'Pack mis-server', version: 2, watermarks: [{ id: 'w1', name: 'Fotografu', portrait: true, landscape: true }] }, installedVersion: null };
+    case 'import_watermark_pack': return packs[0];
     case 'preload_transcribe': return null;
     case 'app_platform': return mockPlatform;
     case 'engine_capabilities':
       if (mockQuery.has('nocaps')) throw new Error('Ma hemmx engine installat');
       return { asr: mockWin ? 'ct2' : 'mlx', device: mockWin ? (mockQuery.get('device') || 'cuda') : 'metal', awdjo: !mockQuery.has('noawdjo'), matte: !mockQuery.has('nomatte') };
     case 'allow_folder': console.info('[mock] allow_folder', args?.path); return null;
-    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 16, ui: '5', uiBad: [] };
+    case 'components_status': return { dir: mockWin ? 'C:\\Users\\jacques\\AppData\\Local\\app.banditur.desktop\\components' : '~/Library/Application Support/app.banditur.desktop/components', installed: { engine: 3, model: 1, ui: '5' }, engine: 'installed', model: 'installed', coreApi: 17, ui: '5', uiBad: [] };
     case 'interface_ready': return null;
     case 'reload_interface': return '5';
     case 'update_status': return mockUpdateStatus();

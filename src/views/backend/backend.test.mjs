@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebsiteStore } from './website-store.js';
 import { createScreenStore } from './screen-store.js';
+import { createBrandStore } from './brand-store.js';
+import { createPacksStore } from './packs-store.js';
 import { createClient, writeServerUrl, readServerUrl, readSession, onSessionEnd } from './api.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -150,4 +152,40 @@ test('client: an old per-page address is still read; logout drops the key even w
   assert.ok(readSession(st));
   await c.logout();
   assert.equal(readSession(st), null);
+});
+
+test('brand: publish needs a revision after the first; 409 returns the current one', async () => {
+  const { request: r } = createBrandStore(mem(), opts); const k = 'kz_x', A = '/v1/admin/brand';
+  await rejects(r({ path: A, query: { profile_id: 'p1' } }), 401);
+  await rejects(r({ path: A, query: { profile_id: 'p1' }, key: k }), 404);
+  const a = await r({ method: 'PUT', path: A, body: { profile_id: 'p1', guide: { logos: [] } }, key: k });
+  assert.equal(a.brand.revision, 1);
+  await assert.rejects(r({ method: 'PUT', path: A, body: { profile_id: 'p1', guide: { logos: [1] } }, key: k }), (e) => e.status === 409 && e.current.revision === 1);
+  const b = await r({ method: 'PUT', path: A, body: { profile_id: 'p1', revision: 1, guide: { logos: [1] } }, key: k });
+  assert.equal(b.brand.revision, 2); assert.deepEqual((await r({ path: A, query: { profile_id: 'p1' }, key: k })).brand.guide, { logos: [1] });
+  await rejects(r({ method: 'PUT', path: A, body: { profile_id: 'p1', revision: 2, guide: 'x' }, key: k }), 400);
+});
+
+test('packs: publish, list, version must rise, download, unpublish', async () => {
+  const { request: r } = createPacksStore(mem(), opts); const k = 'kz_x', A = '/v1/admin/watermark-packs';
+  const form = (version, size = 4) => { const fd = new FormData(); fd.append('file', new File([new Uint8Array(size).fill(7)], 'k.bwpack')); fd.append('meta', JSON.stringify({ id: 'kumitat', name: 'Kumitat', version, watermarks: [{ id: 'w', name: 'W', portrait: true, landscape: true }] })); return fd; };
+  await rejects(r({ path: A }), 401);
+  assert.equal((await r({ method: 'POST', path: A, body: form(1), key: k })).version, 1);
+  await assert.rejects(r({ method: 'POST', path: A, body: form(1), key: k }), (e) => e.status === 409 && e.code === 'version_not_newer');
+  await rejects(r({ method: 'POST', path: A, body: form(2, 3_000_000), key: k }), 413);
+  const p2 = await r({ method: 'POST', path: A, body: form(2), key: k });
+  assert.equal(p2.version, 2); assert.equal(p2.data, undefined);
+  const list = await r({ path: A, key: k }); assert.equal(list.total, 1); assert.equal(list.packs[0].data, undefined);
+  const dl = await r({ path: `${A}/kumitat/download`, key: k }); assert.equal(atob(dl.base64).length, 4);
+  await r({ method: 'DELETE', path: `${A}/kumitat`, key: k });
+  await rejects(r({ path: `${A}/kumitat/download`, key: k }), 404);
+});
+
+test('client: a pack comes down as a Blob in mock mode', async () => {
+  const st = mem(); const c = createClient('packs', st);
+  await createClient('website', st).login('maria', 'x');
+  const fd = new FormData(); fd.append('file', new File([new Uint8Array([1, 2, 3])], 'k.bwpack')); fd.append('meta', JSON.stringify({ id: 'k', name: 'K', version: 1, watermarks: [] }));
+  await c.request({ method: 'POST', path: '/v1/admin/watermark-packs', body: fd });
+  const blob = await c.blob({ path: '/v1/admin/watermark-packs/k/download' });
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
 });

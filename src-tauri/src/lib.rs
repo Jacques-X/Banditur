@@ -163,6 +163,8 @@ pub fn run() {
             watermark_packs::inspect_watermark_pack,
             watermark_packs::import_watermark_pack,
             watermark_packs::export_watermark_pack,
+            watermark_packs::stage_watermark_pack,
+            watermark_packs::save_downloaded_pack,
             watermark_packs::delete_watermark_pack,
             watermark_packs::add_watermark,
             watermark_packs::remove_watermark,

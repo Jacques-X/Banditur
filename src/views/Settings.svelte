@@ -17,6 +17,7 @@
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { account, setServer } from '../lib/account.svelte.js';
+  import { server as packServer, checkOffers } from './marka/server-packs.svelte.js';
   import AccountForm from '../components/AccountForm.svelte';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
@@ -37,6 +38,7 @@
     else toast(`Il-cache tar-ritratti tnaddfet (${sizeText(freed)}). Tinbena mill-ġdid meta tiftaħ folder.`, 'ok');
   }
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
+  $effect(() => { if (active && app.settingsSection === 'marki' && account.user) untrack(checkOffers); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !album.loaded) untrack(refreshOverlay); });
 
   // ── Installed pieces (engine and model live outside the app: npm run build:local) ──
@@ -135,7 +137,11 @@
 
     {:else if app.settingsSection === 'marki'}
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span><button class="btn primary" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button></div>
-      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app: jiġu f'packs (.bwpack) li tinstalla hawn jew minn Album.</p>
+      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app: jiġu f'packs (.bwpack) li tinstalla hawn jew minn Album, jew li taqsam mal-oħrajn mis-server (Manage watermarks → Ippubblika).</p>
+      {#if packServer.offers.length}
+        <div class="card form"><span><strong>{packServer.offers.length === 1 ? 'Pack ġdid mis-server' : `${packServer.offers.length} packs ġodda mis-server`}</strong>: {packServer.offers.map((o) => o.pack.name).join(', ')}. Tinstalla biss jekk trid.</span>
+          <div class="field-row"><button class="btn primary sm" type="button" onclick={() => (packsOpen = true)}>Ara u installa</button></div></div>
+      {/if}
       <div class="card list">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>

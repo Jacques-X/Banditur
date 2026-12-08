@@ -1164,3 +1164,11 @@ Decided with Jacques. Supersedes "staff sign in for the website" above and the S
 - **Optional**: Album, Traskrittura, Kalendarju (until it moves) and the other local tools never need it and work signed out or offline.
 - **Screen drops its `X-Banditur-Key`** and sends the same Bearer key; its API paths (`/api/screen/…`) are provisional.
 - Each page's own address field (Backend → Konnessjoni) is gone; an address saved there is still read once as the server address.
+
+## 2026-12-08 — Brand guide and watermark packs are shared through the server
+
+Decided with Jacques: they are created in Banditur, then pushed so other users get them.
+- **Brand guide**: "Ippubblika għal kulħadd" stores the guide on the server (one per profile, optimistic `revision`); other computers pull a newer revision by themselves when the Brand guide opens. If this computer has unpublished edits and the server has a newer guide, the person is asked which wins. The guide is stored as one opaque JSON object; the files stay Google Drive links (2026-12-07).
+- **Watermark packs**: a pack is published as its `.bwpack` file; the server must read the pack's own manifest and refuse a version that is not higher. Other users only get an **offer** (new pack or newer version) with *Installa* or *Mhux issa*; nothing installs by itself, because a pack changes every watermarked export. The offer is checked at start-up (a toast, when signed in) and when Settings → Watermarks opens.
+- **Two native commands** were added (`stage_watermark_pack`, `save_downloaded_pack`, CORE_API 17): they only move a pack between its folder and the temp folder; installing still goes through `inspect_watermark_pack` and `import_watermark_pack`. They have **not been compiled in the build that wrote them** (no desktop toolchain there), so CI's native build is the first compile.
+- **Trade-off**: polling instead of a push; anyone signed in can publish (no roles yet); with no server address the mock holds a pack only up to 2 MB.

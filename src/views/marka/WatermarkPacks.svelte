@@ -8,8 +8,13 @@
   import { groupWatermarks, baseName as wmBaseName } from '../../wm-bulk.js';
   import { WM } from '../../strings.js';
   import { marks, refreshPacks } from './packs.svelte.js';
+  import { account } from '../../lib/account.svelte.js';
+  import { openSettings } from '../../lib/app.svelte.js';
+  import { server, checkOffers, dismiss, installOffer, pushPack, unpublish, onServer } from './server-packs.svelte.js';
+  import { untrack } from 'svelte';
 
   let { onclose } = $props();
+  $effect(() => { if (account.user) untrack(checkOffers); });   // what the server offers, on open
   let mode = $state('list');           // list | add | bulk
   let busy = $state('');
   const NEW = '__new__';
@@ -127,6 +132,22 @@
       <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
       <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
     </div>
+    {#if account.user}
+      {#if server.offers.length}
+        <div class="offers" role="region" aria-label="Packs mis-server">
+          <strong>Mis-server</strong>
+          {#each server.offers as o (o.pack.id)}
+            <div class="offer">
+              <span class="grow"><strong>{o.pack.name}</strong> <span class="muted">version {o.pack.version}{o.kind === 'update' ? ` (għandek ${o.installedVersion})` : ''} · {o.pack.watermarks.length} watermarks</span></span>
+              <button class="btn sm primary" type="button" disabled={server.busy === o.pack.id} onclick={() => installOffer(o)}>{o.kind === 'update' ? 'Aġġorna' : 'Installa'}</button>
+              <button class="btn sm" type="button" onclick={() => dismiss(o)}>Mhux issa</button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else}
+      <p class="help">Biex taqsam packs mal-oħrajn jew tieħu dawk li qasmu, <button class="link" type="button" onclick={() => { onclose?.(); openSettings('kont'); }}>idħol (Settings → Kont)</button>.</p>
+    {/if}
     {#if !marks.packs.length}
       <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
     {:else}
@@ -135,6 +156,12 @@
           <div class="pack-h">
             <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
             <span class="spacer"></span>
+            {#if account.user}
+              {@const remote = onServer(p.id)}
+              {#if remote && remote.version >= p.version}<span class="chip" title="Is-server diġà għandu din il-version">Mal-oħrajn</span>
+                <button class="btn sm" type="button" onclick={() => unpublish(p)}>Neħħi mis-server</button>
+              {:else}<button class="btn sm primary" type="button" disabled={server.busy === p.id} onclick={() => pushPack(p)}>{remote ? 'Aġġorna mal-oħrajn' : 'Ippubblika'}</button>{/if}
+            {/if}
             <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
             <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
           </div>
@@ -210,6 +237,9 @@
 
 <style>
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .offers { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .offer { display: flex; align-items: center; gap: 8px; }
+  .grow { flex: 1; min-width: 0; }
   .pack { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
   .pack-h { display: flex; align-items: center; gap: 8px; }
   ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }

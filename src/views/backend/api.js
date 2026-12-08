@@ -4,6 +4,8 @@
 // `Authorization: Bearer kz_…` (the key from `POST /v1/admin/auth/login`). The server owns the accounts.
 import { createWebsiteStore } from './website-store.js';
 import { createScreenStore } from './screen-store.js';
+import { createBrandStore } from './brand-store.js';
+import { createPacksStore } from './packs-store.js';
 
 export const SERVER_KEY = 'banditur_server';           // { url }
 export const SESSION_KEY = 'banditur_session';         // { key, user, expiresAt }
@@ -11,6 +13,8 @@ const LEGACY_CONFIG_KEY = 'banditur_backend';           // before 2026-12-08 eac
 export const BACKENDS = {
   website: { prefix: '', mock: createWebsiteStore },
   screen: { prefix: '/api/screen', mock: createScreenStore },   // its API is still to be developed
+  brand: { prefix: '', mock: createBrandStore },
+  packs: { prefix: '', mock: createPacksStore },
 };
 
 const readJson = (storage, k) => { try { return JSON.parse(storage.getItem(k) || 'null') ?? {}; } catch { return {}; } };
@@ -65,6 +69,20 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
     async logout() {
       try { await this.request({ method: 'POST', path: '/v1/admin/auth/logout' }, 'website'); } catch { /* the key goes either way */ }
       writeSession(storage, null);
+    },
+    /** A binary download (a watermark pack): resolves to a Blob. The mock answers { base64 }. */
+    async blob(req) {
+      const url = readServerUrl(storage), key = readSession(storage)?.key ?? null;
+      if (!url) {
+        const { base64 } = await this.request(req);
+        return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'application/zip' });
+      }
+      const res = await fetchImpl(url + spec.prefix + withQuery(req.path, req.query), { headers: key ? { authorization: `Bearer ${key}` } : {} });
+      if (!res.ok) {
+        if (res.status === 401 && key) { writeSession(storage, null); endListeners.forEach((fn) => fn()); }
+        throw apiError(res.status, await res.json().catch(() => ({})));
+      }
+      return res.blob();
     },
     async request({ method = 'GET', path, query, body }, as = name) {
       const url = readServerUrl(storage), key = readSession(storage)?.key ?? null, target = BACKENDS[as];

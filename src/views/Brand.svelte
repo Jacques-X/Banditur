@@ -4,7 +4,10 @@
   // app only opens (no Drive access, DECISIONS.md 2026-12-07). "Biddel" edits a draft; "Issejvja" stores it.
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import { app, ls, toast } from '../lib/app.svelte.js';
+  import { app, ls, toast, confirm } from '../lib/app.svelte.js';
+  import { account, accountClient } from '../lib/account.svelte.js';
+  import { friendlyError } from '../strings.js';
+  import { syncKey, readSync, makeSync, pullDecision, hasUnpublished } from './brand/sync.js';
   import { openUrl } from '../lib/tauri.js';
   import { store } from './kalendarju/calendar.svelte.js';
   import { storageKey, parse, clean, newId, driveLink, isDriveFolder, thumbnailUrl, rgbOf, readableOn, sizeLabel, ratioOf, campaignColours } from './brand/brand.js';
@@ -13,6 +16,11 @@
   let saved = $state(parse(ls.get(storageKey(app.profileId), '')));
   let draft = $state(null);           // a copy being edited, or null
   let loadedFor = app.profileId;
+  const client = accountClient('brand');
+  const BLANK = parse('');
+  let sync = $state(readSync(ls.get(syncKey(app.profileId), '')));   // the server revision this computer last pulled or published
+  let sharing = $state(false);
+  const unpublished = $derived(hasUnpublished(sync, saved, BLANK));
   let campaigns = $state([]);
   let broken = $state({});            // thumbnails Drive refused → plain card
 
@@ -24,11 +32,55 @@
     const id = app.profileId;
     if (!active) return;
     untrack(() => {
-      if (id !== loadedFor) { loadedFor = id; draft = null; saved = parse(ls.get(storageKey(id), '')); broken = {}; }
+      if (id !== loadedFor) { loadedFor = id; draft = null; saved = parse(ls.get(storageKey(id), '')); sync = readSync(ls.get(syncKey(id), '')); broken = {}; }
       try { campaigns = store.list(id).campaigns; } catch { campaigns = []; }
     });
   });
 
+  // ── The shared guide (server) ──
+  const BRAND = '/v1/admin/brand';
+  function adopt(brand, id) {
+    saved = clean(brand.guide);
+    ls.set(storageKey(id), JSON.stringify(saved));
+    sync = { revision: brand.revision, hash: JSON.stringify(saved) };
+    ls.set(syncKey(id), makeSync(brand.revision, saved));
+  }
+  /** Update this computer's guide from the server's when the server has a newer one. */
+  async function pull() {
+    const id = app.profileId;
+    if (draft || !account.user) return;
+    try {
+      const { brand } = await client.request({ path: BRAND, query: { profile_id: id } });
+      const d = pullDecision(sync, brand.revision, saved, BLANK);
+      if (d === 'none') return;
+      if (d === 'ask' && !(await confirm('Il-brand guide fuq is-server hija aktar ġdida, imma għandek bidliet li ma ppubblikajtx. Nieħu dik tas-server? Il-bidliet tiegħek jintilfu.', { yes: 'Ħu tas-server', no: 'Żomm tiegħi' }))) return;
+      adopt(brand, id);
+      toast('Il-brand guide ġiet aġġornata mis-server.', 'ok');
+    } catch (e) { if (e.status !== 404 && e.status !== 401) console.warn('brand guide from server:', e.message); }
+  }
+  $effect(() => { if (active && account.user) { app.profileId; untrack(pull); } });
+  /** Make this guide the one everybody gets. */
+  async function publish() {
+    const id = app.profileId;
+    sharing = true;
+    try {
+      let revision = sync?.revision;
+      for (let tries = 0; tries < 2; tries++) {
+        try {
+          const { brand } = await client.request({ method: 'PUT', path: BRAND, body: { profile_id: id, ...(revision ? { revision } : {}), guide: $state.snapshot(saved) } });
+          sync = { revision: brand.revision, hash: JSON.stringify(saved) };
+          ls.set(syncKey(id), makeSync(brand.revision, saved));
+          toast('Il-brand guide ġiet ippubblikata. L-oħrajn jaġġornawha waħedhom.', 'ok');
+          break;
+        } catch (e) {
+          if (e.status !== 409 || !e.current || tries) throw e;
+          if (!(await confirm('Xi ħadd ieħor ippubblika verżjoni aktar ġdida. Tibdilha bit-tiegħek?', { yes: 'Ibdilha', no: 'Ikkanċella' }))) break;
+          revision = e.current.revision;
+        }
+      }
+    } catch (e) { toast(friendlyError(e.message), 'error'); }
+    sharing = false;
+  }
   const edit = () => { draft = $state.snapshot(saved); };
   const cancel = () => { draft = null; };
   function save() {
@@ -58,6 +110,7 @@
         <button class="btn" type="button" onclick={cancel}>Ikkanċella</button>
         <button class="btn primary" type="button" onclick={save}>Issejvja</button>
       {:else}
+        {#if account.user}<button class={unpublished ? 'btn primary' : 'btn'} type="button" disabled={sharing} title={unpublished ? 'Hemm bidliet li l-oħrajn għadhom ma rawx' : 'Mal-oħrajn diġà'} onclick={publish}>Ippubblika għal kulħadd</button>{/if}
         <button class="btn" type="button" onclick={edit}><Icon name="pen" size={14} /> Biddel</button>
       {/if}
     </div>

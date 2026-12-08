@@ -111,6 +111,10 @@
     );
   });
 
+  onMount(() => {
+    // Signed in to the server: tell the person about watermark packs others shared (silent otherwise).
+    try { if (JSON.parse(localStorage.getItem('banditur_session') || 'null')?.key) import('./views/marka/server-packs.svelte.js').then((m) => m.announceOffers()).catch(() => {}); } catch { /* no storage */ }
+  });
   onMount(() => startUpdateChecks()); // GitHub: now and every 3 hours (Settings → Aġġornamenti)
 
   // Files dropped on a screen that has no drop target of its own go where they belong
