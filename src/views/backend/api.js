@@ -65,6 +65,18 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
       writeSession(storage, { key: r.key, user: r.user, expiresAt: r.expiresAt });
       return r.user;
     },
+    /**
+     * First-time sign-up (`POST /v1/admin/auth/register`): the account is made and the person is signed in at once
+     * (the key stays until it is revoked). Resolves to the profile, or to null when the server wants an administrator
+     * to approve the account first (`202 { pending: true }`).
+     */
+    async register({ username, displayName, password, inviteCode = '', device = 'Banditur' }) {
+      const body = { username, displayName, password, device, ...(inviteCode ? { inviteCode } : {}) };
+      const r = await this.request({ method: 'POST', path: '/v1/admin/auth/register', body }, 'website');
+      if (r.pending || !r.key) return null;
+      writeSession(storage, { key: r.key, user: r.user, expiresAt: r.expiresAt });
+      return r.user;
+    },
     /** End the session; the key is dropped even when the server cannot be reached. */
     async logout() {
       try { await this.request({ method: 'POST', path: '/v1/admin/auth/logout' }, 'website'); } catch { /* the key goes either way */ }

@@ -1,6 +1,8 @@
 // The Każin website API (spec: Każin API 0.1.0, /v1/admin/…), answered from this computer until a real server
 // address is set, so the pages work offline and a real URL needs no change. Covers what the Website page uses:
 //   POST /v1/admin/auth/login · POST /v1/admin/auth/logout · GET /v1/admin/auth/me   (staff key `kz_…`)
+//   POST /v1/admin/auth/register {username,password,displayName,device,inviteCode?} → the same as login (first-time sign-up; the key lasts until revoked)
+//        or 202 {pending:true} when the server wants an administrator to approve the account first (proposed, not in the Każin API 0.1.0)
 //   GET|POST /v1/admin/pages, GET|PATCH|DELETE /v1/admin/pages/item?route=&locale=   (PATCH needs `revision`; 409 → `current`)
 //   GET|POST /v1/admin/activities, GET|PATCH|DELETE /v1/admin/activities/item?slug=&locale=
 //   GET /v1/admin/forms?form=&status=, GET|PATCH /v1/admin/forms/:id                  (contact + membership submissions)
@@ -18,7 +20,7 @@ const ROUTE = /^\/[a-z0-9\-_/]*$/, SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/, DATE = /^\
 const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const seed = (t) => ({
-  version: 2, keys: [], published_at: null,
+  version: 2, keys: [], users: [], published_at: null,
   pages: [
     { route: '/', locale: 'mt', title: 'Bidu', status: 'published', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Merħba' }, { type: 'paragraph', text: 'Dan huwa test.' }] },
     { route: '/', locale: 'en', title: 'Home', status: 'draft', revision: 1, updatedAt: t, description: null, ogImage: null, legacy: {}, blocks: [{ type: 'heading', level: 1, text: 'Welcome' }] },
@@ -154,6 +156,20 @@ export function createWebsiteStore(storage, { newId = () => crypto.randomUUID(),
       const user = { id: 'u-' + body.username, username: body.username, displayName: body.username, role: 'editor' };
       doc.write(db);
       return { key: k, keyId: db.keys.at(-1).keyId, expiresAt: null, user };
+    }
+    if (path === '/v1/admin/auth/register' && method === 'POST') {
+      const u = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+      need(/^[a-z0-9._-]{3,32}$/.test(u), 'username', 'Isem tal-utent: 3 sa 32 ittra żgħira, numri, punt, "-" jew "_".');
+      text(body.displayName, 'displayName', 80, 1);
+      need(typeof body.password === 'string' && body.password.length >= 10 && body.password.length <= 256, 'password', 'Il-password trid tkun tal-anqas 10 karattri.');
+      text(body.device, 'device', 80, 1);
+      if (!Array.isArray(db.users)) db.users = [];
+      if (db.users.includes(u) || u === 'locked') throw fail(409, 'Dan l-isem tal-utent diġà jintuża.', { code: 'username_taken' });
+      db.users.push(u);
+      const k = `kz_mock_${newId()}`, keyId = newId();
+      db.keys.push({ key: k, keyId, user: u });
+      doc.write(db);
+      return { key: k, keyId, expiresAt: null, user: { id: 'u-' + u, username: u, displayName: body.displayName.trim(), role: 'banditur' } };
     }
     const session = db.keys.find((k) => k.key === key);
     if (!session) throw fail(401, 'Id-dħul skada. Idħol mill-ġdid.', { code: 'unauthenticated' });

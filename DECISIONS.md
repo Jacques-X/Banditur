@@ -1186,3 +1186,10 @@ The backend side answered the server spec's questions. Refines the entries above
 - **Screens poll every 30 to 60 s**: the Screen page says "Qed jitwettaq… (sa minuta)" and re-reads every 10 s against a real server (2.5 s against the mock).
 - **Media limits**: images 10 MB, videos 2 GB, PDFs and watermark packs 200 MB; large files upload in parts. The chunked protocol is only *proposed* in the spec (`/v1/admin/uploads`), so the app does not chunk yet: it sends each file as one multipart request until the protocol is agreed (watermark packs are well under the limit in practice).
 - **Recurring events** are stored on the server as a rule; **social publishing** comes later in the same API once Meta credentials and a go-ahead exist.
+
+## 2026-12-08 — First-time sign-up in the app; people stay signed in
+
+Decided with Jacques: a person creates their own account from the app (Settings → Kont, or the sign-in on a server-backed page: *Kont ġdid*) and is signed in at once; the key is kept on the computer so they are not asked again until they sign out or the server revokes the key (a `401` returns to the sign-in).
+- **Endpoint (proposed, not in the Każin API 0.1.0)**: `POST /v1/admin/auth/register {username, displayName, password, device, inviteCode?}` answering like login (a `202 {pending: true}` is also handled, for approval-first servers). Built against the mock; the real server decides the rules.
+- **Security concern, left to the server**: open sign-up on a server that holds club data lets a stranger who finds the address in. The spec recommends a club sign-up code (the field is in the app) and/or administrator approval, strict rate limits on `register`, and disabling accounts. The app cannot enforce any of this itself.
+- **Trade-off**: the key sits in localStorage on each computer, so a lost laptop stays signed in until the key is revoked; the key list/revoke screen is not built yet.
