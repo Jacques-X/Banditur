@@ -33,6 +33,7 @@
       : e.status === 401 && mode === 'in' ? 'Isem jew password ħażin.'
       : e.code === 'username_taken' ? 'Dan l-isem tal-utent diġà jintuża.'
       : e.code === 'pending_approval' ? 'Il-kont tiegħek għadu qed jistenna approvazzjoni ta’ amministratur.'
+      : e.status === 403 && mode === 'in' ? 'Dan il-kont ma jistax jidħol (miċħud jew imwaqqaf). Kellem lill-amministratur.'
       : e.fields ? Object.values(e.fields)[0] : friendlyError(e.message), 'error');
   }
   async function submit() {

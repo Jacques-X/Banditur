@@ -1207,3 +1207,7 @@ The backend's final answer, superseding the invite-code idea and "accounts are m
 - **In the app**: *Kont ġdid* has no invite field; after sign-up it shows "waiting for approval" (and does not sign in). Signing in too early says so in plain words. After approval the person signs in normally and then stays signed in (sliding 90-day key).
 - **Why it is safe enough**: a stranger can create a request but gets no key until a person approves it, so open sign-up exposes no club data. The server must still rate-limit sign-up (spec).
 - **The mock plays the administrator**: a pending account is approved the second time it tries to sign in, so both states can be seen without a server.
+
+## 2026-12-08 — Backend's consolidated contract reconciled
+
+Checked against what is built: accounts (login, logout, me, change password, sign-up with approval, sliding 90-day keys), the `banditur` role, chunked uploads, no profiles and the Tauri origins all match. Open: the stable codes for rejected and disabled accounts (the app shows a generic message for any other `403` on login), whether membership applications are visible to the role (the app never asks for them), how packs over 90 MB are uploaded (the app sends one multipart request), and the site settings and form note shapes. The keys list and revoke are confirmed but have no screen yet.
