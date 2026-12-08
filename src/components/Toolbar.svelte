@@ -17,7 +17,10 @@
   // section (on one of its pages or its home page) its pages sit next to its name; the other names are folded. So the
   // bar is a plain function of where you are, with no hover or timer state. Awdjo only shows when this engine has it.
   const sections = $derived(SECTIONS.map((sec) => ({ ...sec, items: sec.items.filter((i) => i.id !== 'awdjo' || awdjoOk()) })));
-  const shown = $derived(activeSection(app));
+  // Hovering a section's name peeks at its pages: after a short delay the section opens (and the one you are in folds)
+  // for as long as the pointer stays on the bar, then the bar goes back to where you are. Pressing the name still opens the home page.
+  let peek = $state(null);
+  const shown = $derived(peek ?? activeSection(app));
   const widest = $derived(sections.reduce((w, s) => (s.items.length > w.items.length ? s : w), sections[0]).id);
   let probe = $state(false);     // while measuring, the widest section is drawn open
 
@@ -28,7 +31,8 @@
   let shift = $state(0);
   let recentring = $state(false);
   let anchor = null;             // { id, x0 }: the name pressed and where its left edge was
-  let leaveTimer;
+  let leaveTimer, peekTimer;
+  const PEEK_DELAY = 120, PEEK_LEAVE = 250;
   function limits() {
     const r = navEl.getBoundingClientRect();
     const natural = r.left - shift;
@@ -36,7 +40,19 @@
     const rightLeft = rightEl.firstElementChild?.getBoundingClientRect().left ?? barEl.clientWidth;
     return [Math.min(0, brandRight + 14 - natural), Math.max(0, rightLeft - 14 - (natural + r.width))];
   }
+  function hoverSection(id) {
+    clearTimeout(peekTimer);
+    if (id === shown) return;
+    peekTimer = setTimeout(() => {
+      const x0 = navEl?.querySelector(`[data-head="${id}"]`)?.getBoundingClientRect().left;
+      if (x0 === undefined) return;
+      anchor = { id, x0 };
+      peek = id;
+      tick().then(() => { anchor = null; });
+    }, PEEK_DELAY);
+  }
   function pressName(id) {
+    clearTimeout(peekTimer); peek = null;
     anchor = { id, x0: navEl.querySelector(`[data-head="${id}"]`)?.getBoundingClientRect().left };
     if (anchor.x0 === undefined) anchor = null;
     openSection(id);
@@ -59,7 +75,10 @@
     });
   });
   const pointerIn = () => clearTimeout(leaveTimer);
-  const pointerOut = () => { clearTimeout(leaveTimer); leaveTimer = setTimeout(() => { recentring = true; shift = 0; }, 500); };
+  const pointerOut = () => {
+    clearTimeout(peekTimer); clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => { peek = null; recentring = true; shift = 0; }, PEEK_LEAVE);
+  };
 
   // The tabs sit in the middle, so they fit when they are no wider than the bar minus twice the
   // wider side. Try icon + label, then label only, then icon only, and keep the first that fits (the section names always show; only the pages of the other sections fold).
@@ -81,7 +100,7 @@
   onMount(() => {
     const ro = new ResizeObserver(() => fit());
     ro.observe(barEl);
-    return () => { ro.disconnect(); clearTimeout(leaveTimer); };
+    return () => { ro.disconnect(); clearTimeout(leaveTimer); clearTimeout(peekTimer); };
   });
 </script>
 
@@ -104,14 +123,15 @@
     {#each sections as sec (sec.id)}
       {@const isOpen = shown === sec.id || (probe && sec.id === widest)}
       <span class="sep" aria-hidden="true"></span>
-      <div class="sec" class:open={isOpen} data-sec={sec.id} role="group" aria-label={sec.label}>
+      <div class="sec" class:open={isOpen} data-sec={sec.id} role="group" aria-label={sec.label}
+           onpointerenter={() => hoverSection(sec.id)} onpointerleave={() => clearTimeout(peekTimer)}>
         <button type="button" class="tab head" data-head={sec.id} aria-current={app.view === 'section' && app.section === sec.id ? 'page' : undefined}
                 title="{sec.label}: {sec.items.map((i) => i.label).join(', ')}" onclick={() => pressName(sec.id)}>{sec.label}</button>
         {#if isOpen}
           <div class="kids">
             {#each sec.items as t (t.id)}
               <button type="button" class="tab item" aria-current={itemActive(t, app) ? 'page' : undefined}
-                      title={t.key ? `${t.label} (${keys('⌘' + t.key)})` : t.label} aria-label={t.label} onclick={() => openPage(t)}>
+                      title={t.key ? `${t.label} (${keys('⌘' + t.key)})` : t.label} aria-label={t.label} onclick={() => { peek = null; openPage(t); }}>
                 <Icon name={t.icon} size={16} cls="ti" /><span class="lbl">{t.label}</span>
               </button>
             {/each}

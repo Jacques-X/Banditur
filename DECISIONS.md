@@ -1127,3 +1127,8 @@ Decided with Jacques while closing 2.7.0.
 - **What.** Every feature that needs a server, including the `backend` branch's Website and Screen pages and anything built on `backend/`, is held for **3.0.0**. The 2.x line stays fully local (no account, no hosted service), as since 2.2.0.
 - **Why.** A server changes what the app is (hosting, accounts, privacy, running costs), so it gets a major version rather than arriving piecemeal in a minor release.
 - **Consequence.** `backend/` stays a reference folder and is not released (2026-11-27); 2.7.0 contains no server-related UI.
+
+## 2026-12-08 — Hover peeks again; the name still opens the home page
+
+Decided with Jacques, who wanted the bar to expand on hover as well. A name hovered for 120 ms opens its section (the one you are in folds), the layout changes at once like every other change, and the bar goes back to where you are 250 ms after the pointer leaves it. Pressing a name opens the section home page as before. This brings back hover, but not the pinned and folded states or the per-frame anchoring that made the first version unpredictable: one `peek` value, two short timers.
+
