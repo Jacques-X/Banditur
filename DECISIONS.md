@@ -985,3 +985,13 @@ Decided with Jacques.
 - **Neither real API exists.** Each page talks to `views/backend/api.js`; with no address set it uses a mock store kept in localStorage that answers the same paths and shapes (`website-store.js`, `screen-store.js`), the pattern Xogħol and Kalendarju use. Setting an address in Backend → Konnessjoni switches that page to `fetch`.
 - **No user logins** (anyone with the app may use it), but every request carries an app-level key (`X-Banditur-Key`) so the future APIs are not open to the internet. It is a shared secret stored in the app, not real authentication: anyone who extracts it can call the API.
 - **First server calls the app makes** (supersedes "no server calls"); a real connection still needs a Tauri decision (allow the hosts for `fetch`, or send calls through a Rust command to avoid CORS).
+
+## 2026-12-08 — Website follows the real Każin API; staff sign in
+
+Decided with Jacques, who sent the OpenAPI spec (Każin API 0.1.0). Supersedes the 2026-12-07 "no user logins / app key" and "news, messages" parts for Website.
+- **Website now mirrors `/v1/admin/…`**: pages and activities (per language, block bodies, `revision` with 409 conflict), forms (contact and membership submissions with status), media (multipart upload, alt texts, delete refused while in use), club settings, publish. The mock store answers the same paths and errors, so setting a server address needs no change in the pages.
+- **Accounts are real**: staff sign in with username and password (`/v1/admin/auth/login`), the app keeps the returned `kz_…` key in localStorage and sends it as a Bearer token; a 401 returns to the sign-in. Trade-off: the key sits in localStorage on this computer, as other app data does.
+- **Only the website**: members, renewals, receipts, email and approving a membership application belong to another app and are not built here.
+- **No "unpublished changes" flag**: the API has none, so Ippubblika is always available.
+- **Screen is unchanged** (mock, app key `X-Banditur-Key`) until its API exists.
+- Still open: a real connection needs a Tauri decision (allow the host for `fetch`, or go through a Rust command to avoid CORS).

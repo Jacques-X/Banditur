@@ -1,7 +1,8 @@
 // Shared bits of the Backend mock stores: a JSON document in storage, request-shaped errors, a tiny router.
 // The stores answer the same paths and shapes the real website / screen APIs will (DECISIONS 2026-12-07).
 
-export const fail = (status, message) => Object.assign(new Error(message), { status });
+/** An API refusal: `status`, `code` (the real API's error code), `fields` and any extra body (e.g. `current` on a 409). */
+export const fail = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 export const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /** A document kept in `storage` under `key`; `seed()` makes the first one and replaces unreadable data. */

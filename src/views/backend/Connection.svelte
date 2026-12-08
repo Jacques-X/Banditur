@@ -3,7 +3,7 @@
   // Where a backend lives: its address and the app key. Empty address = sample data on this computer.
   import { readConfig, writeConfig } from './api.js';
   import { toast } from '../../lib/app.svelte.js';
-  let { name, client, onchange } = $props();
+  let { name, client, onchange, appKey = true } = $props();
 
   let open = $state(false);
   const cfg = untrack(() => readConfig(localStorage, name));
@@ -25,9 +25,9 @@
     <div class="card pop">
       <div class="field"><label class="label" for="bk-url-{name}">Indirizz tal-API</label>
         <input id="bk-url-{name}" class="input" bind:value={url} placeholder="https://… (battal = data ta’ eżempju)" /></div>
-      <div class="field"><label class="label" for="bk-key-{name}">Ċavetta tal-app</label>
+      {#if appKey}<div class="field"><label class="label" for="bk-key-{name}">Ċavetta tal-app</label>
         <input id="bk-key-{name}" class="input" type="password" bind:value={key} autocomplete="off" />
-        <span class="help">Tintbagħat ma’ kull talba (X-Banditur-Key) biex l-API ma tkunx miftuħa għal kulħadd. Ma hemmx login.</span></div>
+        <span class="help">Tintbagħat ma’ kull talba (X-Banditur-Key) biex l-API ma tkunx miftuħa għal kulħadd. Ma hemmx login.</span></div>{/if}
       <div class="field-row"><button class="btn primary sm" type="button" onclick={save}>Issejvja</button>
         <button class="btn sm" type="button" onclick={() => (open = false)}>Ikkanċella</button></div>
     </div>

@@ -9,31 +9,86 @@ let n = 0;
 const opts = { newId: () => `id${++n}`, now: () => '2026-12-07T10:00:00.000Z' };
 const rejects = (p, status) => assert.rejects(p, (e) => e.status === status);
 
-test('website: news and pages CRUD, slug rules, idempotent create', async () => {
-  const { request: r } = createWebsiteStore(mem(), opts);
-  const a = await r({ method: 'POST', path: '/news', body: { title: ' Aħbar ', request_id: 'x' } });
-  assert.equal(a.title, 'Aħbar'); assert.equal(a.status, 'draft');
-  assert.equal((await r({ method: 'POST', path: '/news', body: { title: 'Aħbar', request_id: 'x' } })).id, a.id);
-  await rejects(r({ method: 'POST', path: '/news', body: { title: '' } }), 400);
-  const p = await r({ method: 'POST', path: '/pages', body: { title: 'Ċentru Ġdid' } });
-  assert.equal(p.slug, 'centru-gdid');
-  await rejects(r({ method: 'POST', path: '/pages', body: { title: 'x', slug: 'centru-gdid' } }), 409);
-  await rejects(r({ method: 'PATCH', path: '/pages/nope', body: {} }), 404);
-  await r({ method: 'DELETE', path: `/news/${a.id}` });
-  assert.ok(!(await r({ path: '/news' })).some((x) => x.id === a.id));
+const A = '/v1/admin';
+async function signedIn(st = mem()) {
+  const store = createWebsiteStore(st, opts);
+  const { key } = await store.request({ method: 'POST', path: `${A}/auth/login`, body: { username: 'maria', password: 'x', device: 'd' } });
+  return (req) => store.request({ ...req, key });
+}
+
+test('website: staff login, locked account, no key → 401, logout ends the key', async () => {
+  const store = createWebsiteStore(mem(), opts);
+  await rejects(store.request({ path: `${A}/pages` }), 401);
+  await rejects(store.request({ method: 'POST', path: `${A}/auth/login`, body: { username: 'locked', password: 'x', device: 'd' } }), 423);
+  await rejects(store.request({ method: 'POST', path: `${A}/auth/login`, body: { username: '', password: 'x', device: 'd' } }), 400);
+  const { key, user } = await store.request({ method: 'POST', path: `${A}/auth/login`, body: { username: 'maria', password: 'x', device: 'd' } });
+  assert.ok(key.startsWith('kz_')); assert.equal(user.username, 'maria');
+  assert.equal((await store.request({ path: `${A}/pages`, key })).total, 2);
+  await store.request({ method: 'POST', path: `${A}/auth/logout`, key });
+  await rejects(store.request({ path: `${A}/pages`, key }), 401);
 });
 
-test('website: changes mark unpublished, publish clears, messages and settings', async () => {
-  const { request: r } = createWebsiteStore(mem(), opts);
-  assert.equal((await r({ path: '/overview' })).unpublished_changes, false);
-  await r({ method: 'PATCH', path: '/settings', body: { site_title: 'X', evil: 1 } });
-  const o = await r({ path: '/overview' });
-  assert.equal(o.unpublished_changes, true); assert.equal(o.counts.unread_messages, 1);
-  assert.equal((await r({ method: 'POST', path: '/publish' })).published_at, opts.now());
-  assert.equal((await r({ path: '/overview' })).unpublished_changes, false);
-  assert.equal((await r({ path: '/settings' })).evil, undefined);
-  await r({ method: 'PATCH', path: '/messages/m1', body: { read: true } });
-  assert.equal((await r({ path: '/overview' })).counts.unread_messages, 0);
+test('website: pages are per route and language, with revisions and conflicts', async () => {
+  const r = await signedIn();
+  const mt = { route: '/dwarna/', locale: 'mt', title: 'Dwarna', blocks: [{ type: 'list', items: ['a'] }] };
+  const p = await r({ method: 'POST', path: `${A}/pages`, body: mt });
+  assert.equal(p.revision, 1); assert.equal(p.status, 'draft'); assert.equal(p.blocks[0].ordered, false);
+  await rejects(r({ method: 'POST', path: `${A}/pages`, body: mt }), 409);
+  await r({ method: 'POST', path: `${A}/pages`, body: { ...mt, locale: 'en' } });
+  await rejects(r({ method: 'POST', path: `${A}/pages`, body: { ...mt, route: 'Bad Route' } }), 400);
+  await rejects(r({ method: 'POST', path: `${A}/pages`, body: { ...mt, route: '/x/', blocks: [{ type: 'nope' }] } }), 400);
+  const q = { route: '/dwarna/', locale: 'mt' };
+  const up = await r({ method: 'PATCH', path: `${A}/pages/item`, query: q, body: { revision: 1, title: 'Ġdid', status: 'published' } });
+  assert.equal(up.revision, 2); assert.equal(up.title, 'Ġdid');
+  await assert.rejects(r({ method: 'PATCH', path: `${A}/pages/item`, query: q, body: { revision: 1, title: 'Qadim' } }),
+    (e) => e.status === 409 && e.code === 'conflict' && e.current.revision === 2);
+  const list = await r({ path: `${A}/pages`, query: { locale: 'mt', status: 'published', q: 'dwar' } });
+  assert.deepEqual(list.pages.map((x) => x.route), ['/dwarna/']); assert.equal(list.pages[0].blocks, undefined);
+  await r({ method: 'DELETE', path: `${A}/pages/item`, query: q });
+  await rejects(r({ path: `${A}/pages/item`, query: q }), 404);
+});
+
+test('website: activities validate slug and date; when filter', async () => {
+  const r = await signedIn();
+  const base = { slug: 'kwiz', locale: 'mt', title: 'Kwiz', date: '2020-01-01' };
+  await rejects(r({ method: 'POST', path: `${A}/activities`, body: { ...base, slug: 'Bad Slug' } }), 400);
+  await rejects(r({ method: 'POST', path: `${A}/activities`, body: { ...base, date: 'ghada' } }), 400);
+  const a = await r({ method: 'POST', path: `${A}/activities`, body: base });
+  assert.equal(a.route, '/activities/kwiz/');
+  const past = await r({ path: `${A}/activities`, query: { when: 'past' } });
+  assert.deepEqual(past.activities.map((x) => x.slug), ['kwiz']);
+  assert.equal((await r({ path: `${A}/activities`, query: { when: 'upcoming' } })).activities.some((x) => x.slug === 'kwiz'), false);
+});
+
+test('website: forms inbox filters and changes status', async () => {
+  const r = await signedIn();
+  assert.equal((await r({ path: `${A}/forms`, query: { form: 'contact' } })).total, 1);
+  const f = await r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'handled' } });
+  assert.equal(f.status, 'handled'); assert.ok(f.decidedAt);
+  await rejects(r({ method: 'PATCH', path: `${A}/forms/f1`, body: { status: 'zzz' } }), 400);
+  assert.equal((await r({ path: `${A}/forms`, query: { status: 'new' } })).total, 1);
+});
+
+test('website: media upload, alt text, delete refused while in use', async () => {
+  const r = await signedIn();
+  await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.pdf', type: 'application/pdf', size: 5 } } }), 415);
+  await rejects(r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.png', type: 'image/png', size: 99_000_000 } } }), 413);
+  const m = await r({ method: 'POST', path: `${A}/media`, body: { file: { name: 'a.png', type: 'image/png', size: 5 }, alt_mt: 'x' } });
+  assert.equal(m.altMt, 'x');
+  assert.equal((await r({ method: 'PATCH', path: `${A}/media/${m.id}`, body: { alt_en: 'y' } })).altEn, 'y');
+  await r({ method: 'POST', path: `${A}/pages`, body: { route: '/g/', locale: 'mt', title: 'G', blocks: [{ type: 'image', src: m.url }] } });
+  await assert.rejects(r({ method: 'DELETE', path: `${A}/media/${m.id}` }), (e) => e.status === 409 && e.usedBy[0] === '/g/ (mt)');
+  await r({ method: 'DELETE', path: `${A}/pages/item`, query: { route: '/g/', locale: 'mt' } });
+  await r({ method: 'DELETE', path: `${A}/media/${m.id}` });
+});
+
+test('website: settings validate, publish answers ok', async () => {
+  const r = await signedIn();
+  const s = await r({ method: 'PUT', path: `${A}/settings`, body: { club_name: 'Ġdid', membership_fee_cents: { socjeta: 2000 } } });
+  assert.equal(s.settings.club_name, 'Ġdid'); assert.equal(s.settings.membership_fee_cents.zghazagh, 500);
+  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { receipt_prefix: 'no way!' } }), 400);
+  await rejects(r({ method: 'PUT', path: `${A}/settings`, body: { renewal_month: 13 } }), 400);
+  assert.equal((await r({ method: 'POST', path: `${A}/publish` })).ok, true);
 });
 
 test('screen: views validate, reorder, apply on the next poll', async () => {
@@ -62,12 +117,27 @@ test('screen: override shows, expires and clears; screens add and remove', async
   await rejects(r({ path: `/screens/${s.id}/views` }), 404);
 });
 
-test('client: mock without a URL, fetch with the app key when set', async () => {
+test('client: mock without a URL; staff key as Bearer with a URL; 401 drops the session', async () => {
   const st = mem(); const calls = [];
-  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ hello: 1 }) }; };
+  let status = 200;
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: status === 200, status, json: async () => (status === 200 ? { hello: 1 } : { error: { code: 'unauthenticated', message: 'No' } }) }; };
   const c = createClient('website', st, { fetchImpl });
-  assert.equal(c.live, false); assert.ok((await c.request({ path: '/overview' })).online); assert.equal(calls.length, 0);
-  writeConfig(st, 'website', { url: 'https://x.test/', key: 'k1' });
-  assert.deepEqual(await c.request({ path: '/overview' }), { hello: 1 });
-  assert.equal(calls[0].url, 'https://x.test/api/website/overview'); assert.equal(calls[0].init.headers['x-banditur-key'], 'k1');
+  assert.equal(c.live, false); assert.equal(c.session, null);
+  await c.login('maria', 'x'); assert.ok(c.session.key.startsWith('kz_mock'));
+  assert.equal((await c.request({ path: '/v1/admin/pages' })).total, 2); assert.equal(calls.length, 0);
+  writeConfig(st, 'website', { url: 'https://x.test/', key: '' });
+  assert.deepEqual(await c.request({ path: '/v1/admin/pages', query: { locale: 'mt', q: '' } }), { hello: 1 });
+  assert.equal(calls[0].url, 'https://x.test/v1/admin/pages?locale=mt');
+  assert.match(calls[0].init.headers.authorization, /^Bearer kz_mock/);
+  status = 401;
+  await rejects(c.request({ path: '/v1/admin/pages' }), 401);
+  assert.equal(c.session, null);
+});
+
+test('client: screen keeps the app key header', async () => {
+  const st = mem(); const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, json: async () => ({}) }; };
+  writeConfig(st, 'screen', { url: 'https://s.test', key: 'k1' });
+  await createClient('screen', st, { fetchImpl }).request({ path: '/screens' });
+  assert.equal(calls[0].url, 'https://s.test/api/screen/screens'); assert.equal(calls[0].init.headers['x-banditur-key'], 'k1');
 });
