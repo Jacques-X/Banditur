@@ -130,7 +130,7 @@
       <div class="card form">
         <div class="field"><label class="label" for="srv-url">Indirizz tas-server</label>
           <div class="field-row"><input id="srv-url" class="input" bind:value={serverUrl} placeholder="https://… (battal = data ta’ eżempju)" />
-            <button class="btn" type="button" disabled={serverUrl.trim().replace(/\/+$/, '') === account.url} onclick={() => { setServer(serverUrl); toast(serverUrl.trim() ? 'Indirizz issejvjat. Idħol mill-ġdid.' : 'Qed nuża data ta’ eżempju.', 'ok'); }}>Issejvja</button></div>
+            <button class="btn" type="button" disabled={serverUrl.trim().replace(/\/+$/, '') === account.url} onclick={() => { const u = serverUrl.trim(); if (u && !/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(u)) { toast('L-indirizz irid jibda b’https://.', 'warn'); return; } setServer(serverUrl); toast(serverUrl.trim() ? 'Indirizz issejvjat. Idħol mill-ġdid.' : 'Qed nuża data ta’ eżempju.', 'ok'); }}>Issejvja</button></div>
           <span class="help">{account.url ? 'Konness mas-server.' : 'Bla server: il-paġni tas-server juru data ta’ eżempju kkonservata fuq dan il-kompjuter.'}</span></div>
         <AccountForm />
       </div>
