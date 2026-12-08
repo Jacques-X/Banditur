@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebsiteStore } from './website-store.js';
 import { createScreenStore } from './screen-store.js';
-import { createClient, writeConfig } from './api.js';
+import { createClient, writeServerUrl, readServerUrl, readSession, onSessionEnd } from './api.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 let n = 0;
@@ -117,27 +117,37 @@ test('screen: override shows, expires and clears; screens add and remove', async
   await rejects(r({ path: `/screens/${s.id}/views` }), 404);
 });
 
-test('client: mock without a URL; staff key as Bearer with a URL; 401 drops the session', async () => {
+test('client: one shared server and staff session; mock without a URL, Bearer with one; 401 drops the session', async () => {
   const st = mem(); const calls = [];
   let status = 200;
   const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: status === 200, status, json: async () => (status === 200 ? { hello: 1 } : { error: { code: 'unauthenticated', message: 'No' } }) }; };
-  const c = createClient('website', st, { fetchImpl });
-  assert.equal(c.live, false); assert.equal(c.session, null);
-  await c.login('maria', 'x'); assert.ok(c.session.key.startsWith('kz_mock'));
-  assert.equal((await c.request({ path: '/v1/admin/pages' })).total, 2); assert.equal(calls.length, 0);
-  writeConfig(st, 'website', { url: 'https://x.test/', key: '' });
-  assert.deepEqual(await c.request({ path: '/v1/admin/pages', query: { locale: 'mt', q: '' } }), { hello: 1 });
+  const web = createClient('website', st, { fetchImpl }), screen = createClient('screen', st, { fetchImpl });
+  assert.equal(web.live, false); assert.equal(web.session, null);
+  await web.login('maria', 'x'); assert.ok(web.session.key.startsWith('kz_mock'));
+  assert.equal(screen.session.key, web.session.key);                       // the same account in every page
+  assert.equal((await web.request({ path: '/v1/admin/pages' })).total, 2); assert.equal(calls.length, 0);
+  assert.ok((await screen.request({ path: '/screens' })).length >= 1);
+  writeServerUrl(st, 'https://x.test/');
+  assert.equal(readServerUrl(st), 'https://x.test');
+  assert.deepEqual(await web.request({ path: '/v1/admin/pages', query: { locale: 'mt', q: '' } }), { hello: 1 });
   assert.equal(calls[0].url, 'https://x.test/v1/admin/pages?locale=mt');
   assert.match(calls[0].init.headers.authorization, /^Bearer kz_mock/);
+  await screen.request({ path: '/screens' });
+  assert.equal(calls[1].url, 'https://x.test/api/screen/screens');
+  assert.match(calls[1].init.headers.authorization, /^Bearer kz_mock/);
+  let ended = 0; onSessionEnd(() => ended++);
   status = 401;
-  await rejects(c.request({ path: '/v1/admin/pages' }), 401);
-  assert.equal(c.session, null);
+  await rejects(web.request({ path: '/v1/admin/pages' }), 401);
+  assert.equal(web.session, null); assert.equal(ended, 1);
 });
 
-test('client: screen keeps the app key header', async () => {
-  const st = mem(); const calls = [];
-  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, json: async () => ({}) }; };
-  writeConfig(st, 'screen', { url: 'https://s.test', key: 'k1' });
-  await createClient('screen', st, { fetchImpl }).request({ path: '/screens' });
-  assert.equal(calls[0].url, 'https://s.test/api/screen/screens'); assert.equal(calls[0].init.headers['x-banditur-key'], 'k1');
+test('client: an old per-page address is still read; logout drops the key even when the server is down', async () => {
+  const st = mem();
+  st.setItem('banditur_backend', JSON.stringify({ website: { url: 'https://old.test/', key: 'k' } }));
+  assert.equal(readServerUrl(st), 'https://old.test');
+  const c = createClient('website', st, { fetchImpl: async () => { throw new Error('offline'); } });
+  st.setItem('banditur_session', JSON.stringify({ key: 'kz_1', user: { displayName: 'M' } }));
+  assert.ok(readSession(st));
+  await c.logout();
+  assert.equal(readSession(st), null);
 });

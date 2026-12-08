@@ -1,15 +1,15 @@
 <script>
   // Screen: control of the notice-board screens (several; posters, splash screens and notices). Pick a screen, edit
   // its playlist of views, or show a notice on top for a while. A change is "applied" once the screen has polled.
-  import { onMount, onDestroy } from 'svelte';
-  import { createClient } from './api.js';
+  import { onDestroy, untrack } from 'svelte';
+  import { accountClient, account } from '../../lib/account.svelte.js';
   import { KINDS } from './screen-store.js';
-  import { toast, confirm } from '../../lib/app.svelte.js';
+  import { toast, confirm, openSettings } from '../../lib/app.svelte.js';
   import { friendlyError } from '../../strings.js';
-  import Connection from './Connection.svelte';
+  import AccountForm from '../../components/AccountForm.svelte';
   import Icon from '../../components/Icon.svelte';
 
-  const client = createClient('screen', localStorage);
+  const client = accountClient('screen');
   const api = (method, path, body) => client.request({ method, path, body });
   const KIND_LABEL = { poster: 'Poster', splash: 'Splash', text: 'Avviż' };
 
@@ -34,7 +34,7 @@
     clearTimeout(timer);
     if (screens.some((s) => s.pending)) timer = setTimeout(load, 2500);   // wait for the screen to confirm
   }
-  onMount(load);
+  $effect(() => { if (account.user) untrack(load); });   // on open and after signing in
   onDestroy(() => clearTimeout(timer));
 
   const run = async (fn) => { try { await fn(); await load(); } catch (e) { toast(friendlyError(e.message), 'error'); } };
@@ -65,9 +65,13 @@
 <div class="head">
   <h1>Screen</h1>
   <span class="spacer"></span>
-  <Connection name="screen" {client} onchange={load} />
+  {#if !account.url}<span class="chip">Data ta’ eżempju</span>{/if}
+  <button class="btn sm ghost" type="button" onclick={() => openSettings('kont')}>Kont</button>
 </div>
 
+{#if !account.user}
+  <div class="card form"><strong>Idħol biex tuża l-iskrins</strong><AccountForm /></div>
+{:else}
 {#if error}<p class="field-error">{error} <button class="btn sm" type="button" onclick={load}>Erġa’ pprova</button></p>{/if}
 
 <div class="field-row tabs">
@@ -144,6 +148,7 @@
   {/if}
 {:else}
   <div class="empty"><strong>Ebda skrin</strong><p>Żid l-ewwel skrin.</p></div>
+{/if}
 {/if}
 
 <style>

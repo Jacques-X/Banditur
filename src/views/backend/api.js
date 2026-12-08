@@ -1,39 +1,41 @@
-// The Backend pages' API client, one per backend (website, screen). With no address set it answers from the local
-// mock store; with an address it sends the same request over fetch.
-//  · website: the Każin API. Staff sign in (`POST /v1/admin/auth/login`) and the returned key goes out as
-//    `Authorization: Bearer kz_…`; the session is kept in storage until it ends or is refused (401).
-//  · screen: its API is still to be developed; it keeps the shared app key (`X-Banditur-Key`) for now.
+// The app's server client. ONE server and ONE staff account for the whole app (lib/account.svelte.js, Settings → Kont);
+// every server-backed page (Website now, Screen and Kalendarju later) shares them. With no server address a page
+// answers from its local mock store; with an address the same request goes over fetch with
+// `Authorization: Bearer kz_…` (the key from `POST /v1/admin/auth/login`). The server owns the accounts.
 import { createWebsiteStore } from './website-store.js';
 import { createScreenStore } from './screen-store.js';
 
-export const CONFIG_KEY = 'banditur_backend';
-export const SESSION_KEY = 'banditur_backend_session';
+export const SERVER_KEY = 'banditur_server';           // { url }
+export const SESSION_KEY = 'banditur_session';         // { key, user, expiresAt }
+const LEGACY_CONFIG_KEY = 'banditur_backend';           // before 2026-12-08 each page had its own address
 export const BACKENDS = {
-  website: { prefix: '', auth: 'staff', mock: createWebsiteStore },
-  screen: { prefix: '/api/screen', auth: 'appkey', mock: createScreenStore },
+  website: { prefix: '', mock: createWebsiteStore },
+  screen: { prefix: '/api/screen', mock: createScreenStore },   // its API is still to be developed
 };
 
 const readJson = (storage, k) => { try { return JSON.parse(storage.getItem(k) || 'null') ?? {}; } catch { return {}; } };
 
-/** { url, key } for a backend, from storage; anything unreadable reads as "not set" (mock). */
-export function readConfig(storage, name) {
-  const c = readJson(storage, CONFIG_KEY)[name];
-  return { url: String(c?.url ?? '').trim().replace(/\/+$/, ''), key: String(c?.key ?? '').trim() };
+/** The server address, or '' (= sample data on this computer). Anything unreadable reads as "not set". */
+export function readServerUrl(storage) {
+  const url = readJson(storage, SERVER_KEY).url ?? readJson(storage, LEGACY_CONFIG_KEY).website?.url ?? '';
+  return String(url).trim().replace(/\/+$/, '');
 }
-export function writeConfig(storage, name, cfg) {
-  storage.setItem(CONFIG_KEY, JSON.stringify({ ...readJson(storage, CONFIG_KEY), [name]: { url: cfg.url.trim(), key: cfg.key.trim() } }));
+export function writeServerUrl(storage, url) {
+  storage.setItem(SERVER_KEY, JSON.stringify({ url: String(url).trim() }));
 }
 
-/** The staff session of a backend: { key, user, expiresAt } or null. */
-export function readSession(storage, name) {
-  const s = readJson(storage, SESSION_KEY)[name];
+/** The staff session: { key, user, expiresAt } or null. */
+export function readSession(storage) {
+  const s = readJson(storage, SESSION_KEY);
   return s && typeof s.key === 'string' && s.key ? s : null;
 }
-export function writeSession(storage, name, session) {
-  const all = readJson(storage, SESSION_KEY);
-  if (session) all[name] = session; else delete all[name];
-  storage.setItem(SESSION_KEY, JSON.stringify(all));
+export function writeSession(storage, session) {
+  storage.setItem(SESSION_KEY, JSON.stringify(session ?? null));
 }
+
+const endListeners = new Set();
+/** Called when the server refuses the key (401) and the session is dropped. Returns an unsubscribe function. */
+export function onSessionEnd(fn) { endListeners.add(fn); return () => endListeners.delete(fn); }
 
 const withQuery = (path, query) => {
   const q = new URLSearchParams(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
@@ -51,35 +53,34 @@ export function createClient(name, storage, { fetchImpl = globalThis.fetch } = {
   const spec = BACKENDS[name];
   const mock = spec.mock(storage);
   return {
-    get live() { return !!readConfig(storage, name).url; },
-    get session() { return spec.auth === 'staff' ? readSession(storage, name) : null; },
-    /** Staff sign in; keeps the key. Resolves to the staff profile. */
+    get live() { return !!readServerUrl(storage); },
+    get session() { return readSession(storage); },
+    /** Staff sign in (an account endpoint of the Każin API); keeps the key. Resolves to the staff profile. */
     async login(username, password, device = 'Banditur') {
-      const r = await this.request({ method: 'POST', path: '/v1/admin/auth/login', body: { username, password, device } });
-      writeSession(storage, name, { key: r.key, user: r.user, expiresAt: r.expiresAt });
+      const r = await this.request({ method: 'POST', path: '/v1/admin/auth/login', body: { username, password, device } }, 'website');
+      writeSession(storage, { key: r.key, user: r.user, expiresAt: r.expiresAt });
       return r.user;
     },
     /** End the session; the key is dropped even when the server cannot be reached. */
     async logout() {
-      try { await this.request({ method: 'POST', path: '/v1/admin/auth/logout' }); } catch { /* the key goes either way */ }
-      writeSession(storage, name, null);
+      try { await this.request({ method: 'POST', path: '/v1/admin/auth/logout' }, 'website'); } catch { /* the key goes either way */ }
+      writeSession(storage, null);
     },
-    async request({ method = 'GET', path, query, body }) {
-      const { url, key } = readConfig(storage, name);
-      const staffKey = spec.auth === 'staff' ? readSession(storage, name)?.key ?? null : null;
+    async request({ method = 'GET', path, query, body }, as = name) {
+      const url = readServerUrl(storage), key = readSession(storage)?.key ?? null, target = BACKENDS[as];
       try {
-        if (!url) return await mock.request({ method, path, query, body, key: staffKey });
-        const headers = spec.auth === 'staff' ? (staffKey ? { authorization: `Bearer ${staffKey}` } : {}) : { 'x-banditur-key': key };
+        if (!url) return await (as === name ? mock : target.mock(storage)).request({ method, path, query, body, key });
+        const headers = key ? { authorization: `Bearer ${key}` } : {};
         const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
         if (body && !isForm) headers['content-type'] = 'application/json';
-        const res = await fetchImpl(url + spec.prefix + withQuery(path, query), {
+        const res = await fetchImpl(url + target.prefix + withQuery(path, query), {
           method, headers, body: method !== 'GET' && body ? (isForm ? body : JSON.stringify(body)) : undefined,
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw apiError(res.status, data);
         return data;
       } catch (e) {
-        if (e.status === 401 && spec.auth === 'staff' && path !== '/v1/admin/auth/login') writeSession(storage, name, null);   // the key is no good any more
+        if (e.status === 401 && path !== '/v1/admin/auth/login' && key) { writeSession(storage, null); endListeners.forEach((fn) => fn()); }   // the key is no good any more
         throw e;
       }
     },

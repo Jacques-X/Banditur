@@ -16,15 +16,18 @@
   import { UPD, MD, AW } from '../strings.js';
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
+  import { account, setServer } from '../lib/account.svelte.js';
+  import AccountForm from '../components/AccountForm.svelte';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
 
   let { active } = $props();
   const SECTIONS = [
     ['sistema', 'Sistema'], ['dehra', 'Dehra'],
-    ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
+    ['kont', 'Kont'], ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
+  let serverUrl = $state(account.url);
 
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
   $effect(() => { if (active && app.settingsSection === 'sistema') untrack(refreshPhotoCache); });
@@ -118,6 +121,17 @@
         {/each}
       </div>
       <label class="check"><input type="checkbox" checked={app.studioDark} onchange={e => setStudioDark(e.currentTarget.checked)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</label>
+
+    {:else if app.settingsSection === 'kont'}
+      <div class="h"><h2>Kont</h2></div>
+      <p class="muted">Kont wieħed għall-app kollha. Is-server jżomm il-kontijiet; l-app iżomm biss l-indirizz u ċ-ċavetta. Mhux meħtieġ: Album, Traskrittura, Kalendarju u l-għodod l-oħra jaħdmu mingħajru, anke offline.</p>
+      <div class="card form">
+        <div class="field"><label class="label" for="srv-url">Indirizz tas-server</label>
+          <div class="field-row"><input id="srv-url" class="input" bind:value={serverUrl} placeholder="https://… (battal = data ta’ eżempju)" />
+            <button class="btn" type="button" disabled={serverUrl.trim().replace(/\/+$/, '') === account.url} onclick={() => { setServer(serverUrl); toast(serverUrl.trim() ? 'Indirizz issejvjat. Idħol mill-ġdid.' : 'Qed nuża data ta’ eżempju.', 'ok'); }}>Issejvja</button></div>
+          <span class="help">{account.url ? 'Konness mas-server.' : 'Bla server: il-paġni tas-server juru data ta’ eżempju kkonservata fuq dan il-kompjuter.'}</span></div>
+        <AccountForm />
+      </div>
 
     {:else if app.settingsSection === 'marki'}
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span><button class="btn primary" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button></div>

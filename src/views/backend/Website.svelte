@@ -1,22 +1,22 @@
 <script>
   // Website: the admin for the Każin website (Każin API, /v1/admin). Staff sign in first. Tabs: Paġni, Attivitajiet,
   // Formoli (contact and membership submissions), Midja, Settings (club). "Ippubblika" rebuilds the static site.
-  import { onMount } from 'svelte';
-  import { createClient } from './api.js';
+  import { untrack } from 'svelte';
+  import { accountClient, account } from '../../lib/account.svelte.js';
   import { SUBMISSION_STATUSES } from './website-store.js';
-  import { toast, confirm } from '../../lib/app.svelte.js';
+  import { toast, confirm, openSettings } from '../../lib/app.svelte.js';
   import { friendlyError } from '../../strings.js';
-  import Connection from './Connection.svelte';
+  import AccountForm from '../../components/AccountForm.svelte';
   import BlockEditor from './BlockEditor.svelte';
   import Icon from '../../components/Icon.svelte';
 
   const A = '/v1/admin';
-  const client = createClient('website', localStorage);
+  const client = accountClient('website');
   const api = (method, path, body, query) => client.request({ method, path, body, query });
   const TABS = [['pages', 'Paġni'], ['activities', 'Attivitajiet'], ['forms', 'Formoli'], ['media', 'Midja'], ['settings', 'Settings']];
   const STATUS_LABEL = { new: 'Ġdid', read: 'Moqri', handled: 'Mimli', info_requested: 'Mitluba info', approved: 'Approvat', rejected: 'Miċħud', spam: 'Spam' };
 
-  let user = $state(client.session?.user ?? null);
+  const user = $derived(account.user);   // the app-wide account; a refused key (401) clears it
   let tab = $state('pages');
   let locale = $state('mt');
   let items = $state([]);
@@ -26,15 +26,13 @@
   let formFilter = $state('');
   let loading = $state(false);
   let error = $state('');
-  let login = $state({ username: '', password: '' });
-  let busy = $state(false);
 
   const isContent = $derived(tab === 'pages' || tab === 'activities');
   const idKey = $derived(tab === 'pages' ? 'route' : 'slug');
 
   /** One place for failures: a refused key goes back to the sign-in, the rest is shown. */
   function handle(e) {
-    if (e.status === 401) { user = null; return; }
+    if (e.status === 401) return;
     const msg = e.fields ? Object.values(e.fields)[0] : friendlyError(e.message);
     toast(msg, 'error');
   }
@@ -48,19 +46,11 @@
         const r = await api('GET', `${A}/${tab}`, undefined, query);
         items = r[tab === 'forms' ? 'submissions' : tab]; total = r.total;
       }
-    } catch (e) { if (e.status === 401) user = null; else error = friendlyError(e.message); }
+    } catch (e) { if (e.status !== 401) error = friendlyError(e.message); }
     loading = false;
   }
-  onMount(load);
+  $effect(() => { if (account.user) untrack(load); });   // on open and after signing in
   const pick = (t) => { tab = t; editing = null; items = []; load(); };
-
-  async function signIn() {
-    busy = true;
-    try { user = await client.login(login.username, login.password, 'Banditur'); login.password = ''; await load(); }
-    catch (e) { toast(e.status === 423 ? 'L-account inqafel. Erġa’ pprova aktar tard.' : e.status === 401 ? 'Isem jew password ħażin.' : friendlyError(e.message), 'error'); }
-    busy = false;
-  }
-  async function signOut() { await client.logout(); user = null; items = []; editing = null; }
 
   async function open(rec) {
     try { editing = await api('GET', `${A}/${tab}/item`, undefined, { [idKey]: rec[idKey], locale: rec.locale }); }
@@ -129,22 +119,13 @@
 <div class="head">
   <h1>Website</h1>
   <span class="spacer"></span>
-  {#if user}
-    <span class="muted">{user.displayName}</span>
-    <button class="btn primary sm" type="button" onclick={publish}>Ippubblika</button>
-    <button class="btn sm" type="button" onclick={signOut}>Oħroġ</button>
-  {/if}
-  <Connection name="website" {client} appKey={false} onchange={load} />
+  {#if !account.url}<span class="chip">Data ta’ eżempju</span>{/if}
+  {#if user}<button class="btn primary sm" type="button" onclick={publish}>Ippubblika</button>{/if}
+  <button class="btn sm ghost" type="button" onclick={() => openSettings('kont')}>Kont</button>
 </div>
 
 {#if !user}
-  <form class="card form login" onsubmit={(e) => { e.preventDefault(); signIn(); }}>
-    <strong>Idħol bħala staff</strong>
-    <div class="field"><label class="label" for="l-user">Isem tal-utent</label><input id="l-user" class="input" autocomplete="username" bind:value={login.username} required /></div>
-    <div class="field"><label class="label" for="l-pass">Password</label><input id="l-pass" class="input" type="password" autocomplete="current-password" bind:value={login.password} required /></div>
-    {#if !client.live}<span class="help">Data ta’ eżempju: kwalunkwe isem u password jaħdmu.</span>{/if}
-    <button class="btn primary" type="submit" disabled={busy}>Idħol</button>
-  </form>
+  <div class="card form login"><strong>Idħol biex tuża s-sit</strong><AccountForm /></div>
 {:else}
   <div class="field-row bar">
     <div class="seg" role="tablist">
@@ -268,7 +249,7 @@
   .bar { margin-bottom: 12px; flex-wrap: wrap; }
   .top { margin: 4px 0 10px; }
   .form { margin-top: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
-  .login { max-width: 360px; }
+  .login { max-width: 400px; }
   .row { display: flex; align-items: center; gap: 8px; padding: 10px 14px; margin-top: 8px; }
   .row.unread { border-color: var(--accent); }
   .kv { margin-top: 2px; white-space: pre-wrap; }

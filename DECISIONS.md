@@ -1130,3 +1130,12 @@ Decided with Jacques, who sent the OpenAPI spec (Każin API 0.1.0). Supersedes t
 - **No "unpublished changes" flag**: the API has none, so Ippubblika is always available.
 - **Screen is unchanged** (mock, app key `X-Banditur-Key`) until its API exists.
 - Still open: a real connection needs a Tauri decision (allow the host for `fetch`, or go through a Rust command to avoid CORS).
+
+## 2026-12-08 — One app-wide account; the server owns accounts
+
+Decided with Jacques. Supersedes "staff sign in for the website" above and the Screen app key.
+- **One account for the whole app**, not per page: Settings → Kont holds the server address and the staff sign-in (`lib/account.svelte.js`, `components/AccountForm.svelte`). Website and Screen share it, and Kalendarju will when it moves to the server. A server-backed page asks for the sign-in itself when signed out.
+- **The server owns accounts**: it checks the password and issues the key (`/v1/admin/auth/login`); the app keeps only the address and the key (localStorage) and drops it on a 401 or when the address changes.
+- **Optional**: Album, Traskrittura, Kalendarju (until it moves) and the other local tools never need it and work signed out or offline.
+- **Screen drops its `X-Banditur-Key`** and sends the same Bearer key; its API paths (`/api/screen/…`) are provisional.
+- Each page's own address field (Backend → Konnessjoni) is gone; an address saved there is still read once as the server address.
