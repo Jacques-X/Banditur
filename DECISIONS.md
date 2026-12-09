@@ -1215,3 +1215,8 @@ Checked against what is built: accounts (login, logout, me, change password, sig
 ## 2026-12-08 — Backend's third round applied
 
 Site settings moved to `GET|PUT /v1/admin/site-settings` (`siteTitle` mt/en, contact, five social links, `defaultOgImage`, `revision`; a stale revision answers 409 with `current` and the app offers the newer copy). Membership applications are 404 for the Banditur role; contact messages carry `note` and `handledBy`. Sign-up rules: username 3–40, password 12–256; wrong password is 401 `invalid_credentials` (the session is kept), 5 failures lock for 15 minutes (423 `locked`); rejected and disabled accounts have their own codes. Packs over 90 MB are refused with a message until the server adds chunked pack upload (phase E). Keys slide 90 days, capped at 365. The mock follows all of this.
+
+## 2026-12-08 — The bar's slide is slower and runs in the browser
+
+Decided with Jacques, who found the hover animation too fast, clipping and jolting. The layout used to change at once with only a 160 ms fade, so names jumped; now the section that opens grows and the one that folds shrinks over 380 ms on one easing, and the pill's shift is animated on the same clock, which keeps the hovered name exactly still (checked frame by frame). One font weight for all names, shadow room around the pages and `prefers-reduced-motion` (no animation) remove the other jolts. Supersedes the "layout changes at once" part of the 2026-12-07 entry above.
+
