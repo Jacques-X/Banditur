@@ -21,7 +21,7 @@ is not project documentation. Do not add other Markdown files; a plan file is te
 
 ## What this is
 
-**Banditur** — a Tauri 2 desktop app (Rust + Svelte 5) for **macOS Apple Silicon** and **Windows 11 x64 with an NVIDIA GPU** (2.7.0), fully local since 2.2.0: post-production (Album: RAW → JPG
+**Banditur** — a Tauri 2 desktop app (Rust + Svelte 5) for **macOS Apple Silicon** and **Windows 11 x64 with an NVIDIA GPU** (2.7.1), fully local since 2.2.0: post-production (Album: RAW → JPG
 and watermarking, Maltese transcription and subtitles, Murtali, post maker, YouTube download) and planning (Kalendarju
 with campaigns and planned posts, a To-do tab of tasks tied to posts, Pjana boards). **Supabase and Vercel are gone**; scheduling,
 publishing, the archive and sharing return with an own server (DECISIONS.md, 2026-11-27). `backend/` stays as a
