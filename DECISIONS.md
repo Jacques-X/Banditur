@@ -1132,3 +1132,7 @@ Decided with Jacques while closing 2.7.0.
 
 Decided with Jacques, who wanted the bar to expand on hover as well. A name hovered for 120 ms opens its section (the one you are in folds), the layout changes at once like every other change, and the bar goes back to where you are 250 ms after the pointer leaves it. Pressing a name opens the section home page as before. This brings back hover, but not the pinned and folded states or the per-frame anchoring that made the first version unpredictable: one `peek` value, two short timers.
 
+## 2026-12-08 — The bar's slide is slower and runs in the browser
+
+Decided with Jacques, who found the hover animation too fast, clipping and jolting. The layout used to change at once with only a 160 ms fade, so names jumped; now the section that opens grows and the one that folds shrinks over 380 ms on one easing, and the pill's shift is animated on the same clock, which keeps the hovered name exactly still (checked frame by frame). One font weight for all names, shadow room around the pages and `prefers-reduced-motion` (no animation) remove the other jolts. Supersedes the "layout changes at once" part of the 2026-12-07 entry above.
+
