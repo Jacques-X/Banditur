@@ -536,6 +536,46 @@ export const FW = {
   jobName:        (n) => `Murtali · ${n}`,
 };
 
+// ── Isfond (Studio → Isfond): a photo cut out of its backdrop, the dust kept, saved as a new transparent PNG ─────
+const isfRitratti = (n) => (n === 1 ? 'ritratt 1' : `${n} ritratti`);
+export const ISF = {
+  title:          'Isfond',
+  dropTitle:      "Waqqa' ritratti hawn biex tneħħi l-isfond",
+  dropHint:       'jew ikklikkja biex tagħżel (JPG, PNG, WEBP, TIFF). Ritratti RAW: l-ewwel Album.',
+  explain:        'Jaqta’ s-suġġett mill-isfond u jżomm it-trab, iz-zokkor u l-ħabbiet żgħar bħala PNG trasparenti, biex tpoġġihom fuq kull kulur. Jaħdem l-aħjar fuq isfond wieħed ċar (eż. aħmar). Kull ritratt jagħti fajl ġdid maġenbu “… (bla isfond)”; l-oriġinali ma jmissux.',
+  firstTime:      'L-ewwel darba jniżżel il-mudell tas-suġġett (179 MB, darba biss).',
+  dust:           'Trab',
+  dustTip:        '0 = is-suġġett biss. Aktar = iżomm ukoll ħabbiet iżgħar u dgħajfa. Jekk jidħol storbju mill-isfond, naqqas.',
+  showOn:         'Fuq',
+  backs:          { checker: 'Kwadri', white: 'Abjad', black: 'Iswed', blue: 'Blu' },
+  queue:          'Ritratti',
+  working:        'Qed jaħdem…',
+  previewing:     'Qed nħejji l-preview…',
+  noPreview:      'Għażel ritratt biex tarah mingħajr isfond.',
+  previewFailed:  'Ma stajtx nagħmel il-preview',
+  noBackdrop:     'Ma sibtx isfond ċar: inqata’ s-suġġett biss. Jaħdem l-aħjar fuq isfond wieħed ċar.',
+  subjectOnly:    'Is-suġġett biss (trab 0).',
+  save:           'Issejvja',
+  saveAll:        (n) => `Issejvja kollha (${n})`,
+  saved:          'Lest',
+  failed:         'Falla',
+  cancel:         'Ikkanċella',
+  cancelled:      'Waqqaft.',
+  remove:         'Neħħi',
+  clear:          'Neħħi l-lesti',
+  waiting:        'Għadu mhux issejvjat',
+  get reveal() { return revealLabel(); },
+  outputTip:      (name) => `Fajl ġdid: ${name}`,
+  allDone:        (n) => `Isfond: ${isfRitratti(n)} issejvjati.`,
+  someFailed:     (n) => `${n} ma ħadmux.`,
+  unsupported:    (names) => `Dawn ma jistgħux jintużaw: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`,
+  tooMany:        'Wisq fajls bl-istess isem “(bla isfond)”: neħħi xi wħud.',
+  jobName:        (n) => `Isfond · ${n}`,
+  get unavailable() { return `L-Isfond għadu mhux disponibbli ${isWindows() ? 'fuq Windows' : 'f’dan l-engine'}.`; },
+  unavailableHint: 'It-traskrizzjoni u l-Murtali jibqgħu jaħdmu normali.',
+  engineOld:      'Aġġorna l-engine (Settings → Components) biex tuża l-Isfond.',
+};
+
 // ── Awdjo (Video → Awdjo): speech cleaned by NVIDIA RE-USE, a new file next to the original ─────
 const awFiles = (n) => (n === 1 ? 'fajl 1' : `${n} fajls`);
 export const AW = {

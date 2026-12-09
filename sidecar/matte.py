@@ -166,19 +166,21 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def ensure_model(model_dir, emit=_emit, cancelled=None, url=MODEL_URL, sha=MODEL_SHA256):
-    """Path of the model file, downloaded (once) when it is not there yet."""
+def fetch_model(model_dir, file, url, sha, size, message, emit=_emit, cancelled=None):
+    """Path of `file` in `model_dir`, downloaded (once) from `url` when it is not there yet (a file of exactly
+    `size` bytes counts as installed; the download is checked against `sha`). The download is the first 20 % of
+    the job's progress. Returns None when cancelled. Shared with cutout.py."""
     os.makedirs(model_dir, exist_ok=True)
-    dest = os.path.join(model_dir, MODEL_FILE)
-    if os.path.isfile(dest) and (os.path.getsize(dest) == MODEL_BYTES or sha != MODEL_SHA256):
+    dest = os.path.join(model_dir, file)
+    if os.path.isfile(dest) and os.path.getsize(dest) == size:
         return dest
-    emit({"type": "status", "message": "Qed ninżżel il-mudell tal-persuna (176 MB, darba biss)…"})
+    emit({"type": "status", "message": message})
     part = dest + ".part"
     req = urllib.request.Request(url, headers={"User-Agent": "Banditur"})
     got = 0
     last = -1
     with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
-        total = int(r.headers.get("Content-Length") or MODEL_BYTES)
+        total = int(r.headers.get("Content-Length") or size)
         while True:
             if cancelled is not None and cancelled.is_set():
                 f.close()
@@ -198,6 +200,16 @@ def ensure_model(model_dir, emit=_emit, cancelled=None, url=MODEL_URL, sha=MODEL
         raise RuntimeError("Il-mudell li niżżel mhux korrett. Erġa' pprova.")
     os.replace(part, dest)
     return dest
+
+
+def ensure_model(model_dir, emit=_emit, cancelled=None, url=MODEL_URL, sha=MODEL_SHA256):
+    """Path of the person model, downloaded (once) when it is not there yet."""
+    dest = os.path.join(model_dir, MODEL_FILE)
+    # (a different `sha`, which only the tests pass, accepts any file already there)
+    if os.path.isfile(dest) and sha != MODEL_SHA256:
+        return dest
+    return fetch_model(model_dir, MODEL_FILE, url, sha, MODEL_BYTES,
+                       "Qed ninżżel il-mudell tal-persuna (176 MB, darba biss)…", emit, cancelled)
 
 
 def execution_providers(available) -> list:

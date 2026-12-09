@@ -79,6 +79,8 @@ async function invoke(cmd, args) {
     case 'make_matte': fakeMatte(args); return null;
     case 'awdjo_taken': return (args?.paths || []).map((p) => mockAwdjo.taken.has(unwp(p)));
     case 'awdjo_run': fakeAwdjo(args); return null;
+    case 'cutout_run': fakeCutout(args); return null;
+    case 'cancel_cutout': mockCutout.cancel = true; return null;
     case 'cancel_awdjo': mockAwdjo.cancel = true; return null;
     case 'reveal_in_finder': console.info('[mock] reveal', args?.path); return null;
     case 'audio_peaks': return { rate: 50, peaks: Array.from({ length: 1100 }, (_, i) => Math.round(Math.abs(Math.sin(i / 9) * Math.cos(i / 31)) * 200 + 20)) };
@@ -307,6 +309,22 @@ async function fakeAwdjo(args) {
   emit('awdjo-update', { type: 'done', path: output, rate: 48000, channels: 2, seconds: 74, id });
 }
 
+// Isfond: a preview answers with the sample photo itself; a file named *fail* fails, *plain* has no clear backdrop.
+const mockCutout = { cancel: false };
+async function fakeCutout(args) {
+  const id = args?.requestId, { path, output, dust } = args?.job || {};
+  mockCutout.cancel = false;
+  emit('cutout-update', { type: 'status', message: 'Qed naqra r-ritratt…', id });
+  for (let i = 20; i <= 90; i += 35) {
+    await delay(120);
+    if (mockCutout.cancel) { emit('cutout-update', { type: 'cancelled', id }); return; }
+    emit('cutout-update', { type: 'progress', value: i, id });
+  }
+  if (/fail/.test(path)) { emit('cutout-update', { type: 'error', message: 'Ma stajtx nikteb il-fajl ġdid: Disk full', id }); return; }
+  emit('cutout-update', { type: 'progress', value: 100, id });
+  emit('cutout-update', { type: 'done', path: output || mockIcon, width: 1200, height: 800, dust: !/plain/.test(path) && dust > 0, id });
+}
+
 export function installMock() {
   seedMockCalendar();
   setMock({
@@ -319,6 +337,7 @@ export function installMock() {
     openDialog: async opts => {
       if (opts?.directory) return wp('/Users/jacques/Pictures/Purċissjoni 2026');
       if (opts?.filters?.some(f => f.name === 'Video / Awdjo')) return ['/Users/jacques/Movies/festa/A001.mov', '/Users/jacques/Movies/festa/B002.mp4', '/Users/jacques/Movies/festa/fail-C003.mxf', '/Users/jacques/Movies/festa/nosound-D004.mkv'].map(wp);
+      if (opts?.filters?.some(f => f.name === 'Ritratti (Isfond)')) return ['/Users/jacques/Pictures/Kanoli/kanolu-1.jpg', '/Users/jacques/Pictures/Kanoli/kanolu-2-plain.jpg', '/Users/jacques/Pictures/Kanoli/fail-3.jpg'].map(wp);
       // Photo pickers get the app icon (bundled with the mock), so image flows can run in the preview.
       if (opts?.filters?.some(f => f.extensions?.includes('jpg'))) return opts.multiple ? [mockIcon, mockIcon] : mockIcon;
       return wp('/Users/jacques/Movies/festa-2026-intervista.mp4');
