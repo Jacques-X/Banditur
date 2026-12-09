@@ -25,6 +25,7 @@ export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
   { id: 'awdjo', label: 'Awdjo', desc: 'Vuċi nadifa', icon: 'video' },
+  { id: 'isfond', label: 'Isfond', desc: 'Neħħi l-isfond u żomm it-trab', icon: 'camera' },
   { id: 'posts', label: 'Posts', desc: 'Awguri, kondoljanzi u oħrajn minn template', icon: 'template', key: '4' },
   { id: 'ritratti', label: 'Album', desc: 'RAW → JPG, watermark, daqs u duplikati', icon: 'camera', key: '5' },
   { id: 'youtube', label: 'YouTube', desc: 'Niżżel bħala MP4 jew MP3', icon: 'download', key: '6' },

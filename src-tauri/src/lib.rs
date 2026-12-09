@@ -1,6 +1,7 @@
 mod album_cover;
 mod awdjo;
 mod components;
+mod cutout;
 mod fireworks;
 mod ui_loader;
 mod image_processor;
@@ -24,6 +25,7 @@ mod ytmp3;
 
 use std::path::{Path, PathBuf};
 use awdjo::AwdjoState;
+use cutout::CutoutState;
 use fireworks::FireworksState;
 use subtitle_render::RenderState;
 use tauri::{AppHandle, Emitter};
@@ -126,6 +128,9 @@ pub fn run() {
         .manage(AwdjoState {
             child: std::sync::Mutex::new(None),
         })
+        .manage(CutoutState {
+            child: std::sync::Mutex::new(None),
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -202,6 +207,8 @@ pub fn run() {
             awdjo::awdjo_run,
             awdjo::cancel_awdjo,
             awdjo::reveal_in_finder,
+            cutout::cutout_run,
+            cutout::cancel_cutout,
             ytmp3::yt_download,
             ytmp3::yt_search,
             ytmp3::yt_warm,

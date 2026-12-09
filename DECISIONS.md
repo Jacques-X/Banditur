@@ -1132,3 +1132,12 @@ Decided with Jacques while closing 2.7.0.
 
 Decided with Jacques, who wanted the bar to expand on hover as well. A name hovered for 120 ms opens its section (the one you are in folds), the layout changes at once like every other change, and the bar goes back to where you are 250 ms after the pointer leaves it. Pressing a name opens the section home page as before. This brings back hover, but not the pinned and folded states or the per-frame anchoring that made the first version unpredictable: one `peek` value, two short timers.
 
+## 2026-12-09 — Isfond: remove the backdrop but keep the dust (ISNet + a colour pass)
+
+Asked by Jacques for product shots of cannoli on red, where a normal background remover deletes the sugar and specks around the pastry.
+- **Two passes combined with `max`.** ISNet gives the subject; a colour pass against the backdrop colour keeps everything else that differs from it. The colour pass measures the backdrop as a field (median per cell of what the network calls background) rather than one colour, so vignettes and cast shadows count as backdrop and only specks stand out. White-ish specks get alpha = their share of white (colour white), so faint ones are semi-transparent. *Trab* (0–100) moves the threshold; 0 is the subject only.
+- **Model: `isnet-general-use`** (Apache-2.0, 179 MB, 1024²), through the onnxruntime the engine already bundles. Why not others: `u2net_human_seg` (already bundled) finds people only; BiRefNet and RMBG-2.0 cut finer edges but are four to five times larger and much slower on CPU, and RMBG's licence is non-commercial. The model is downloaded on first use by the engine (like the person cut-out) rather than through `models.json`; revisit with a published `models-vN` copy if the rembg release URL ever goes away.
+- **Preview and save are separate.** The preview is small and disposable (app cache, named by Rust); saving writes a full-size new PNG next to the original and never overwrites. The network's answer is cached per photo so the slider only redoes the colour pass.
+- **No Pillow or OpenCV.** ffmpeg (already bundled) decodes and writes the PNG and numpy does the rest, so the engine does not grow. EXIF orientation is read by a small parser.
+- **Limits accepted.** One plain backdrop only; dust bigger than about 1/60 of the photo's width counts as backdrop; thresholds are starting values chosen on synthetic pictures and need tuning on real shots. A backdrop colour picker was left out until the automatic estimate proves insufficient.
+
