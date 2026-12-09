@@ -91,18 +91,32 @@ class PureTests(unittest.TestCase):
         self.assertEqual(cutout.target_size(800, 600, 1000), (800, 600))
 
     def test_thresholds_widen_as_dust_grows(self):
-        lo0, hi0 = cutout.thresholds(4.0, 0.1)
-        lo1, hi1 = cutout.thresholds(4.0, 1.0)
-        self.assertGreater(lo0, lo1)
-        self.assertGreater(hi1, lo1)
+        low = cutout.thresholds(0.0, 0.01, 3.0, 0.1)
+        high = cutout.thresholds(0.0, 0.01, 3.0, 1.0)
+        self.assertGreater(low["lo"], high["lo"])
+        self.assertGreater(high["hi"], high["lo"])
+        self.assertGreater(high["gate_hi"], high["gate_lo"])
 
-    def test_noise_from_a_histogram(self):
+    def test_spread_from_a_histogram(self):
         hist = np.zeros(900, dtype=np.int64)
-        hist[8] = 1000     # distances near 4.25
+        hist[8] = 1000     # values near 4.25
         hist[9] = 1000
         hist[600] = 5      # a speck
-        self.assertGreaterEqual(cutout.noise_of(hist, 0.5), 1.5)
-        self.assertLess(cutout.noise_of(hist, 0.5), 3.0)
+        med, sigma = cutout.spread_of(hist, 0.5)
+        self.assertTrue(4.0 < med < 5.0)
+        self.assertLess(sigma, 3.0)
+
+    def test_dust_only_lightens_so_dark_backdrop_texture_is_not_kept(self):
+        P = np.full((1, 3, 3), 100.0, dtype=np.float32)
+        B = P.copy()
+        P[0, 0] = [60, 0, 0]       # darker backdrop texture
+        P[0, 2] = [200, 160, 160]  # a white speck over the backdrop
+        th = cutout.thresholds(0.0, 0.01, 2.0, 0.6)
+        out = cutout.compose(P, B, np.zeros((1, 3), np.float32), th)
+        self.assertEqual(int(out[0, 0, 3]), 0)
+        self.assertEqual(int(out[0, 1, 3]), 0)
+        self.assertGreater(int(out[0, 2, 3]), 100)
+        self.assertGreater(int(out[0, 2, 0]), 200)
 
 
 class FieldTests(unittest.TestCase):

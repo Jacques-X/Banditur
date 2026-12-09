@@ -164,10 +164,22 @@ def block_mean(a, f):
 
 # ── the backdrop ─────────────────────────────────────────────────────────────
 
+def dilate(a, r):
+    """Grey-scale dilation of a 2-D array by a (2r+1) square."""
+    import numpy as np
+
+    out = a
+    for axis in (0, 1):
+        p = np.pad(out, [(r, r) if i == axis else (0, 0) for i in range(2)], mode="edge")
+        n = out.shape[axis]
+        out = np.max([np.take(p, range(k, k + n), axis=axis) for k in range(2 * r + 1)], axis=0)
+    return out
+
+
 def backdrop_field(rgb, mask, cell=CELL, bg_below=0.03):
     """The backdrop colour all over the picture, as a small grid (gh, gw, 3) float, or None when no backdrop shows.
-    `rgb` (h, w, 3) uint8 and `mask` (h, w) float 0-1 (the subject) are the analysis copy. Each cell holds the median
-    colour of the pixels the network calls background, so a speck smaller than half a cell cannot move it; a cell with
+    `rgb` (h, w, 3) uint8 and `mask` (h, w) float 0-1 (the subject) are the analysis copy. Each cell holds the colour of the dark
+    end (15-45 %) of the pixels the network calls background, so dust, which only lightens, cannot move it; a cell with
     too little background (under the subject) is filled in from its neighbours."""
     import numpy as np
 
@@ -175,6 +187,7 @@ def backdrop_field(rgb, mask, cell=CELL, bg_below=0.03):
     gh, gw = h // cell, w // cell
     if gh < 2 or gw < 2:
         return None
+    mask = dilate(mask, 6)      # the network's edge is not exact: keep well away from the subject
     px = rgb[: gh * cell, : gw * cell].astype(np.float32).reshape(gh, cell, gw, cell, 3).transpose(0, 2, 1, 3, 4).reshape(gh, gw, cell * cell, 3)
     ok = (mask[: gh * cell, : gw * cell] < bg_below).reshape(gh, cell, gw, cell).transpose(0, 2, 1, 3).reshape(gh, gw, cell * cell)
     known = ok.sum(axis=2) >= (cell * cell) // 2
@@ -182,7 +195,12 @@ def backdrop_field(rgb, mask, cell=CELL, bg_below=0.03):
         return None
     grid = np.zeros((gh, gw, 3), dtype=np.float32)
     for y, x in zip(*np.nonzero(known)):
-        grid[y, x] = np.median(px[y, x][ok[y, x]], axis=0)
+        # Dust only ever lightens the backdrop, so the backdrop is the dark end of the cell, not its median: where
+        # sugar covers half the floor the median is pink and the true backdrop would then look like a dark speck.
+        c = px[y, x][ok[y, x]]
+        c = c[np.argsort(c.sum(axis=1))]
+        n = len(c)
+        grid[y, x] = c[int(n * 0.15):max(int(n * 0.45), int(n * 0.15) + 1)].mean(axis=0)
     mean = grid[known].mean(axis=0)
     grid[~known] = mean
     hole = ~known
@@ -205,22 +223,26 @@ def weighted_quantile(centers, counts, q):
     return float(centers[int(np.searchsorted(c, q * total))])
 
 
-def noise_of(hist, step):
-    """Robust spread of the backdrop's distance from itself, from a histogram of distances (bins `step` wide)."""
+def spread_of(hist, step, origin=0.0):
+    """Median and robust spread (1.4826 x MAD) of a histogram whose bins are `step` wide, starting at `origin`."""
     import numpy as np
 
-    centers = (np.arange(len(hist)) + 0.5) * step
+    centers = origin + (np.arange(len(hist)) + 0.5) * step
     med = weighted_quantile(centers, hist, 0.5)
     dev = np.abs(centers - med)
     order = np.argsort(dev)
-    mad = weighted_quantile(dev[order], hist[order], 0.5)
-    return max(1.4826 * mad, 1.5)
+    return med, 1.4826 * weighted_quantile(dev[order], hist[order], 0.5)
 
 
-def thresholds(noise, dust):
-    """Distance from the backdrop (0-441, RGB) below which a pixel is backdrop and above which it is fully there."""
-    lo = noise * (10.0 - 6.5 * min(1.0, max(0.0, dust)))
-    return lo, lo * 1.5 + 12.0
+def thresholds(u_med, u_sigma, d_sigma, dust):
+    """What counts as dust. Dust is lighter than the backdrop, so it is measured by `u`, the share of white mixed into
+    the backdrop (0 = backdrop, 1 = white): below `lo` it is backdrop texture, above `hi` it is fully there.
+    `gate_lo`/`gate_hi` (a distance in RGB) say how far a pixel must lie from the backdrop to count as the subject
+    rather than a gap in it. Returns a dict."""
+    k = 10.0 - 6.5 * min(1.0, max(0.0, dust))
+    lo = u_med + max(u_sigma, 0.006) * k
+    gate_lo = max(d_sigma, 1.5) * 6.0
+    return {"lo": lo, "hi": lo * 1.5 + 0.1, "gate_lo": gate_lo, "gate_hi": gate_lo * 1.6 + 8.0}
 
 
 def subject_alpha(m):
@@ -231,28 +253,39 @@ def subject_alpha(m):
     return t * t * (3 - 2 * t)
 
 
-def compose(P, B, m, lo, hi):
-    """One band: pixels P (r, w, 3) float 0-255, backdrop B (same), network mask m (r, w) → RGBA uint8.
-    alpha = max(subject, dust) and the colour is un-mixed from the backdrop wherever alpha is below 1."""
+def smooth01(x):
     import numpy as np
 
-    white = np.float32(255.0)
-    a_s = subject_alpha(m)
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def white_share(P, B):
+    """For pixels P over backdrop B: (u, diff) with u = how much white is mixed into the backdrop (unclipped)."""
+    import numpy as np
+
     diff = P - B
+    toward = np.float32(255.0) - B
+    return (diff * toward).sum(axis=2) / np.maximum((toward ** 2).sum(axis=2), 1e-6), diff
+
+
+def compose(P, B, m, th):
+    """One band: pixels P (r, w, 3) float 0-255, backdrop B (same), network mask m (r, w), thresholds `th` → RGBA uint8.
+    alpha = max(subject, dust). The subject counts only where the pixel is not just backdrop (a gap in the pastry that
+    the network filled in stays clear). Dust is the white share mixed into the backdrop, so dark backdrop texture is
+    never kept; its colour is white (a little of the un-mixed colour is kept for coloured crumbs)."""
+    import numpy as np
+
+    u, diff = white_share(P, B)
     d = np.sqrt((diff ** 2).sum(axis=2))
-    t = np.clip((d - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
-    t = t * t * (3 - 2 * t)                      # how surely this pixel is something other than backdrop
-    # Dust is mostly light (sugar, flour): when a pixel is the backdrop mixed with white, its alpha is the share of
-    # white and its colour is white. Anything else (dark or coloured specks) gets its alpha from the distance.
-    toward = white - B
-    along = (diff * toward).sum(axis=2) / np.maximum((toward ** 2).sum(axis=2), 1e-6)
-    u = np.clip(along, 0.0, 1.0)
-    resid = np.sqrt(((diff - u[..., None] * toward) ** 2).sum(axis=2))
-    whitish = (along > 0.05) & (resid < 0.35 * d)
-    a_c = np.where(whitish, u * t, t)
+    gate = smooth01((d - th["gate_lo"]) / max(th["gate_hi"] - th["gate_lo"], 1e-6))
+    a_s = subject_alpha(m) * gate
+    # alpha is the white share itself (a 40 % speck is 40 % opaque white), switched on smoothly above the noise
+    a_c = np.clip(u, 0.0, 1.0) * smooth01((u - th["lo"]) / max(th["hi"] - th["lo"], 1e-6))
     a = np.maximum(a_s, a_c)
-    F = np.clip((P - (1.0 - a)[..., None] * B) / np.maximum(a, 0.15)[..., None], 0, 255)
-    F = np.where((whitish & (a_c > a_s))[..., None], 255.0, F)
+    unmixed = np.clip((P - (1.0 - a)[..., None] * B) / np.maximum(a, 0.15)[..., None], 0, 255)
+    dust = (a_c > a_s)[..., None]
+    F = np.where(dust, 0.8 * 255.0 + 0.2 * unmixed, unmixed)
     out = np.empty(P.shape[:2] + (4,), dtype=np.uint8)
     alpha = np.rint(a * 255).astype(np.uint8)
     out[..., :3] = np.rint(F).astype(np.uint8)
@@ -378,7 +411,7 @@ def cut_out(rgb, mask, dust, emit=None, cancelled=None):
     H, W = rgb.shape[:2]
     out = np.empty((H, W, 4), dtype=np.uint8)
     field = None
-    lo = hi = 0.0
+    th = None
     if dust and dust > 0:
         f = max(1, math.ceil(max(H, W) / ANALYSIS))
         small = block_mean(rgb, f)
@@ -386,16 +419,20 @@ def cut_out(rgb, mask, dust, emit=None, cancelled=None):
         m_small = sample_rows(mask, sh, sw, 0, sh)
         field = backdrop_field(small, m_small)
         if field is not None:
-            # how far the backdrop's own pixels lie from the field (the noise), over the whole photo
-            step, hist = 0.5, np.zeros(900, dtype=np.int64)
+            # how the backdrop's own pixels scatter around the field (the noise), over the whole photo
+            hu, hd = np.zeros(2000, dtype=np.int64), np.zeros(900, dtype=np.int64)
             for r0 in range(0, H, BAND):
                 r1 = min(H, r0 + BAND)
                 P = rgb[r0:r1].astype(np.float32)
                 B = sample_rows(field, H, W, r0, r1)
-                m = sample_rows(mask, H, W, r0, r1)
-                d = np.sqrt(((P - B) ** 2).sum(axis=2))[m < 0.03]
-                hist += np.bincount(np.minimum((d / step).astype(np.int64), 899), minlength=900)
-            lo, hi = thresholds(noise_of(hist, step), dust)
+                bg = sample_rows(mask, H, W, r0, r1) < 0.03
+                u, diff = white_share(P, B)
+                d = np.sqrt((diff ** 2).sum(axis=2))[bg]
+                hd += np.bincount(np.minimum((d / 0.5).astype(np.int64), 899), minlength=900)
+                hu += np.bincount(np.clip(((u[bg] + 1.0) / 0.002).astype(np.int64), 0, 1999), minlength=2000)
+            u_med, u_sigma = spread_of(hu, 0.002, -1.0)
+            d_sigma = spread_of(hd, 0.5)[1]
+            th = thresholds(u_med, u_sigma, d_sigma, dust)
     for r0 in range(0, H, BAND):
         if cancelled is not None and cancelled.is_set():
             return None, False
@@ -403,7 +440,7 @@ def cut_out(rgb, mask, dust, emit=None, cancelled=None):
         P = rgb[r0:r1].astype(np.float32)
         m = sample_rows(mask, H, W, r0, r1)
         if field is not None:
-            out[r0:r1] = compose(P, sample_rows(field, H, W, r0, r1), m, lo, hi)
+            out[r0:r1] = compose(P, sample_rows(field, H, W, r0, r1), m, th)
         else:
             # subject only: un-mixing needs a backdrop, so the edge keeps the photo's own colour
             a = subject_alpha(m)
