@@ -298,3 +298,12 @@ test('Sony-style fixture: 29.97 drop-frame timecodes, overlapping Secondary clip
   assert.deepEqual(sec.map((x) => x[1]), [1, 2, 1]);                       // the overlapping one goes up a lane; the later one drops back to lane 1
   assert.ok(Math.abs(rat(fcp.kids[1].kids[0].kids[0].kids[0].attrs.duration) - 600) < 0.01);   // two 300 s Main clips
 });
+
+test('a clip placed by its camera\'s clock error sits at the corrected time, not the time stamp', () => {
+  const clips = mk([raw('/x/A.mp4', 1000, 600), raw('/x/B.mp4', 4700, 3, { width: 3840, height: 2160, codec: 'hevc' })]);
+  O.classify(clips);
+  clips[1].role = 'secondary';
+  O.applySync(clips, [{ id: 'c1', offset: 1100, shift: -3600, confidence: 0, method: 'clock' }]);
+  assert.equal(clips[1].sync.method, 'clock');
+  assert.equal(O.offsetOf(clips[1], 1000), 1100);
+});

@@ -203,5 +203,38 @@ class ConcertHall(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+@unittest.skipUnless(_ffmpeg(), "ffmpeg not found")
+class ClockError(unittest.TestCase):
+    def test_short_clip_gets_the_clock_error_of_its_camera(self):
+        ff = _ffmpeg()
+        d = tempfile.mkdtemp()
+        try:
+            rng = np.random.default_rng(3)
+            R = footage.RATE
+            src = _band_music(rng, 300)
+
+            def make(name, pcm):
+                pcm = (pcm / np.abs(pcm).max() * 20000).astype(np.int16)
+                raw = os.path.join(d, name + ".raw")
+                pcm.tofile(raw)
+                out = os.path.join(d, name + ".mp4")
+                subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s=160x90:r=25:d={len(pcm) / R}",
+                                "-f", "s16le", "-ar", str(R), "-ac", "1", "-i", raw, "-shortest", "-c:v", "libx264", "-c:a", "aac", out], check=True)
+                return out
+
+            main = make("main", src)
+            clips = []
+            for i, st in enumerate([20, 90, 160]):
+                clips.append({"id": f"l{i}", "path": make(f"l{i}", src[st * R:(st + 30) * R]), "offset": st + 3600.0, "duration": 30.0, "camera": "x"})
+            clips.append({"id": "short", "path": make("short", src[230 * R:(230 + 3) * R]), "offset": 230 + 3600.0, "duration": 3.0, "camera": "x"})
+            out = footage.run_sync({"window": 90, "main": [{"path": main, "offset": 0}], "clips": clips}, ff, footage.Runner())
+            by = {r["id"]: r for r in out["results"]}
+            self.assertEqual(by["l0"]["method"], "audio")
+            self.assertEqual(by["short"]["method"], "clock")
+            self.assertAlmostEqual(by["short"]["offset"], 230, delta=0.5)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

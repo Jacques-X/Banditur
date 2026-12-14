@@ -5,7 +5,7 @@
   // Nothing is ever written next to the clips: the timeline files go to a folder you pick.
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import { app, toast } from '../lib/app.svelte.js';
+  import { app, toast, confirm } from '../lib/app.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, notify } from '../lib/tauri.js';
   import { OR, friendlyError } from '../strings.js';
   import { basename } from '../lib/paths.js';
@@ -22,6 +22,7 @@
   let reqId = null;
   let finish = null;                 // settles the running job: { ok(payload), fail(message) }
   let stopped = false;
+  let syncFailed = $state(false);    // the last sound match ended in an error or was stopped: Secondary sits by camera time
 
   const busy = $derived(phase !== 'idle');
   const good = $derived(clips.filter((c) => !c.error));
@@ -88,7 +89,8 @@
     try {
       const done = await runJob(job, 'sync', OR.syncing);
       O.applySync(clips, done.results);
-    } catch (e) { fail(e); }
+      syncFailed = false;
+    } catch (e) { syncFailed = true; fail(e); }
   }
 
   function fail(e) {
@@ -134,6 +136,7 @@
   async function exportAll() {
     const files = O.exportFiles(clips);
     if (!files.length) return;
+    if (waitingSync && !await confirm(OR.exportUnsynced, { yes: OR.export, no: OR.cancel })) return;
     const dir = await openDialog({ directory: true, multiple: false, title: OR.exportTitle });
     if (!dir) return;
     try {
@@ -146,7 +149,7 @@
 
   const when = (epoch) => new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const roleLabel = (r) => ({ main: OR.roleMain, secondary: OR.roleSecondary, broll: OR.roleBroll })[r];
-  const syncText = (c) => (c.role !== 'secondary' ? '' : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncAudio(c.sync.shift) : c.sync.confidence > 0 ? `${OR.syncTime} (${OR.syncBest(c.sync.confidence)})` : OR.syncTime);
+  const syncText = (c) => (c.role !== 'secondary' ? '' : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncAudio(c.sync.shift) : c.sync.method === 'clock' ? OR.syncClock(c.sync.shift) : c.sync.confidence > 0 ? `${OR.syncTime} (${OR.syncBest(c.sync.confidence)})` : OR.syncTime);
 </script>
 
 <div class="or">
@@ -170,6 +173,10 @@
         <span class="small muted pcts">{pct}%</span>
         <button class="btn sm" type="button" onclick={cancelJob}>{OR.cancel}</button>
       </div>
+    {/if}
+
+    {#if syncFailed && waitingSync && !busy}
+      <div class="card small" role="alert">{OR.syncFailed} <button class="link small" type="button" onclick={syncMissing}>{OR.resync}</button></div>
     {/if}
 
     {#if good.length}
@@ -196,7 +203,7 @@
                 <strong class="truncate" title={c.path}>{c.name}</strong>
                 <span class="small muted truncate">{O.clock(c.duration)} · {c.width}×{c.height} · {Math.round(c.fps * 100) / 100} fps · {when(c.start)}{c.startSource === 'file' ? ' *' : ''}{g.role === 'broll' ? '' : ` · @ ${O.clock(it.at)}`}</span>
               </div>
-              {#if syncText(c)}<span class="small chip" class:ok={c.sync?.method === 'audio'}>{syncText(c)}</span>{/if}
+              {#if syncText(c)}<span class="small chip" class:ok={c.sync?.method === 'audio' || c.sync?.method === 'clock'}>{syncText(c)}</span>{/if}
               <select class="sel" aria-label={OR.roleTip} title={OR.roleTip} value={c.role} onchange={(e) => setRole(c, e.currentTarget.value)} disabled={busy}>
                 {#each O.ROLES as r}<option value={r}>{roleLabel(r)}</option>{/each}
               </select>
