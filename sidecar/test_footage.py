@@ -66,6 +66,12 @@ class ParseTests(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_the_start_timecode_is_read(self):
+        info = INFO.replace("  Stream #0:1", "    Metadata:\n      timecode        : 10:23:45:12\n  Stream #0:1", 1)
+        self.assertEqual(footage.parse_info(info)["timecode"], "10:23:45:12")
+        self.assertEqual(footage.parse_info(info.replace("10:23:45:12", "10:23:45;12"))["timecode"], "10:23:45;12")   # drop-frame keeps its ;
+        self.assertEqual(footage.parse_info(INFO)["timecode"], "")
+
     def test_no_audio(self):
         self.assertFalse(footage.parse_info(INFO.replace("Audio:", "Data:"))["audio"])
 

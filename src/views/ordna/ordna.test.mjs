@@ -141,3 +141,84 @@ test('two Sony cameras that both name clips C0001 and shoot 4K 25p are told apar
   O.classify(a);
   assert.deepEqual(a.map((c) => c.role), ['main', 'secondary', 'secondary']);
 });
+
+test('Sony proxy files on a card are not footage', () => {
+  assert.deepEqual(O.videoPaths(['/card/PRIVATE/M4ROOT/CLIP/C0001.MP4', '/card/PRIVATE/M4ROOT/SUB/C0001S03.MP4', '/x/C0002S03.MP4']), ['/card/PRIVATE/M4ROOT/CLIP/C0001.MP4']);
+});
+
+test('the report lists every clip with its role, start and sync answer', () => {
+  const clips = pile(); O.classify(clips);
+  O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }]);
+  const text = O.report(clips);
+  assert.match(text, /A001\.mp4\tmain/);
+  assert.match(text, /IMG_1\.mov\tsecondary\tstart 100\.0s \(metadata\)\t60\.0s.*sync audio shift -2\.5s best 20\.0/);
+  assert.match(text, /broken\.mp4\tERROR/);
+});
+
+test('a file with its own start timecode says so: the asset and the clip start there, not at 0', () => {
+  assert.equal(O.tcStart({ timecode: '10:23:45:12', fps: 25 }), '935637/25s');
+  assert.equal(O.tcStart({ timecode: '00:00:00:00', fps: 25 }), '0s');
+  assert.equal(O.tcStart({ timecode: '', fps: 25 }), '0s');
+  assert.equal(O.tcStart({ timecode: '01:00:00:00', fps: 29.97 }), '108108000/30000s');   // 3600 s × 30 frames, each 1001/30000 s
+  assert.equal(O.tcStart({ timecode: '01:00:00;00', fps: 29.97 }), `${107892 * 1001}/30000s`);   // drop-frame: 108 numbers skipped in the hour
+  assert.equal(O.tcStart({ timecode: '00:00:59;29', fps: 29.97 }), `${(59 * 30 + 29) * 1001}/30000s`);   // before the first drop: nothing skipped
+  const clips = mk([raw('/x/C0001.MP4', 0, 30, { timecode: '10:23:45:12' })]); O.classify(clips);
+  const x = O.exportFiles(clips)[0].text;
+  assert.match(x, /<asset [^>]*start="935637\/25s"/);
+  assert.match(x, /<asset-clip [^>]*start="935637\/25s"/);
+});
+
+// Attributes FCPXML 1.9 allows on the elements Ordna writes (from the DTD); anything else makes Resolve or Final Cut refuse the file.
+const ALLOWED = {
+  fcpxml: ['version'], resources: [], format: ['id', 'name', 'frameDuration', 'width', 'height', 'colorSpace'],
+  asset: ['id', 'name', 'uid', 'src', 'start', 'duration', 'hasVideo', 'hasAudio', 'format', 'videoSources', 'audioSources', 'audioChannels', 'audioRate', 'auxVideoFlags'],
+  library: ['location'], event: ['name', 'uid'], project: ['name', 'uid', 'modDate'],
+  sequence: ['format', 'duration', 'tcStart', 'tcFormat', 'audioLayout', 'audioRate', 'renderColorSpace', 'keywords'],
+  spine: ['name', 'format', 'offset', 'start', 'duration', 'lane'], gap: ['name', 'offset', 'start', 'duration', 'lane'],
+  'asset-clip': ['ref', 'name', 'offset', 'start', 'duration', 'format', 'tcFormat', 'tcStart', 'lane', 'audioRole', 'videoRole', 'enabled'],
+};
+const rational = /^(\d+\/\d+s|0s)$/;
+
+test('every file Ordna writes is well formed, uses only FCPXML 1.9 attributes and keeps all times as rational seconds', () => {
+  const sony = { width: 3840, height: 2160, fps: 25, codec: 'h264', detail: 'High|yuv420p|pcm_s24be 4 channels' };
+  const clips = mk([raw('/x/A/C0001.MP4', 1000, 300, { ...sony, timecode: '10:23:45:12' }), raw('/x/A/C0002.MP4', 1300, 300, sony),
+    raw('/x/B/C0001.MP4', 1100, 40, { fps: 23.976, width: 1920, height: 1080, codec: 'hevc', timecode: '01:00:00:00' }),
+    raw('/x/B/C0002.MP4', 1500, 30, { fps: 29.97, timecode: '01:00:00;00' }), raw('/x/B/C0003.MP4', 1505, 30, { fps: 50 }),
+    raw('/x/D.MP4', 9000, 20, { fps: 59.94 })]);
+  O.classify(clips);
+  clips[5].role = 'broll';
+  const files = O.exportFiles(clips);
+  assert.equal(files.length, 3);
+  for (const f of files) {
+    const tags = [...f.text.matchAll(/<([A-Za-z-]+)((?:\s+[A-Za-z:]+="[^"]*")*)\s*\/?>/g)];
+    for (const [, tag, attrs] of tags) {
+      assert.ok(tag in ALLOWED, `${f.label}: element ${tag}`);
+      for (const [, name, value] of attrs.matchAll(/\s([A-Za-z:]+)="([^"]*)"/g)) {
+        assert.ok(ALLOWED[tag].includes(name), `${f.label}: <${tag}> ${name}`);
+        if (['offset', 'start', 'duration', 'tcStart', 'frameDuration'].includes(name) && tag !== 'sequence' || name === 'duration') {
+          assert.match(value, name === 'frameDuration' ? /^\d+\/\d+s$/ : rational, `${f.label}: <${tag}> ${name}="${value}"`);
+        }
+      }
+    }
+  }
+  const main = files.find((f) => f.label === 'Main').text;
+  assert.match(main, /audioChannels="4"/);                       // the FX3 file's four channels, not a stereo guess
+  assert.match(main, /<asset [^>]*duration="7500\/25s"/);       // 300 s in whole frames of its own rate
+  const sec = files.find((f) => f.label === 'Secondary').text;
+  assert.match(sec, /<asset [^>]*duration="959959\/24000s"/);   // 40 s at 23.976: 959 frames... in that file's own frames
+  assert.match(sec, /tcFormat="DF"/);                            // the 29.97 clip's timecode is drop-frame
+  assert.match(sec, /name="FFVideoFormat1080p2398"/);
+});
+
+test('an anchored clip is placed in its parent clip\'s own time, which starts at the parent\'s source timecode', () => {
+  const clips = mk([raw('/x/M.MP4', 0, 600, { timecode: '00:01:00:00' }),
+    raw('/x/S1.MP4', 100, 60, { width: 1280, height: 720 }), raw('/x/S2.MP4', 110, 60, { width: 1280, height: 720 })]);
+  O.classify(clips);
+  assert.deepEqual(clips.map((c) => c.role), ['main', 'secondary', 'secondary']);
+  const sec = O.exportFiles(clips).find((f) => f.label === 'Secondary').text;
+  // the parent starts at 100 s; S2 at 110 s is 10 s into it, and the parent's own start counts too (here 0: it has no timecode)
+  assert.match(sec, /<asset-clip ref="r\d+" name="S2" offset="250\/25s" start="0s"[^>]*lane="1"/);
+  clips[1].timecode = '00:00:10:00';   // now the parent's own time starts at 10 s: the anchored clip sits 10 s + 10 s into it
+  const sec2 = O.exportFiles(clips).find((f) => f.label === 'Secondary').text;
+  assert.match(sec2, /name="S2" offset="500\/25s"[^>]*lane="1"/);
+});
