@@ -307,7 +307,7 @@ test('Sony-style fixture: 29.97 drop-frame timecodes, overlapping Secondary clip
   assert.ok(Math.abs(rat(fcp.kids[1].kids[0].kids[0].kids[0].attrs.duration) - 600) < 0.01);   // two 300 s Main clips
 });
 
-test('unmatched, silent and legacy clock results never enter the timeline or export', () => {
+test('unmatched, silent and legacy clock results never enter Main + Secondary; the export puts them at the end of B-roll', () => {
   const clips = mk([raw('/m/A.mp4', 1000, 60), raw('/b/B.mp4', 2, 20), raw('/b/C.mp4', 50000, 5, {audio:false})]);
   clips[0].role = 'main';
   clips[1].role = clips[2].role = 'secondary';
@@ -316,7 +316,11 @@ test('unmatched, silent and legacy clock results never enter the timeline or exp
     assert.equal(O.offsetOf(clips[1]), null);
     assert.equal(O.timelines(clips).unmatched.items.length, 2);
     assert.equal(O.timelines(clips).main.items[0].at, 0);
-    assert.doesNotMatch(O.exportFiles(clips)[0].text, /name="[BC]"/);
+    const files = O.exportFiles(clips);
+    assert.doesNotMatch(files[0].text, /name="[BC]"/);
+    assert.equal(files[1].label, 'B-roll');
+    assert.match(files[1].text, /name="B"/);
+    assert.match(files[1].text, /name="C"/);
   }
   clips[1].role = 'broll';
   assert.equal(O.exportFiles(clips)[1].label, 'B-roll');

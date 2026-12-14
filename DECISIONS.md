@@ -1241,3 +1241,7 @@ Silence outside Main previously inflated confidence for unrelated sound. Restric
 This supersedes camera clock estimates and the three full searches per camera. Earlier clips may predate Main and use up that allowance. The audio-index-1 engine reuses indexed Main spectra across clips in each job, compares competing peaks across blocks and searches without Secondary timestamps. The index trades memory for fewer repeated transforms. Main file layout and B-roll ordering still use metadata.
 
 The interface requires the engine marker because the two components can be installed independently. Only audio matches get timeline positions. Pending or unresolved clips stay in a review group with an explicit export warning. Sequential filename conflicts flag positions for review without changing the match.
+
+## 2026-12-14 — Ordna: clips the sound could not place go to the end of B-roll on export
+
+The sound-only sync worked on Jacques's footage; he wants what does not sync to go to B-roll by itself. Unmatched clips were left out of the export. Now the B-roll file ends with them, in the order shot. They stay listed under *Mhux imqabbla* with their retry button, and a retry that matches moves them to Secondary. The export warning now only counts clips whose sound was never searched (sync not run or stopped). Not changed: a clip still never gets a position from its camera time.

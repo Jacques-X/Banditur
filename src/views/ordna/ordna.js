@@ -459,7 +459,7 @@ export function sequenceFormat(clips) {
 }
 
 /** The files to write, as [{ label, text }]: "Main + Secondary" (Main on track 1, Secondary on track 2 above it, at the place
- *  Main's sound says) and "B-roll" (the rest one after another); an empty timeline is not written. */
+ *  Main's sound says) and "B-roll" (the rest one after another, then the clips the sound could not place); an empty timeline is not written. */
 export function exportFiles(clips) {
   const tls = timelines(clips);
   const fmt = sequenceFormat(clips);
@@ -468,6 +468,10 @@ export function exportFiles(clips) {
     const both = tls.main.items.length ? { name: 'Main + Secondary', items: tls.main.items, lanes: tls.secondary.items } : { name: 'Secondary', items: tls.secondary.items };
     out.push({ label: both.name, text: fcpxml(both, fmt) });
   }
-  if (tls.broll.items.length) out.push({ label: tls.broll.name, text: fcpxml(tls.broll, fmt) });
+  // a clip the sound could not place is not lost: it goes after the B-roll, in the order shot (it stays listed as unmatched, so it can be retried)
+  const strays = tls.unmatched.items.map((x) => x.clip).sort((a, b) => a.start - b.start);
+  let at = tls.broll.length;
+  const items = [...tls.broll.items, ...strays.map((clip) => { const x = { clip, at }; at += clip.duration; return x; })];
+  if (items.length) out.push({ label: tls.broll.name, text: fcpxml({ name: tls.broll.name, items }, fmt) });
   return out;
 }
