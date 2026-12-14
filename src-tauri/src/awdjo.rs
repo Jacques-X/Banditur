@@ -5,7 +5,7 @@
 // This module checks the job and hands it to the shared runner (`one_shot.rs`), which forwards the sidecar's
 // JSON lines to the webview as `awdjo-update` events (each carries the request id) and lets the UI cancel. The model files
 // are `<models>/nemotron-reuse/` (`nemotron-reuse-onnx/` on Windows; NVIDIA's `config.json`, `model.safetensors` / `model.onnx`, `LICENSE`),
-// downloaded from the `models-v1` GitHub release by `models.rs` (Settings → Components, or the Awdjo screen).
+// downloaded from the `models-v1` GitHub release by `models.rs` (Settings → Komponenti, or the Awdjo screen).
 //
 // One Awdjo file at a time (`AwdjoState`). It never starts the Whisper worker.
 
@@ -19,8 +19,8 @@ pub(crate) struct AwdjoState {
 }
 one_shot::job_slot!(AwdjoState);
 
-const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża l-Awdjo.";
-const NO_MODEL: &str = "Il-model tal-Awdjo mhux imniżżel (Settings → Components).";
+const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Awdjo.";
+const NO_MODEL: &str = "Il-model tal-Awdjo mhux imniżżel (Settings → Komponenti).";
 const CONTRACT: Contract = Contract {
     event: "awdjo-update",
     name: "awdjo",

@@ -67,7 +67,7 @@ export const CONFIRM = {
   delete_event:'Trid tħassar dan l-avveniment?',
 };
 
-// ── Updates from GitHub (Settings → Components → Aġġornamenti; lib/updates.js) ──
+// ── Updates from GitHub (Settings → Aġġornamenti; lib/updates.js) ──
 export const UPD = {
   title:        'Aġġornamenti',
   check:        'Iċċekkja issa',

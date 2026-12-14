@@ -21,7 +21,7 @@ pub(crate) struct FireworksState {
 }
 one_shot::job_slot!(FireworksState);
 
-const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża l-Murtali.";
+const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Murtali.";
 const CONTRACT: Contract = Contract {
     event: "fireworks-update",
     name: "fireworks",
