@@ -123,6 +123,9 @@
     if (role === 'secondary') c.sync = null;       // matched against Main on the next sync
     if (role === 'secondary' && !busy) syncMissing();
   }
+  async function copyReport() {
+    try { await navigator.clipboard.writeText(O.report(clips)); toast(OR.reportDone, 'ok'); } catch { toast('Ma stajtx nikkopja.', 'error'); }
+  }
   const remove = (id) => { clips = clips.filter((c) => c.id !== id); O.classify(clips); };
   const reset = () => { clips = []; };
 
@@ -174,6 +177,7 @@
         <span class="small muted">{OR.summary(n.main, n.secondary, n.broll)}</span>
         <span class="spacer"></span>
         {#if waitingSync && !busy}<button class="link small" type="button" title={OR.resyncTip} onclick={syncMissing}>{OR.resync}</button>{/if}
+        <button class="link small" type="button" title={OR.reportTip} onclick={copyReport}>{OR.report}</button>
         <button class="link small" type="button" onclick={reset} disabled={busy}>{OR.clear}</button>
       </div>
 

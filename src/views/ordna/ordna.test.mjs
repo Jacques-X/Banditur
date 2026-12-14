@@ -141,3 +141,16 @@ test('two Sony cameras that both name clips C0001 and shoot 4K 25p are told apar
   O.classify(a);
   assert.deepEqual(a.map((c) => c.role), ['main', 'secondary', 'secondary']);
 });
+
+test('Sony proxy files on a card are not footage', () => {
+  assert.deepEqual(O.videoPaths(['/card/PRIVATE/M4ROOT/CLIP/C0001.MP4', '/card/PRIVATE/M4ROOT/SUB/C0001S03.MP4', '/x/C0002S03.MP4']), ['/card/PRIVATE/M4ROOT/CLIP/C0001.MP4']);
+});
+
+test('the report lists every clip with its role, start and sync answer', () => {
+  const clips = pile(); O.classify(clips);
+  O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }]);
+  const text = O.report(clips);
+  assert.match(text, /A001\.mp4\tmain/);
+  assert.match(text, /IMG_1\.mov\tsecondary\tstart 100\.0s \(metadata\)\t60\.0s.*sync audio shift -2\.5s best 20\.0/);
+  assert.match(text, /broken\.mp4\tERROR/);
+});

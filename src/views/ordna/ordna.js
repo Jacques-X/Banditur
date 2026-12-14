@@ -25,9 +25,24 @@ export function videoPaths(paths) {
   const out = [];
   for (const p of paths ?? []) {
     const k = String(p);
-    if (isVideo(k) && !seen.has(k)) { seen.add(k); out.push(k); }
+    if (isVideo(k) && !isProxy(k) && !seen.has(k)) { seen.add(k); out.push(k); }
   }
   return out;
+}
+
+/** Sony cards keep a small proxy of every clip (PRIVATE/M4ROOT/SUB/C0001S03.MP4): a copy of the clip that is not footage. */
+export const isProxy = (p) => /[\\/]M4ROOT[\\/]SUB[\\/]/i.test(String(p)) || /^C\d{4}S\d{2}\.[A-Za-z0-9]+$/i.test(basename(String(p)));
+
+/** A text for a bug report: engine answers and decisions per clip (names, not contents). */
+export function report(clips) {
+  const t0 = Math.min(...clips.filter((c) => !c.error && c.role === 'main').map((c) => c.start), Infinity);
+  const f = (n, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '-');
+  const lines = clips.map((c) => c.error
+    ? `${c.name}\tERROR\t${c.error}`
+    : [c.name, c.role + (c.manual ? '*' : c.auto ? '+' : ''), `start ${f(c.start - (Number.isFinite(t0) ? t0 : 0))}s (${c.startSource})`, `${f(c.duration)}s`,
+        `${c.width}x${c.height}@${f(c.fps, 2)} ${c.codec}`, c.audio ? 'audio' : 'no-audio', c.model || '-', c.detail || '-',
+        c.sync ? `sync ${c.sync.method} shift ${f(c.sync.shift)}s best ${f(c.sync.confidence)}` : (c.tried ? 'tried, no sync' : 'sync -')].join('\t'));
+  return `Ordna report (${clips.length} clips; * set by hand, + found by sound)\n${lines.join('\n')}`;
 }
 
 /** A probe result from the engine → a clip; one with an `error` becomes { path, error }. */
