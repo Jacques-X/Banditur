@@ -12,6 +12,12 @@ runs:
         python-version: '3.13'
         cache: pip
         cache-dependency-path: sidecar/requirements*.txt
+    # The venv is rebuilt only when the requirements or the setup scripts change (about 1 to 2 minutes per job); the setup
+    # script below still checks it and repairs it when something is missing.
+    - uses: actions/cache@v4
+      with:
+        path: venv
+        key: engine-venv-${{ runner.os }}-${{ runner.arch }}-${{ inputs.require-cuda }}-${{ hashFiles('sidecar/requirements*.txt', 'scripts/setup-engine-python.mjs', 'scripts/lib/python-env.mjs') }}
     - name: Install engine Python environment
       shell: bash
       env:
