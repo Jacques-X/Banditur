@@ -16,7 +16,8 @@ the timelines, the DaVinci file) are made in JavaScript (views/ordna/ordna.js); 
 
   {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration", "camera"}, ...], "window": 90}
       Offsets are seconds on the main timeline. Each clip's sound is lined up with the main camera's sound inside
-      offset ± window (GCC-PHAT cross-correlation on 8 kHz mono, 150-3500 Hz). A camera's clock error found by one clear
+      offset ± window, by the correlation of the sound's band envelopes (24 bands, 150-3500 Hz, 20 ms frames, slow level
+      removed: it survives a moving camera, echo and another level), then sharpened with GCC-PHAT on 4 s of waveform. A camera's clock error found by one clear
       match is the starting guess for its other clips; when nothing is near the time stamp (a camera set to another
       time zone, or never set) the clip is searched over the whole main recording, and a weak match that agrees with
       the camera's other clips is accepted.
@@ -39,10 +40,17 @@ from subtitle_render import probe_text
 
 RATE = 8000                      # Hz: speech and room tone are all the match needs
 BAND = (150.0, 3500.0)           # Hz kept in the correlation
-SEGMENT = 90.0                   # seconds of a clip tried against the main sound
-MIN_Z = 7.0                      # a peak this many standard deviations above the rest counts as a match
-WIDE_Z = 8.0                     # the same over the whole recording (more places for chance to produce a peak)
-LOW_Z = 4.0                      # a weaker peak counts if it agrees with the camera's other clips
+SEGMENT = 60.0                  # seconds of a clip tried against the main sound
+MIN_Z = 8.0                      # a peak this many robust standard deviations above the rest counts as a match
+WIDE_Z = 10.0                    # the same over the whole recording (more places for chance to produce a peak)
+LOW_Z = 5.5                      # a weaker peak counts if it agrees with another part of the clip or with the camera's other clips
+SEG_AGREE = 0.6                  # s: two parts of one clip that find the same place within this agree
+HOP = 160                        # samples (20 ms) between the frames of the sound's envelope
+WIN = 400                        # samples in one frame
+BANDS = 24                       # log-spaced bands of the envelope
+LEVEL_SPAN = 100                 # frames (2 s) over which the slow level (distance, gain) is taken out
+REFINE_Z = 8.0                   # z the waveform must reach to sharpen the match
+REFINE = 4.0                     # s of sound used to sharpen the match to a few milliseconds
 AGREE = 2.0                      # s: how close "agrees" is
 WIDE_TRIES = 3                   # clips per camera searched over the whole recording before giving up on it
 BLOCK = 300.0                    # s of main sound correlated at once
@@ -247,6 +255,58 @@ class MainSound:
         return out
 
 
+def _features(x):
+    """Sound → how loud each of 24 bands is, frame by frame (log), with the slow level taken out. This is what two
+    cameras at different distances, with different microphones and a moving camera, still share (not the waveform)."""
+    import numpy as np
+
+    n = (len(x) - WIN) // HOP + 1
+    if n < 5:
+        return None
+    idx = np.arange(WIN)[None, :] + HOP * np.arange(n)[:, None]
+    sp = np.abs(np.fft.rfft(x[idx] * np.hanning(WIN)[None, :], 512, axis=1)) ** 2
+    fq = np.fft.rfftfreq(512, 1.0 / RATE)
+    edges = np.geomspace(BAND[0], BAND[1], BANDS + 1)
+    out = np.empty((n, BANDS), np.float32)
+    for b in range(BANDS):
+        m = (fq >= edges[b]) & (fq < edges[b + 1])
+        out[:, b] = np.log(sp[:, m].sum(1) + 1e-7)
+    c = np.cumsum(np.vstack([np.zeros((1, BANDS)), out]), 0)
+    k = np.arange(n)
+    lo, hi = np.clip(k - LEVEL_SPAN // 2, 0, n), np.clip(k + LEVEL_SPAN // 2, 0, n)
+    return out - (c[hi] - c[lo]) / (hi - lo)[:, None]
+
+
+def env_match(region, clip):
+    """Where `clip` starts inside `region`, by the correlation of their band envelopes (normalised). Unlike the waveform
+    it survives a camera that moves (the delay changes by milliseconds a second), echo and a different level.
+    Returns (seconds ≥ 0, z) or None; z is the peak's height in robust standard deviations of the other lags."""
+    import numpy as np
+
+    fr, fc = _features(region), _features(clip)
+    if fr is None or fc is None or len(fr) < len(fc):
+        return None
+    T, t = len(fr), len(fc)
+    n = 1 << int(np.ceil(np.log2(T + t)))
+    cc = np.fft.irfft((np.fft.rfft(fr, n, axis=0) * np.conj(np.fft.rfft(fc, n, axis=0))).sum(1), n)[: T - t + 1]
+    e = np.cumsum(np.concatenate([[0.0], (fr ** 2).sum(1)]))
+    cc = cc / (np.sqrt(np.maximum(e[t: t + len(cc)] - e[: len(cc)], 1e-9)) * np.sqrt((fc ** 2).sum()))
+    k = int(np.argmax(cc))
+    rest = np.delete(cc, np.arange(max(0, k - 50), min(len(cc), k + 51)))
+    if len(rest) < 20:
+        rest = cc
+    mu = float(np.median(rest))
+    sd = 1.4826 * float(np.median(np.abs(rest - mu)))
+    if sd <= 0:
+        return None
+    d = 0.0
+    if 0 < k < len(cc) - 1:
+        den = cc[k - 1] - 2 * cc[k] + cc[k + 1]
+        if den < 0:
+            d = 0.5 * (cc[k - 1] - cc[k + 1]) / den
+    return (k + d) * HOP / RATE, float((cc[k] - mu) / sd)
+
+
 def best_match(sound, clip, a, b):
     """The best place for `clip` in the main sound between a and b (s on the timeline): (offset, z) or None.
     A long range is searched in blocks, so memory stays small however long the shoot is."""
@@ -256,9 +316,9 @@ def best_match(sound, clip, a, b):
     while t < b:
         region = sound.region(t, min(b, t + BLOCK + clip_s))
         if region.any():
-            found = gcc_phat(region, clip)
+            found = env_match(region, clip)
             if found is not None and (best is None or found[1] > best[1]):
-                best = (t + found[0] / RATE, found[1])
+                best = (t + found[0], found[1])
         t += BLOCK
     return best
 
@@ -273,12 +333,12 @@ def sync_clip(ffmpeg, sound, c, window, runner, prior=0.0, wide=False):
     if not os.path.isfile(c.get("path", "")) or duration < 1.0:
         return base
     need = WIDE_Z if wide else MIN_Z
-    best = None
+    cands = []   # (offset, z, clip, t0) of each part of the clip
     # the start of the clip, its middle and its end (the start may lie outside what the main camera recorded)
     for t0 in sorted({0.0, max(0.0, duration / 2 - SEGMENT / 2), max(0.0, duration - SEGMENT)}):
         seg = min(SEGMENT, duration - t0)
         clip = decode(ffmpeg, c["path"], runner, t0, seg)
-        if clip is None or len(clip) < RATE * 3:
+        if clip is None or len(clip) < RATE * 5:
             continue
         if wide:
             a, b = sound.span()
@@ -289,17 +349,42 @@ def sync_clip(ffmpeg, sound, c, window, runner, prior=0.0, wide=False):
         found = best_match(sound, clip, a, b)
         if found is None:
             continue
-        offset, z = found[0] - t0, found[1]
-        if best is None or z > best[1]:
-            best = (offset, z)
-        if z >= need:
+        cands.append((found[0] - t0, found[1], clip, t0))
+        if found[1] >= need:
             break
-    if best:
-        base["cand"] = {"offset": round(best[0], 3), "z": round(best[1], 1)}
-        base["confidence"] = round(best[1], 1)
-    if best and best[1] >= need:
-        base.update(offset=round(best[0], 3), shift=round(best[0] - expected, 3), method="audio")
+    if not cands:
+        return base
+    top = max(cands, key=lambda x: x[1])
+    base["cand"] = {"offset": round(top[0], 3), "z": round(top[1], 1)}
+    base["confidence"] = round(top[1], 1)
+    chosen = top if top[1] >= need else None
+    if chosen is None:
+        # two different parts of the clip that find the same place are not chance
+        for i, p in enumerate(cands):
+            if p[1] >= LOW_Z and any(q is not p and q[1] >= LOW_Z and abs(q[0] - p[0]) <= SEG_AGREE for q in cands):
+                chosen = p
+                break
+    if chosen is not None:
+        off = _refine(sound, chosen[2], chosen[3], chosen[0], runner)
+        base.update(offset=round(off, 3), shift=round(off - expected, 3), method="audio")
     return base
+
+
+def _refine(sound, clip, t0, offset, runner):
+    """The envelope match is good to a frame or two; the waveform of 4 s from the middle of the part sharpens it to a
+    few milliseconds when it still agrees (it does not when the camera is moving fast: the match then stays)."""
+    n = int(REFINE * RATE)
+    if len(clip) < n + RATE:
+        return offset
+    c0 = (len(clip) - n) // 2
+    start = offset + t0 + c0 / RATE
+    a = max(0.0, start - 0.4)
+    region = sound.region(a, start + REFINE + 0.4)
+    found = gcc_phat(region, clip[c0: c0 + n]) if region.any() else None
+    if found is None or found[1] < REFINE_Z:
+        return offset
+    refined = a + found[0] / RATE - t0 - c0 / RATE
+    return refined if abs(refined - offset) <= 0.4 else offset
 
 
 def _median(xs):

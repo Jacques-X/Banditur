@@ -111,5 +111,70 @@ class EndToEnd(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+def _band_music(rng, sec):
+    """Notes: bursts in six bands at random times, so the loudness over time has a pattern (as in real music)."""
+    n = footage.RATE * sec
+    f = np.fft.rfftfreq(n, 1 / footage.RATE)
+    out = np.zeros(n)
+    for lo, hi in zip([150, 300, 600, 1200, 2000], [300, 600, 1200, 2000, 3500]):
+        w = np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * ((f >= lo) & (f < hi)), n)
+        ev = np.zeros(n)
+        ev[rng.integers(0, n, sec * 3)] = rng.random(sec * 3) * 3
+        k = np.exp(-np.arange(int(footage.RATE * 0.25)) / (footage.RATE * 0.07))
+        out += w * np.convolve(ev, k, "same")[:n]
+    return out
+
+
+def _room(rng, x, seconds):
+    n = int(footage.RATE * seconds)
+    ir = rng.standard_normal(n) * np.exp(-np.arange(n) / (n / 5))
+    ir[0] = 1
+    m = 1 << int(np.ceil(np.log2(len(x) + n)))
+    return np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(ir, m), m)[: len(x)]
+
+
+@unittest.skipUnless(_ffmpeg(), "ffmpeg not found")
+class ConcertHall(unittest.TestCase):
+    """A camera on a tripod and a gimbal camera that walks about: different level, echo and a delay that keeps changing."""
+
+    def test_moving_camera_is_matched(self):
+        ff = _ffmpeg()
+        d = tempfile.mkdtemp()
+        try:
+            rng = np.random.default_rng(11)
+            R = footage.RATE
+            src = _band_music(rng, 200)
+            hall = _room(rng, src, 0.6)
+            main_pcm = hall + 0.3 * hall.std() * rng.standard_normal(len(hall))
+            t = np.arange(R * 70) / R
+            pos = (60 + t - (0.02 + 0.003 * t)) * R              # 3 ms of delay more every second: a walking camera
+            moving = _room(rng, np.interp(pos, np.arange(len(src)), src), 1.2) * 0.2
+            moving += 0.8 * moving.std() * rng.standard_normal(len(moving))
+
+            def make(name, pcm):
+                pcm = (pcm / np.abs(pcm).max() * 20000).astype(np.int16)
+                raw = os.path.join(d, name + ".raw")
+                pcm.tofile(raw)
+                out = os.path.join(d, name + ".mp4")
+                subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s=160x90:r=25:d={len(pcm) / R}",
+                                "-f", "s16le", "-ar", str(R), "-ac", "1", "-i", raw, "-shortest", "-c:v", "libx264", "-c:a", "aac", out], check=True)
+                return out
+
+            main = make("main", main_pcm)
+            sec = make("sec", moving)
+            runner = footage.Runner()
+            sound = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
+            clip = {"id": "s", "path": sec, "offset": 60 + 25, "duration": 70.0}      # its clock is 25 s late
+            res = footage.sync_clip(ff, sound, clip, 90, runner)
+            self.assertEqual(res["method"], "audio", res)
+            self.assertAlmostEqual(res["offset"], 60 - 0.02, delta=0.35)
+            # a clip of other music is not matched
+            other = make("other", _room(rng, _band_music(rng, 70), 0.6))
+            res = footage.sync_clip(ff, sound, {"id": "o", "path": other, "offset": 60, "duration": 70.0}, 90, runner)
+            self.assertEqual(res["method"], "time", res)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
