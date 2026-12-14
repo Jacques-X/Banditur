@@ -99,7 +99,7 @@ export function syncJob(clips) {
   return {
     op: 'sync', window: SYNC_WINDOW,
     main: main.filter((m) => m.audio).map((m) => ({ path: m.path, offset: m.start - t0 })),
-    clips: todo.map((c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration })),
+    clips: todo.map((c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration, camera: signature(c) })),
   };
 }
 

@@ -14,9 +14,12 @@ the timelines, the DaVinci file) are made in JavaScript (views/ordna/ordna.js); 
       modification time minus its duration (`start_source` "metadata" / "file"). Files ffmpeg cannot read give
       {"path", "error"} instead.
 
-  {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration"}, ...], "window": 90}
+  {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration", "camera"}, ...], "window": 90}
       Offsets are seconds on the main timeline. Each clip's sound is lined up with the main camera's sound inside
-      offset ± window (GCC-PHAT cross-correlation on 8 kHz mono, 150-3500 Hz).
+      offset ± window (GCC-PHAT cross-correlation on 8 kHz mono, 150-3500 Hz). A camera's clock error found by one clear
+      match is the starting guess for its other clips; when nothing is near the time stamp (a camera set to another
+      time zone, or never set) the clip is searched over the whole main recording, and a weak match that agrees with
+      the camera's other clips is accepted.
       → {"type": "done", "op": "sync", "results": [{"id", "offset", "shift", "confidence", "method"}, ...]}
       method "audio" (offset is the sound's), or "time" (nothing matched: offset is the one given, shift 0).
 
@@ -38,6 +41,11 @@ RATE = 8000                      # Hz: speech and room tone are all the match ne
 BAND = (150.0, 3500.0)           # Hz kept in the correlation
 SEGMENT = 90.0                   # seconds of a clip tried against the main sound
 MIN_Z = 7.0                      # a peak this many standard deviations above the rest counts as a match
+WIDE_Z = 8.0                     # the same over the whole recording (more places for chance to produce a peak)
+LOW_Z = 4.0                      # a weaker peak counts if it agrees with the camera's other clips
+AGREE = 2.0                      # s: how close "agrees" is
+WIDE_TRIES = 3                   # clips per camera searched over the whole recording before giving up on it
+BLOCK = 300.0                    # s of main sound correlated at once
 CACHE_SAMPLES = RATE * 3600 * 2  # decoded main sound kept in memory (two hours)
 
 NO_FILE = "Il-fajl ma nstabx."
@@ -217,6 +225,11 @@ class MainSound:
         self.size += len(data)
         return data
 
+    def span(self):
+        """(first, last) second of the main sound on the timeline."""
+        ends = [off + len(self.clip(p)) / RATE for p, off in self.main]
+        return (min([o for _, o in self.main] or [0.0]), max(ends or [0.0]))
+
     def region(self, t0, t1):
         """Main sound from t0 to t1 seconds on the timeline (silence where no main clip is)."""
         import numpy as np
@@ -234,39 +247,64 @@ class MainSound:
         return out
 
 
-def sync_clip(ffmpeg, sound, c, window, runner):
-    """One clip → {"id", "offset", "shift", "confidence", "method"}."""
+def best_match(sound, clip, a, b):
+    """The best place for `clip` in the main sound between a and b (s on the timeline): (offset, z) or None.
+    A long range is searched in blocks, so memory stays small however long the shoot is."""
+    best = None
+    t = a
+    clip_s = len(clip) / RATE
+    while t < b:
+        region = sound.region(t, min(b, t + BLOCK + clip_s))
+        if region.any():
+            found = gcc_phat(region, clip)
+            if found is not None and (best is None or found[1] > best[1]):
+                best = (t + found[0] / RATE, found[1])
+        t += BLOCK
+    return best
+
+
+def sync_clip(ffmpeg, sound, c, window, runner, prior=0.0, wide=False):
+    """One clip → {"id", "offset", "shift", "confidence", "method"} (+ "cand": the best candidate seen, even if too weak).
+    The clip is looked for around its time stamp (+ `prior`, the clock error already found for its camera) ± window; with
+    `wide` over the whole main recording, for a camera whose clock is minutes or hours off (time zone, never set)."""
     expected = float(c.get("offset") or 0.0)
     duration = float(c.get("duration") or 0.0)
     base = {"id": c.get("id"), "offset": expected, "shift": 0.0, "confidence": 0.0, "method": "time"}
     if not os.path.isfile(c.get("path", "")) or duration < 1.0:
         return base
+    need = WIDE_Z if wide else MIN_Z
     best = None
-    # the start of the clip, and its middle (the start may lie outside what the main camera recorded)
-    for t0 in sorted({0.0, max(0.0, duration / 2 - SEGMENT / 2)}):
+    # the start of the clip, its middle and its end (the start may lie outside what the main camera recorded)
+    for t0 in sorted({0.0, max(0.0, duration / 2 - SEGMENT / 2), max(0.0, duration - SEGMENT)}):
         seg = min(SEGMENT, duration - t0)
         clip = decode(ffmpeg, c["path"], runner, t0, seg)
         if clip is None or len(clip) < RATE * 3:
             continue
-        a = max(0.0, expected + t0 - window)
-        b = expected + t0 + seg + window
-        region = sound.region(a, b)
-        if not region.any():
-            continue
-        found = gcc_phat(region, clip)
+        if wide:
+            a, b = sound.span()
+            a -= t0
+        else:
+            a = max(0.0, expected + prior + t0 - window)
+            b = expected + prior + t0 + seg + window
+        found = best_match(sound, clip, a, b)
         if found is None:
             continue
-        lag, z = found
-        offset = a + lag / RATE - t0
+        offset, z = found[0] - t0, found[1]
         if best is None or z > best[1]:
             best = (offset, z)
-        if z >= MIN_Z:
+        if z >= need:
             break
-    if best and best[1] >= MIN_Z:
-        base.update(offset=round(best[0], 3), shift=round(best[0] - expected, 3), confidence=round(best[1], 1), method="audio")
-    elif best:
+    if best:
+        base["cand"] = {"offset": round(best[0], 3), "z": round(best[1], 1)}
         base["confidence"] = round(best[1], 1)
+    if best and best[1] >= need:
+        base.update(offset=round(best[0], 3), shift=round(best[0] - expected, 3), method="audio")
     return base
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else 0.0
 
 
 def run_sync(job, ffmpeg, runner):
@@ -274,10 +312,33 @@ def run_sync(job, ffmpeg, runner):
     window = float(job.get("window") or 90)
     sound = MainSound(ffmpeg, job.get("main") or [], runner)
     results = []
+    skew = {}      # camera → clock errors (s) found by clear matches
+    wide_tries = {}
     for i, c in enumerate(clips):
         _emit({"type": "status", "message": os.path.basename(c.get("path", ""))})
-        results.append(sync_clip(ffmpeg, sound, c, window, runner))
+        cam = c.get("camera") or ""
+        known = skew.get(cam)
+        r = sync_clip(ffmpeg, sound, c, window, runner, _median(known) if known else 0.0)
+        # not near its time stamp: look through the whole main recording, a few tries per camera
+        if r["method"] != "audio" and not known and wide_tries.get(cam, 0) < WIDE_TRIES:
+            wide_tries[cam] = wide_tries.get(cam, 0) + 1
+            w = sync_clip(ffmpeg, sound, c, window, runner, wide=True)
+            if w["method"] == "audio" or w.get("cand", {}).get("z", 0) > r.get("cand", {}).get("z", 0):
+                r = w
+        if r["method"] == "audio":
+            skew.setdefault(cam, []).append(r["shift"])
+        results.append(r)
         _emit({"type": "progress", "value": int((i + 1) / max(1, len(clips)) * 100)})
+    # a weak match that agrees with what the rest of its camera found is accepted (the clock error is the same all day)
+    for r, c in zip(results, clips):
+        known = skew.get(c.get("camera") or "")
+        cand = r.get("cand")
+        if r["method"] != "audio" and known and cand and cand["z"] >= LOW_Z:
+            exp = float(c.get("offset") or 0.0)
+            if abs((cand["offset"] - exp) - _median(known)) <= AGREE:
+                r.update(offset=cand["offset"], shift=round(cand["offset"] - exp, 3), method="audio")
+    for r in results:
+        r.pop("cand", None)
     return {"type": "done", "op": "sync", "results": results}
 
 

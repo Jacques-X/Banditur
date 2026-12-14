@@ -42,6 +42,7 @@ test('the sync job lists Main at its time offsets and the Secondary clips withou
   const job = O.syncJob(clips);
   assert.deepEqual(job.main.map((m) => m.offset), [0, 600]);
   assert.deepEqual(job.clips.map((c) => [c.id, c.offset]), [['c3', 100], ['c4', 900]]);
+  assert.ok(job.clips.every((c) => typeof c.camera === 'string' && c.camera));
   O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }, { id: 'c4', offset: 900, shift: 0, confidence: 2, method: 'time' }]);
   assert.equal(O.syncJob(clips), null);
 });

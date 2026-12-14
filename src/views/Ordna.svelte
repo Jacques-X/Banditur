@@ -143,7 +143,7 @@
 
   const when = (epoch) => new Date(epoch * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const roleLabel = (r) => ({ main: OR.roleMain, secondary: OR.roleSecondary, broll: OR.roleBroll })[r];
-  const syncText = (c) => (c.role !== 'secondary' ? '' : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncAudio(c.sync.shift) : OR.syncTime);
+  const syncText = (c) => (c.role !== 'secondary' ? '' : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncAudio(c.sync.shift) : c.sync.confidence > 0 ? `${OR.syncTime} (${OR.syncBest(c.sync.confidence)})` : OR.syncTime);
 </script>
 
 <div class="or">

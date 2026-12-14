@@ -96,6 +96,17 @@ class EndToEnd(unittest.TestCase):
                                     {"id": "s", "path": sec, "offset": 9.0, "duration": s["duration"]}, 30, runner)
             self.assertEqual(res["method"], "audio")
             self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
+            # a camera whose clock is an hour off (time zone): nothing near the time stamp, so the whole recording is searched
+            snd = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
+            far = {"id": "s", "path": sec, "offset": 3600.0 + 9.0, "duration": s["duration"], "camera": "B"}
+            self.assertEqual(footage.sync_clip(ff, snd, far, 30, runner)["method"], "time")
+            res = footage.sync_clip(ff, snd, far, 30, runner, wide=True)
+            self.assertEqual(res["method"], "audio")
+            self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
+            # run_sync does both steps by itself
+            out = footage.run_sync({"main": [{"path": main, "offset": 0}], "clips": [far], "window": 30}, ff, runner)
+            self.assertEqual(out["results"][0]["method"], "audio")
+            self.assertAlmostEqual(out["results"][0]["offset"], 12.0, delta=0.1)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
