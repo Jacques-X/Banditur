@@ -208,15 +208,38 @@ export function frameRate(fps) {
   return { num: hit[0], den: hit[1] };
 }
 
-/** The file's own start timecode as a time in the sequence's rational form ("10:23:45:12" at 25 fps → "935262/25s"), or "0s".
- *  Resolve matches a file by its timecode: an asset that says it starts at 0 when the file starts at 10:23:45 is not the file. */
-export function tcStart(c) {
-  const m = /^(\d\d):(\d\d):(\d\d):(\d\d)$/.exec(c.timecode ?? '');
-  if (!m) return '0s';
+/** The file's own start timecode: { frames, num, den, df } at the clip's own rate, or null. A drop-frame code ("10:23:45;12",
+ *  29.97 / 59.94) skips frame numbers 0 and 1 (2 and 4 at 59.94) every minute except each tenth, so frames are counted back. */
+export function tcFrames(c) {
+  const m = /^(\d\d):(\d\d):(\d\d)([:;])(\d\d)$/.exec(c.timecode ?? '');
+  if (!m) return null;
   const { num, den } = frameRate(c.fps);
   const nominal = Math.round(num / den);
-  const frames = ((+m[1] * 3600 + +m[2] * 60 + +m[3]) * nominal) + +m[4];
-  return frames === 0 ? '0s' : `${frames * den}/${num}s`;
+  const h = +m[1], mi = +m[2], sec = +m[3], f = +m[5];
+  let frames = (h * 3600 + mi * 60 + sec) * nominal + f;
+  const df = m[4] === ';' && den === 1001 && nominal % 30 === 0;
+  if (df) { const drop = nominal / 15, total = h * 60 + mi; frames -= drop * (total - Math.floor(total / 10)); }
+  return { frames, num, den, df };
+}
+
+/** The file's start timecode as a time in seconds, "0" when it has none. */
+export function tcSeconds(c) {
+  const t = tcFrames(c);
+  return t ? (t.frames * t.den) / t.num : 0;
+}
+
+/** The same as the rational text FCPXML wants ("10:23:45:12" at 25 fps → "935637/25s"), "0s" when none. Resolve matches a
+ *  file by its timecode: an asset that says it starts at 0 when the file starts at 10:23:45 is not the file. */
+export function tcStart(c) {
+  const t = tcFrames(c);
+  return !t || t.frames === 0 ? '0s' : `${t.frames * t.den}/${t.num}s`;
+}
+
+/** Audio channels of a clip, read from its stream details ("pcm_s24be 4 channels", "aac stereo"); 2 when unknown. */
+export function audioChannels(c) {
+  const d = String(c.detail ?? '');
+  const n = /(\d+) channels/.exec(d);
+  return n ? +n[1] : /\bmono\b/.test(d) ? 1 : 2;
 }
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -226,7 +249,8 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   const { num, den } = frameRate(fmt.fps);
   const frames = (sec) => Math.max(0, Math.round((sec * num) / den));
   const t = (f) => (f === 0 ? '0s' : `${f * den}/${num}s`);
-  const secs = (s) => `${Math.round(s * 1000)}/1000s`;
+  // a file's length in whole frames of its own rate (not milliseconds, which are on no frame grid)
+  const assetDuration = (c) => { const r = frameRate(c.fps); return `${Math.max(1, Math.round((c.duration * r.num) / r.den)) * r.den}/${r.num}s`; };
   const w = fmt.width || 1920, h = fmt.height || 1080;
   const fid = (c) => `${c.width}x${c.height}@${c.fps}`;
   const formats = new Map([[`${w}x${h}@${fmt.fps}`, { id: 'r1', w, h, den, num }]]);
@@ -239,12 +263,13 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
     if (!fr) { const r = frameRate(c.fps); fr = { id: `r${++n}`, w: c.width, h: c.height, den: r.den, num: r.num }; formats.set(fid(c), fr); }
     assets.set(c.id, { id: `r${++n}`, fmt: fr });
   }
-  const fmtXml = [...formats.values()].map((f) => `    <format id="${f.id}" name="FFVideoFormat${f.h}p" frameDuration="${f.den}/${f.num}s" width="${f.w}" height="${f.h}"/>`);
+  const rateName = (f) => ({ 24000: '2398', 24: '24', 25: '25', 30000: '2997', 30: '30', 50: '50', 60000: '5994', 60: '60' })[f.num] ?? '';
+  const fmtXml = [...formats.values()].map((f) => `    <format id="${f.id}" name="FFVideoFormat${f.h}p${rateName(f)}" frameDuration="${f.den}/${f.num}s" width="${f.w}" height="${f.h}"/>`);
   for (const { clip: c } of tl.items) {
     const a = assets.get(c.id);
     if (a.done) continue;
     a.done = true;
-    resources.push(`    <asset id="${a.id}" name="${esc(stem(c.path))}" uid="${esc(c.id)}" src="${esc(fileUrl(c.path))}" start="${tcStart(c)}" duration="${secs(c.duration)}" hasVideo="1"${c.audio ? ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' : ''} format="${a.fmt.id}"/>`);
+    resources.push(`    <asset id="${a.id}" name="${esc(stem(c.path))}" uid="${esc(c.id)}" src="${esc(fileUrl(c.path))}" start="${tcStart(c)}" duration="${assetDuration(c)}" hasVideo="1"${c.audio ? ` hasAudio="1" audioSources="1" audioChannels="${audioChannels(c)}" audioRate="48000"` : ''} format="${a.fmt.id}"/>`);
   }
 
   // Spine: clips that fit one after another (with gaps between); a clip that overlaps an earlier one goes on a lane above it.
@@ -258,13 +283,16 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   }
   const clipXml = (x, extra = '') => {
     const c = x.it.clip, a = assets.get(c.id);
-    return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="${tcStart(c)}" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="NDF"${extra}`;
+    const df = tcFrames(c)?.df ? 'DF' : 'NDF';
+    return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="${tcStart(c)}" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="${df}"${extra}`;
   };
   const body = [];
   let pos = 0;
   for (const s of spine) {
     if (s.at > pos) body.push(`          <gap name="Gap" offset="${t(pos)}" start="0s" duration="${t(s.at - pos)}"/>`);
-    const kids = s.kids.map((k, i) => `\n            ${clipXml({ ...k, at: k.at - s.at }, ` lane="${i + 1}"`)}/>`).join('');
+    // an anchored clip's offset is in its parent's own time, which starts at the parent's source timecode
+    const base = Math.round((tcSeconds(s.it.clip) * num) / den);
+    const kids = s.kids.map((k, i) => `\n            ${clipXml({ ...k, at: base + k.at - s.at }, ` lane="${i + 1}"`)}/>`).join('');
     body.push(`          ${clipXml({ ...s, at: s.at }, '')}${kids ? `>${kids}\n          </asset-clip>` : '/>'}`);
     pos = s.at + s.dur;
   }

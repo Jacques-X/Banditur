@@ -150,9 +150,9 @@ def parse_info(info, mtime=None):
     am = re.search(r"Audio:\s*([A-Za-z0-9_]+).*?,\s*(\d+) Hz,\s*([^,]+)", aline)
     if am:
         detail.append(f"{am.group(1)} {am.group(3).strip()}")  # "pcm_s24be 4 channels"
-    tm = re.search(r"^\s*timecode\s*:\s*(\d\d):(\d\d):(\d\d)[:;](\d\d)\s*$", info, re.M | re.I)
+    tm = re.search(r"^\s*timecode\s*:\s*(\d\d):(\d\d):(\d\d)([:;]\d\d)\s*$", info, re.M | re.I)
     return {
-        "timecode": f"{tm.group(1)}:{tm.group(2)}:{tm.group(3)}:{tm.group(4)}" if tm else "",
+        "timecode": f"{tm.group(1)}:{tm.group(2)}:{tm.group(3)}{tm.group(4)}" if tm else "",
         "detail": "|".join(detail),
         "duration": duration,
         "start": start,
