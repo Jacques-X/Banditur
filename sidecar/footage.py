@@ -474,6 +474,16 @@ def run_sync(job, ffmpeg, runner):
             exp = float(c.get("offset") or 0.0)
             if abs((cand["offset"] - exp) - _median(known)) <= AGREE:
                 r.update(offset=cand["offset"], shift=round(cand["offset"] - exp, 3), method="audio")
+    # a clip too short or too quiet to match (a few seconds) still gets its camera's clock error, once at least two clips
+    # of that camera agree on it; without it the clip would sit where the wrong clock puts it
+    for r, c in zip(results, clips):
+        known = skew.get(c.get("camera") or "")
+        if r["method"] == "audio" or not known or len(known) < 2:
+            continue
+        med = _median(known)
+        if sum(1 for k in known if abs(k - med) <= AGREE) * 2 > len(known):
+            exp = float(c.get("offset") or 0.0)
+            r.update(offset=round(exp + med, 3), shift=round(med, 3), method="clock")
     for r in results:
         r.pop("cand", None)
     return {"type": "done", "op": "sync", "results": results}

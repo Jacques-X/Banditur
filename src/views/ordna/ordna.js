@@ -106,7 +106,7 @@ export function classify(clips) {
 
 /** Where a clip sits on the main timeline (s, may be negative before sync is shifted): the sound match if there is one, else its time stamp. */
 export function offsetOf(c, t0) {
-  return c.sync?.method === 'audio' ? c.sync.offset : c.start - t0;
+  return c.sync?.method === 'audio' || c.sync?.method === 'clock' ? c.sync.offset : c.start - t0;
 }
 
 /** Where each Main clip sits (s from the first one's start): its time stamp, except that a clip starting within SNAP of
@@ -153,7 +153,7 @@ export function applySync(clips, results) {
       c.tried = true;
       if (r.method === 'audio') { c.role = 'secondary'; c.auto = true; } else continue;
     }
-    if (c) c.sync = { method: r.method === 'audio' ? 'audio' : 'time', offset: Number(r.offset) || 0, shift: Number(r.shift) || 0, confidence: Number(r.confidence) || 0 };
+    if (c) c.sync = { method: r.method === 'audio' || r.method === 'clock' ? r.method : 'time', offset: Number(r.offset) || 0, shift: Number(r.shift) || 0, confidence: Number(r.confidence) || 0 };
   }
 }
 

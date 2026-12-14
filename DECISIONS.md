@@ -1222,3 +1222,10 @@ Measured on 2.7.4: the Release workflow took about 20 minutes (Windows build 16.
 - **Rust tests in their own job.** In the release they run beside the builds, not in front of the Windows build; *publish* still needs them. (The first idea, skipping them and checking that CI was green, was dropped: releases are tagged before CI finishes when the Mac runner queue is long, so a gate would either wait or trust an unfinished run.)
 - **Engine Python environment cached** (`venv`, keyed by the requirements and setup scripts; the setup script still repairs a bad one).
 - **Not done:** uploading the Mac files early (the merge step needs both packs, so publishing cannot start sooner without restructuring it), and a self-hosted Mac runner (declined: a public repo plus a personal Mac, and the Mac must be awake).
+
+## 2026-12-14 — Ordna: short clips follow their camera's clock error; a failed sound match is no longer silent
+
+Jacques's real run (A7R V Main, FX3 Secondary, 110 Secondary clips) came back with every clip at `sync -`: no sound result had been applied, so every Secondary clip sat by its camera's time stamp, which is wrong when the clocks differ. A test at that scale (5450 s Main with PCM sound, 80 clips, a camera one hour off) matched all 40 real clips, so the matching itself works; what was missing was visibility. Clips of 3–5 s (many in his run) are too short to match at all.
+- **Clock error for clips that cannot match.** After the run, a clip with no sound match gets its camera's clock error (method `clock`) when at least two clips of that camera matched and most of them agree within 2 s. Without it these clips stayed on the wrong clock.
+- **No silent failure.** If the sound match ends in an error or is stopped, a warning stays on the page with a retry button (a toast alone is easy to miss), and Export asks first when any Secondary clip still has no result.
+- Not done: results are only applied when the whole run ends, so a cancelled long run loses its matches.
