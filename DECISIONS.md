@@ -1163,3 +1163,9 @@ Found when a second Mac, which already had Banditur, got 2.7.1 by downloading `B
 - **Cause.** The app serves the newest interface installed in `<components>/ui/` instead of the one embedded in it, and the update check compares versions against the *app's* number, so a hand-installed newer app was "up to date" while an older installed interface kept being served. The release itself was right: all 45 interface files embedded in 2.7.1's `Banditur.app.zip` match `ui.zip`.
 - **Fix.** At launch, an installed interface is skipped when the release recorded in `pieces.json` is older than the running app (or unknown): the embedded one is served. An interface-only update newer than the app core still wins, and `build:local` and updates keep `pieces.json` current.
 - **Workaround for an affected Mac (before the fix ships).** Quit Banditur, delete the folder `~/Library/Application Support/app.banditur.desktop/components/ui/`, reopen: the embedded interface of the installed app shows.
+
+## 2026-12-14 — The same release also brings an engine that is not its own
+
+After the stale-interface fix, the second Mac opened Ordna and was told to update the engine, but Settings → Aġġornamenti said it was up to date: for the app's own version it only offered a *missing* engine, never an older one left in the components folder.
+- **Change.** With the same version, the engine alone is offered when it is missing or when its fingerprint differs from the release's (or was never recorded). An engine already recorded as this release's brings nothing.
+- **Wording.** "Aġġorna l-engine" messages (Isfond, Awdjo, Ordna) now point to Settings → Aġġornamenti (the Komponenti list only shows status; there is no "Components" section).

@@ -125,7 +125,7 @@ An interface installed by an earlier update is not served once a newer app is in
 The Mac app is only **ad-hoc signed** (no Apple Developer account); updates are downloaded by the app itself, so macOS does
 not quarantine them. The Windows installer is **unsigned**: the first manual install shows SmartScreen's "unknown publisher" warning (More info → Run anyway); updates made by the app itself do not. The first install of a new Mac is still the manual one (Install & Run above, or a downloaded
 `Banditur.app.zip` from the Releases page, with Control-click → Open the first time; on Windows the `Banditur-setup-windows-x86_64.exe` from the same page). An app installed that way has no
-transcription engine yet: Settings → Aġġornamenti offers the engine alone from the same release (no restart), and the Maltese
+transcription engine yet (or one left from an older release, which lacks the newer commands): Settings → Aġġornamenti offers the engine alone from the same release (no restart), and the Maltese
 and Awdjo models download from Settings → Komponenti (or the button in Traskrittura / Awdjo).
 
 **Models are not part of an update.** The Maltese transcription model (Mac 837 MB MLX, Windows a CTranslate2 version) and Awdjo's NVIDIA RE-USE model (39 MB, MLX on the Mac, ONNX on Windows) are
