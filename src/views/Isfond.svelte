@@ -10,7 +10,7 @@
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify, allowFolder } from '../lib/tauri.js';
   import { ISF, friendlyError } from '../strings.js';
   import * as Q from './isfond/isfond.js';
-  import { matteOk } from '../lib/capabilities.svelte.js';
+  import { matteOk, caps, refreshCapabilities } from '../lib/capabilities.svelte.js';
 
   let { active } = $props();
   const uuid = () => crypto.randomUUID();
@@ -184,6 +184,8 @@
       <Icon name="camera" size={36} />
       <strong>{ISF.unavailable}</strong>
       <span class="muted small">{ISF.unavailableHint}</span>
+      {#if caps.value?.detail}<code class="small muted why">{caps.value.detail}</code>{/if}
+      <button class="btn sm" type="button" onclick={refreshCapabilities}>{ISF.askAgain}</button>
     </div>
   {:else}
   <div class="wrap scroll">
@@ -274,6 +276,7 @@
 <style>
   .gone { flex: 1; }
   .gone :global(svg) { color: var(--muted); }
+  .why { max-width: 560px; text-align: center; word-break: break-word; user-select: text; }
   .isf { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 32px 40px 28px; overflow-y: auto; }
   .wrap > * { width: min(860px, 100%); }

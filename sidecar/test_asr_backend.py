@@ -162,7 +162,7 @@ class CapabilitiesTests(unittest.TestCase):
     def test_shape(self):
         for platform in ("darwin", "win32", "linux"):
             caps = asr_backend.capabilities(platform, {})
-            self.assertEqual(set(caps), {"asr", "device", "awdjo", "matte"})
+            self.assertEqual(set(caps), {"asr", "device", "awdjo", "matte", "onnx_error"})
             self.assertIn(caps["asr"], ("mlx", "ct2"))
             self.assertIn(caps["device"], ("metal", "cuda", "cpu"))
             self.assertIsInstance(caps["awdjo"], bool)
@@ -195,7 +195,7 @@ class CapabilitiesTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         lines = res.stdout.splitlines()
         self.assertEqual(len(lines), 1)
-        self.assertEqual(set(json.loads(lines[0])), {"asr", "device", "awdjo", "matte"})
+        self.assertEqual(set(json.loads(lines[0])), {"asr", "device", "awdjo", "matte", "onnx_error"})
 
 
 class patched_modules:

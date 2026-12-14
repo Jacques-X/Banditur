@@ -370,6 +370,16 @@ def _importable(name: str) -> bool:
         return False
 
 
+def _import_error(name: str) -> str:
+    """Why `name` cannot be imported ('' when it can): shown on the screens that are greyed out, so a missing
+    Visual C++ runtime or a broken DLL is visible instead of a bare "not available"."""
+    try:
+        __import__(name)
+        return ""
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}".replace("\n", " ")[:300]
+
+
 def capabilities(platform: str = None, env=None) -> dict:
     """{"asr","device","awdjo","matte"}: what this engine can do on this machine. No model is loaded."""
     platform = platform or sys.platform
@@ -391,4 +401,5 @@ def capabilities(platform: str = None, env=None) -> dict:
     else:
         # Awdjo on Windows is the ONNX port (sidecar/reuse_onnx/); false until that module exists.
         awdjo = ort and _importable("reuse_onnx")
-    return {"asr": asr, "device": device, "awdjo": bool(awdjo), "matte": bool(ort)}
+    return {"asr": asr, "device": device, "awdjo": bool(awdjo), "matte": bool(ort),
+            "onnx_error": "" if ort else _import_error("onnxruntime")}
