@@ -41,8 +41,11 @@ test('the sync job lists Main at its time offsets and the Secondary clips withou
   const clips = pile(); O.classify(clips);
   const job = O.syncJob(clips);
   assert.deepEqual(job.main.map((m) => m.offset), [0, 600]);
-  assert.deepEqual(job.clips.map((c) => [c.id, c.offset]), [['c3', 100], ['c4', 900]]);
+  assert.deepEqual(job.clips.map((c) => [c.id, c.offset]), [['c3', 100], ['c4', 900], ['c5', 19000]]);   // c5: another camera's B-roll, searched in case its clock is far off
+  assert.ok(job.clips.every((c) => typeof c.camera === 'string' && c.camera));
   O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }, { id: 'c4', offset: 900, shift: 0, confidence: 2, method: 'time' }]);
+  assert.equal(O.syncJob(clips)?.clips.length, 1);     // only the B-roll candidate is left
+  O.applySync(clips, [{ id: 'c5', offset: 19000, shift: 0, confidence: 3, method: 'time' }]);
   assert.equal(O.syncJob(clips), null);
 });
 
@@ -99,3 +102,42 @@ test('exportFiles skips empty timelines', () => {
 });
 
 test('clock formats seconds', () => { assert.equal(O.clock(125), '2:05'); assert.equal(O.clock(3725), '1:02:05'); });
+
+test('a camera whose clock is hours off: its B-roll is searched, and becomes Secondary where its sound is found', () => {
+  const clips = pile(); O.classify(clips);
+  O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }, { id: 'c4', offset: 900, shift: 0, confidence: 2, method: 'time' }]);
+  O.applySync(clips, [{ id: 'c5', offset: 400, shift: -18600, confidence: 14, method: 'audio' }]);
+  assert.equal(clips[5].role, 'secondary');
+  assert.equal(clips[5].sync.offset, 400);
+  O.classify(clips);                                   // more footage is added later: the found clip stays
+  assert.equal(clips[5].role, 'secondary');
+  assert.equal(clips[5].sync.offset, 400);
+  const other = pile(); O.classify(other);
+  O.applySync(other, [{ id: 'c5', offset: 19000, shift: 0, confidence: 3, method: 'time' }]);
+  assert.equal(other[5].role, 'broll');                // nothing found: stays B-roll, is not searched again
+  assert.ok(!O.syncJob(other)?.clips.some((c) => c.id === 'c5'));
+});
+
+test('Main files that follow each other within a second or two are placed back to back; a real gap stays', () => {
+  const clips = mk([raw('/x/A1.mp4', 100, 600), raw('/x/A2.mp4', 699, 600), raw('/x/A3.mp4', 1302, 60)]);
+  const p = O.mainPlacement(clips);
+  assert.deepEqual([p.get('c0'), p.get('c1'), p.get('c2')], [0, 600, 1202]);   // c1 snaps (599 → 600), c2 is 2 s after c1's end: a real gap
+});
+
+test('a role chosen by hand survives adding more footage', () => {
+  const clips = pile(); O.classify(clips);
+  clips[2].role = 'secondary'; clips[2].manual = true;
+  O.classify(clips);
+  assert.equal(clips[2].role, 'secondary');
+});
+
+test('two Sony cameras that both name clips C0001 and shoot 4K 25p are told apart by model/serial and stream details', () => {
+  const sony = { width: 3840, height: 2160, fps: 25, codec: 'h264' };
+  const a = mk([raw('/x/fx3/C0001.MP4', 0, 300, { ...sony, model: 'ILME-FX3 #111', detail: 'High 4:2:2 Intra|yuv422p10le|pcm_s24be 4 channels' }),
+                raw('/x/a7/C0001.MP4', 10, 60, { ...sony, model: 'ILCE-7RM4 #222', detail: 'High|yuv420p|pcm_s16be stereo' }),
+                raw('/x/a7/C0002.MP4', 100, 60, { ...sony, model: 'ILCE-7RM4 #222', detail: 'High|yuv420p|pcm_s16be stereo' })]);
+  assert.notEqual(O.signature(a[0]), O.signature(a[1]));
+  assert.equal(O.signature(a[1]), O.signature(a[2]));
+  O.classify(a);
+  assert.deepEqual(a.map((c) => c.role), ['main', 'secondary', 'secondary']);
+});

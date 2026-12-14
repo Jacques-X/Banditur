@@ -14,6 +14,8 @@ export const SPAN_SLACK = 120;
 /** A clip must lie at least this much (share of its own length) inside the main recording to be Secondary. */
 export const MIN_OVERLAP = 0.5;
 export const SYNC_WINDOW = 90;
+/** Main clips whose time stamps put them this close (s) to the end of the clip before are placed exactly after it. */
+export const SNAP = 1.5;
 
 export const isVideo = (p) => VIDEO_EXT.includes(ext(p));
 
@@ -34,15 +36,17 @@ export function clipFrom(raw, id) {
   return {
     id, path: raw.path, name: basename(raw.path),
     duration: Number(raw.duration) || 0, start: Number(raw.start) || 0, startSource: raw.start_source === 'metadata' ? 'metadata' : 'file',
-    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '',
+    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '', detail: raw.detail || '',
     role: 'broll', sync: null,
   };
 }
 
-/** What identifies one camera: the file-name letters (C0001 → "C", IMG_1 → "IMG_"), picture format, codec and model. */
+/** What identifies one camera: the file-name letters (C0001 → "C", IMG_1 → "IMG_"), picture format, codec, model (with
+ *  the serial number when a Sony sidecar gives it) and the stream details (profile, pixel format, sound format): two Sony
+ *  cameras both name their clips C0001 and may both shoot 4K 25p. */
 export function signature(c) {
   const letters = /^[A-Za-z_]+/.exec(stem(c.path))?.[0].toUpperCase() ?? '';
-  return [letters, `${c.width}x${c.height}`, Math.round(c.fps * 100) / 100, c.codec, c.model].join('|');
+  return [letters, `${c.width}x${c.height}`, Math.round(c.fps * 100) / 100, c.codec, c.model, c.detail ?? ''].join('|');
 }
 
 const endOf = (c) => c.start + c.duration;
@@ -76,8 +80,9 @@ export function classify(clips) {
   const from = chain.length ? Math.min(...chain.map((c) => c.start)) - SPAN_SLACK : 0;
   const to = chain.length ? Math.max(...chain.map(endOf)) + SPAN_SLACK : 0;
   for (const c of ok) {
+    if (mainIds.has(c.id)) { c.role = 'main'; c.sync = null; continue; }
+    if (c.manual || c.auto) continue;   // the user's choice, or a clip found by its sound, stays when more footage is added
     c.sync = null;
-    if (mainIds.has(c.id)) { c.role = 'main'; continue; }
     const inside = Math.min(endOf(c), to) - Math.max(c.start, from);
     c.role = chain.length && signature(c) !== mainSig && inside >= c.duration * MIN_OVERLAP ? 'secondary' : 'broll';
   }
@@ -89,17 +94,38 @@ export function offsetOf(c, t0) {
   return c.sync?.method === 'audio' ? c.sync.offset : c.start - t0;
 }
 
-/** The sync job for the engine: Main clips at their time-stamp offsets, and the Secondary clips that have no answer yet. */
+/** Where each Main clip sits (s from the first one's start): its time stamp, except that a clip starting within SNAP of
+ *  the end of the one before it follows it exactly (time stamps are whole seconds; a camera's file splits must not overlap). */
+export function mainPlacement(main) {
+  const sorted = [...main].sort((a, b) => a.start - b.start);
+  const at = new Map();
+  let end = null;
+  for (const c of sorted) {
+    const raw = c.start - sorted[0].start;
+    const here = end !== null && Math.abs(raw - end) <= SNAP ? end : raw;
+    at.set(c.id, here);
+    end = here + c.duration;
+  }
+  return at;
+}
+
+/** The sync job for the engine: Main clips where they sit, the Secondary clips that have no answer yet, and the B-roll
+ *  clips of other cameras that were not tried (a camera whose clock is hours off lands in B-roll by its time stamp;
+ *  if its sound is found in Main it becomes Secondary). */
 export function syncJob(clips) {
   const main = clips.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
   if (!main.length) return null;
   const t0 = main[0].start;
+  const mainSig = signature(main[0]);
   const todo = clips.filter((c) => c.role === 'secondary' && c.audio && !c.sync);
-  if (!todo.length || !main.some((m) => m.audio)) return null;
+  const maybe = clips.filter((c) => c.role === 'broll' && c.audio && !c.error && !c.tried && !c.manual && signature(c) !== mainSig);
+  if (!(todo.length || maybe.length) || !main.some((m) => m.audio)) return null;
+  const place = mainPlacement(main);
+  const item = (c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration, camera: signature(c) });
   return {
     op: 'sync', window: SYNC_WINDOW,
-    main: main.filter((m) => m.audio).map((m) => ({ path: m.path, offset: m.start - t0 })),
-    clips: todo.map((c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration })),
+    main: main.filter((m) => m.audio).map((m) => ({ path: m.path, offset: place.get(m.id) })),
+    clips: [...todo.map(item), ...maybe.map(item)],
   };
 }
 
@@ -108,6 +134,10 @@ export function applySync(clips, results) {
   const byId = new Map(clips.map((c) => [c.id, c]));
   for (const r of results ?? []) {
     const c = byId.get(r.id);
+    if (c && c.role === 'broll') {   // an other camera's B-roll clip that was searched for in Main's sound
+      c.tried = true;
+      if (r.method === 'audio') { c.role = 'secondary'; c.auto = true; } else continue;
+    }
     if (c) c.sync = { method: r.method === 'audio' ? 'audio' : 'time', offset: Number(r.offset) || 0, shift: Number(r.shift) || 0, confidence: Number(r.confidence) || 0 };
   }
 }
@@ -130,7 +160,8 @@ export function timelines(clips) {
   const main = ok.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
   const sec = ok.filter((c) => c.role === 'secondary');
   const t0 = main[0]?.start ?? Math.min(...sec.map((c) => c.start), 0);
-  const placed = (list) => list.map((clip) => ({ clip, at: offsetOf(clip, t0) }));
+  const place = mainPlacement(main);
+  const placed = (list) => list.map((clip) => ({ clip, at: clip.role === 'main' ? place.get(clip.id) : offsetOf(clip, t0) }));
   let m = placed(main), s = placed(sec).sort((a, b) => a.at - b.at);
   const lead = Math.min(0, ...m.map((x) => x.at), ...s.map((x) => x.at));
   m = m.map((x) => ({ ...x, at: x.at - lead }));

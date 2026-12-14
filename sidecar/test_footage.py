@@ -45,6 +45,27 @@ class ParseTests(unittest.TestCase):
         info = INFO.replace("2026-12-07T10:23:45.000000Z", "1970-01-01T00:00:00.000000Z")
         self.assertEqual(footage.parse_info(info, mtime=2000.0)["start_source"], "file")
 
+    def test_stream_details_tell_two_cameras_of_one_make_apart(self):
+        a = footage.parse_info(INFO)["detail"]
+        b = footage.parse_info(INFO.replace("h264 (High), yuv420p", "h264 (High 4:2:2 Intra), yuv422p10le").replace("aac (LC), 48000 Hz, stereo", "pcm_s24be (in24 / 0x34326E69), 48000 Hz, 4 channels"))["detail"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, "High|yuv420p|aac stereo")
+
+    def test_sony_sidecar_gives_the_model_serial_and_start_with_its_time_zone(self):
+        d = tempfile.mkdtemp()
+        try:
+            open(os.path.join(d, "C0007.MP4"), "wb").close()
+            with open(os.path.join(d, "C0007M01.XML"), "w") as f:
+                f.write('<?xml version="1.0"?><NonRealTimeMeta xmlns="urn:schemas-professionalDisc:nonRealTimeMeta:ver.2.00">'
+                        '<Duration value="7500"/><CreationDate value="2026-12-07T20:23:45+01:00"/>'
+                        '<Device manufacturer="Sony" modelName="ILME-FX3" serialNo="1234567"/></NonRealTimeMeta>')
+            side = footage.sony_sidecar(os.path.join(d, "C0007.MP4"))
+            self.assertEqual(side["model"], "ILME-FX3 #1234567")
+            self.assertEqual(side["start"], footage._iso_epoch("2026-12-07T19:23:45Z"))
+            self.assertEqual(footage.sony_sidecar(os.path.join(d, "C0008.MP4")), {})
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_no_audio(self):
         self.assertFalse(footage.parse_info(INFO.replace("Audio:", "Data:"))["audio"])
 
@@ -96,6 +117,82 @@ class EndToEnd(unittest.TestCase):
                                     {"id": "s", "path": sec, "offset": 9.0, "duration": s["duration"]}, 30, runner)
             self.assertEqual(res["method"], "audio")
             self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
+            # a camera whose clock is an hour off (time zone): nothing near the time stamp, so the whole recording is searched
+            snd = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
+            far = {"id": "s", "path": sec, "offset": 3600.0 + 9.0, "duration": s["duration"], "camera": "B"}
+            self.assertEqual(footage.sync_clip(ff, snd, far, 30, runner)["method"], "time")
+            res = footage.sync_clip(ff, snd, far, 30, runner, wide=True)
+            self.assertEqual(res["method"], "audio")
+            self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
+            # run_sync does both steps by itself
+            out = footage.run_sync({"main": [{"path": main, "offset": 0}], "clips": [far], "window": 30}, ff, runner)
+            self.assertEqual(out["results"][0]["method"], "audio")
+            self.assertAlmostEqual(out["results"][0]["offset"], 12.0, delta=0.1)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _band_music(rng, sec):
+    """Notes: bursts in six bands at random times, so the loudness over time has a pattern (as in real music)."""
+    n = footage.RATE * sec
+    f = np.fft.rfftfreq(n, 1 / footage.RATE)
+    out = np.zeros(n)
+    for lo, hi in zip([150, 300, 600, 1200, 2000], [300, 600, 1200, 2000, 3500]):
+        w = np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * ((f >= lo) & (f < hi)), n)
+        ev = np.zeros(n)
+        ev[rng.integers(0, n, sec * 3)] = rng.random(sec * 3) * 3
+        k = np.exp(-np.arange(int(footage.RATE * 0.25)) / (footage.RATE * 0.07))
+        out += w * np.convolve(ev, k, "same")[:n]
+    return out
+
+
+def _room(rng, x, seconds):
+    n = int(footage.RATE * seconds)
+    ir = rng.standard_normal(n) * np.exp(-np.arange(n) / (n / 5))
+    ir[0] = 1
+    m = 1 << int(np.ceil(np.log2(len(x) + n)))
+    return np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(ir, m), m)[: len(x)]
+
+
+@unittest.skipUnless(_ffmpeg(), "ffmpeg not found")
+class ConcertHall(unittest.TestCase):
+    """A camera on a tripod and a gimbal camera that walks about: different level, echo and a delay that keeps changing."""
+
+    def test_moving_camera_is_matched(self):
+        ff = _ffmpeg()
+        d = tempfile.mkdtemp()
+        try:
+            rng = np.random.default_rng(11)
+            R = footage.RATE
+            src = _band_music(rng, 200)
+            hall = _room(rng, src, 0.6)
+            main_pcm = hall + 0.3 * hall.std() * rng.standard_normal(len(hall))
+            t = np.arange(R * 70) / R
+            pos = (60 + t - (0.02 + 0.003 * t)) * R              # 3 ms of delay more every second: a walking camera
+            moving = _room(rng, np.interp(pos, np.arange(len(src)), src), 1.2) * 0.2
+            moving += 0.8 * moving.std() * rng.standard_normal(len(moving))
+
+            def make(name, pcm):
+                pcm = (pcm / np.abs(pcm).max() * 20000).astype(np.int16)
+                raw = os.path.join(d, name + ".raw")
+                pcm.tofile(raw)
+                out = os.path.join(d, name + ".mp4")
+                subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s=160x90:r=25:d={len(pcm) / R}",
+                                "-f", "s16le", "-ar", str(R), "-ac", "1", "-i", raw, "-shortest", "-c:v", "libx264", "-c:a", "aac", out], check=True)
+                return out
+
+            main = make("main", main_pcm)
+            sec = make("sec", moving)
+            runner = footage.Runner()
+            sound = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
+            clip = {"id": "s", "path": sec, "offset": 60 + 25, "duration": 70.0}      # its clock is 25 s late
+            res = footage.sync_clip(ff, sound, clip, 90, runner)
+            self.assertEqual(res["method"], "audio", res)
+            self.assertAlmostEqual(res["offset"], 60 - 0.02, delta=0.35)
+            # a clip of other music is not matched
+            other = make("other", _room(rng, _band_music(rng, 70), 0.6))
+            res = footage.sync_clip(ff, sound, {"id": "o", "path": other, "offset": 60, "duration": 70.0}, 90, runner)
+            self.assertEqual(res["method"], "time", res)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

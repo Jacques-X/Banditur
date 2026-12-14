@@ -665,6 +665,7 @@ export const OR = {
   length:       (len) => `${len}`,
   syncAudio:    (s) => `ħoss ✓ ${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} s`,
   syncTime:     'ħin tal-kamera',
+  syncBest:     (z) => `l-aqwa tqabbil ${z.toFixed(1)}, meħtieġ 8`,
   syncNone:     'bla ħoss',
   syncWait:     'jistenna',
   resync:       'Qabbel il-ħoss mill-ġdid',
