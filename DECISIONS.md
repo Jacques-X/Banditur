@@ -1096,6 +1096,12 @@ Decided with Jacques ("a small divider" between To-do and the other views; "crea
 - **To-do** is its own button after a divider, not one of the calendar views. **Post** and **Poste issa** sit at the right of the header on every tab; *Avveniment* moved to the filter row.
 - **Poste issa = create and publish now.** It opens a new post (today); once caption, file and platform are set, its *Poste issa* action saves the post and sends a `when: 'now'` request. No server yet, so `submitSchedule` refuses and the post stays saved (unpublished). Trade-off: a visible button that cannot yet publish, kept so the flow and the request shape are ready.
 
+## 2026-12-07 — A kampanja is a category, not a bar across the calendar
+
+Decided with Jacques ("I don't want a kampanja bar to show up across the kalendar, it's a way to categorise"). **Supersedes** the campaign bands in the month view from the 2026-10 campaign work.
+- The month view no longer draws campaign bands. A campaign still colours its posts and events, the header filter still narrows to it, and its page, side-panel list and the *Kampanji* tab are unchanged. The run's *Mill-* / *Sa* dates stay (they drive the weekly target, the orange empty-day dot and the *Kampanji* tab); nothing was dropped from the data.
+- Open question for Jacques: whether the *Kampanji* tab should also lose its bars (it is the planning view, so it was left).
+
 ## 2026-12-07 — Delta engine updates: fetch changed files by byte range out of the one engine zip
 
 Decided with Jacques ("I want it in the app").
@@ -1118,3 +1124,35 @@ Decided with Jacques ("a page where I can dump a lot of footage and have it matc
 - **Main and Secondary share a start**, so importing both lines them up; B-roll is cut back to back in shooting order. Clips are referenced where they are, never copied; the files go to a folder the user picks and never over an existing file.
 - **Measure in Python, decide in JavaScript.** The sidecar only reads (`ffmpeg -i` report, decoded sound); the rules, placement and XML are pure and tested without ffmpeg, and a role change needs no engine call except a new sync.
 - **Trade-offs.** The sorting is heuristic (the selector is the safety net); only a clip's first 90 s and its middle are matched; the whole main sound of a long shoot is decoded once per run (kept up to two hours in memory); no ffprobe, so metadata comes from parsing ffmpeg's text. Unchanged: no version bump here (RELEASE.md).
+## 2026-12-07 — Warm Charcoal palette (dark and light neutrals)
+
+Decided with Jacques, who disliked the cool grey-black dark mode; he picked option A of three (warm charcoal, midnight navy, wine) from a side-by-side of Home and Kalendarju.
+- **Neutrals warmed in both themes.** Dark is warm brown-grey (`--bg` `#1B1917`, cards `#211F1C`); light gets a faint warm paper tint (`--bg` `#FFFDFB`). Dark accent text is a softer rose (`#F0899F`, filled buttons `#A3173F`).
+- **Unchanged:** the brand red in light (`#830026`), the white-on-accent button text, campaign colours (fixed picker, same on every background) and the status hues, which were only retuned per background. Dark contrast stays WCAG AA (body 14.5:1, muted 6.9:1, accent text 7.3:1, white on filled buttons 7.6:1).
+- **Supersedes** the dark values in the 2026-11-29 entry (`#E5728E`, `#9E1239`). Everything is in `src/styles/tokens.css`; the Settings theme swatches follow it. The Murtali video stage stays neutral black on purpose.
+- **App-wide.** Dark-only hard-coded greys were warmed to match (active tab and segmented control `#3A3631`, subtitle timeline ticks and wave, Gantt bar, the neutral colour of items without a campaign `#8A8379`); toast dots and the video stage use the tokens (`--ok`, `--warn`, `--danger`, `--stage`). Colours on video overlays, subtitle previews and white-on-colour chips stay as they were.
+
+## 2026-12-07 — Anything server-related ships in 3.0.0; 2.x stays local-only
+
+Decided with Jacques while closing 2.7.0.
+- **What.** Every feature that needs a server, including the `backend` branch's Website and Screen pages and anything built on `backend/`, is held for **3.0.0**. The 2.x line stays fully local (no account, no hosted service), as since 2.2.0.
+- **Why.** A server changes what the app is (hosting, accounts, privacy, running costs), so it gets a major version rather than arriving piecemeal in a minor release.
+- **Consequence.** `backend/` stays a reference folder and is not released (2026-11-27); 2.7.0 contains no server-related UI.
+
+## 2026-12-08 — Hover peeks again; the name still opens the home page
+
+Decided with Jacques, who wanted the bar to expand on hover as well. A name hovered for 120 ms opens its section (the one you are in folds), the layout changes at once like every other change, and the bar goes back to where you are 250 ms after the pointer leaves it. Pressing a name opens the section home page as before. This brings back hover, but not the pinned and folded states or the per-frame anchoring that made the first version unpredictable: one `peek` value, two short timers.
+
+## 2026-12-08 — The bar's slide is slower and runs in the browser
+
+Decided with Jacques, who found the hover animation too fast, clipping and jolting. The layout used to change at once with only a 160 ms fade, so names jumped; now the section that opens grows and the one that folds shrinks over 380 ms on one easing, and the pill's shift is animated on the same clock, which keeps the hovered name exactly still (checked frame by frame). One font weight for all names, shadow room around the pages and `prefers-reduced-motion` (no animation) remove the other jolts. Supersedes the "layout changes at once" part of the 2026-12-07 entry above.
+
+## 2026-12-09 — Isfond: remove the backdrop but keep the dust (ISNet + a colour pass)
+
+Asked by Jacques for product shots of cannoli on red, where a normal background remover deletes the sugar and specks around the pastry.
+- **Two passes combined with `max`.** ISNet gives the subject; a colour pass against the backdrop colour keeps everything else that differs from it. The colour pass measures the backdrop as a field (median per cell of what the network calls background) rather than one colour, so vignettes and cast shadows count as backdrop and only specks stand out. Dust alpha is the share of white mixed into the backdrop (colour white), so faint specks are semi-transparent and dark backdrop texture is never kept. (First version used distance from the backdrop in any direction and a median field; on Jacques's real cannoli photo that kept dark-red halos and a dark-red patch under the floor sugar, so the field became the dark end of each cell and dust became white-share only; the subject also gets a gate so backdrop-coloured gaps stay clear.) *Trab* (0–100) moves the threshold; 0 is the subject only.
+- **Model: `isnet-general-use`** (Apache-2.0, 179 MB, 1024²), through the onnxruntime the engine already bundles. Why not others: `u2net_human_seg` (already bundled) finds people only; BiRefNet and RMBG-2.0 cut finer edges but are four to five times larger and much slower on CPU, and RMBG's licence is non-commercial. The model is downloaded on first use by the engine (like the person cut-out) rather than through `models.json`; revisit with a published `models-vN` copy if the rembg release URL ever goes away.
+- **Preview and save are separate.** The preview is small and disposable (app cache, named by Rust); saving writes a full-size new PNG next to the original and never overwrites. The network's answer is cached per photo so the slider only redoes the colour pass.
+- **No Pillow or OpenCV.** ffmpeg (already bundled) decodes and writes the PNG and numpy does the rest, so the engine does not grow. EXIF orientation is read by a small parser.
+- **Limits accepted.** One plain backdrop only; dust bigger than about 1/60 of the photo's width counts as backdrop; thresholds are starting values chosen on synthetic pictures and need tuning on real shots. A backdrop colour picker was left out until the automatic estimate proves insufficient.
+

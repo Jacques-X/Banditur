@@ -41,7 +41,7 @@ export const slotsFor = (profileId) => store.list(profileId).slots;
 export const todosForProfile = (profileId) => store.list(profileId).todos;
 
 /** An event's colour is its campaign's; no campaign, neutral grey. */
-export const eventColor = (event) => campaignOf(event.campaign)?.color || '#7B808A';
+export const eventColor = (event) => campaignOf(event.campaign)?.color || '#8A8379';
 
 /** [from, to) days the view needs (month view includes the grey days around the month). */
 export function rangeFor(view, day) {

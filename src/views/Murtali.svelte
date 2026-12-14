@@ -600,7 +600,7 @@
   .ctl { display: inline-flex; align-items: center; gap: 6px; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; overflow-y: auto; }
   .top { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
-  .pv { height: min(42vh, 420px); min-height: 160px; display: flex; align-items: center; justify-content: center; background: #0c0d10; border-radius: 8px; overflow: hidden; }
+  .pv { height: min(42vh, 420px); min-height: 160px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-radius: 8px; overflow: hidden; }
   .stage { position: relative; }
   .stage video { width: 100%; height: 100%; display: block; background: #000; }
   .side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

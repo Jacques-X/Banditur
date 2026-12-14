@@ -91,7 +91,7 @@
 .sub-tool:disabled { color: var(--text-faint); cursor: default; }
 .sub-tool:disabled kbd { opacity: 0.5; }
 .sub-tool[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.sub-tool[aria-pressed="true"] kbd { background: oklch(32% 0.012 260); color: #d9dde3; border-color: oklch(40% 0.012 260); }
+.sub-tool[aria-pressed="true"] kbd { background: oklch(32% 0.012 70); color: #d9dde3; border-color: oklch(40% 0.012 70); }
 .sub-icon { width: 30px; justify-content: center; padding: 0; font-size: 15px; }
 .sub-tool:focus-visible, .sub-row:focus-visible, .sub-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .sub-editor kbd {
@@ -808,7 +808,7 @@
 .pm-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
 .pm-warn[data-level="bad"] { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-line); }
 .pm-danger { color: var(--danger-fg); }
-:root[data-theme="dark"] #tx-editor-view.sub-editor { --tl-wave: #5A5E68; --tl-tick: #3A3D45; --tl-tick-text: #A3A7B0; }
+:root[data-theme="dark"] #tx-editor-view.sub-editor { --tl-wave: #615C54; --tl-tick: #46423B; --tl-tick-text: #A8A198; }
 
 /* Style drawer in "Subtitle magħżul" scope */
 .sub-scope-note { margin: 2px 0 6px; }

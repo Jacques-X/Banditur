@@ -1,5 +1,5 @@
 /* Banditur design tokens — "Kwiet Toolbar" (A5).
-   Light is the default; dark comes from the Studio palette. The app sets
+   Light is the default; dark is the warm charcoal palette (DECISIONS.md, 2026-12-07). The app sets
    html[data-theme="light" | "dark"] (see lib/app.svelte.js → applyTheme). */
 
 :root {
@@ -7,19 +7,19 @@
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg: #FFFFFF;
-  --bg-sunken: #F7F8FA;
-  --bar: #F1F2F4;
-  --track: #E4E6EA;
-  --hover: #F1F2F4;
+  --bg: #FFFDFB;
+  --bg-sunken: #F8F5F2;
+  --bar: #F1EDE8;
+  --track: #E6E1DA;
+  --hover: #F1EDE8;
   --card: #FFFFFF;
   --input: #FFFFFF;
-  --line: #E1E3E7;
-  --line-soft: #F0F1F3;
-  --line-strong: #CDD0D6;
-  --fg: #1C1D20;
-  --fg-2: #43464D;
-  --muted: #5D6169;
+  --line: #E4DED6;
+  --line-soft: #F1EDE8;
+  --line-strong: #CFC7BC;
+  --fg: #1F1C19;
+  --fg-2: #47423C;
+  --muted: #615B53;
 
   --accent: #830026;
   --accent-fill: var(--accent);
@@ -42,7 +42,7 @@
   --meta-fg: #830026;
   --meta-bg: #F9EBEF;
 
-  --stage: #1A1B1F;
+  --stage: #1C1A18;
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
@@ -78,44 +78,44 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #16171B;
-  --bg-sunken: #121316;
-  --bar: #0F1013;
-  --track: #1E2025;
-  --hover: #23252B;
-  --card: #1A1C20;
-  --input: #1A1C20;
-  --line: #2A2D33;
-  --line-soft: #23252B;
-  --line-strong: #3A3D45;
-  --fg: #E7E8EB;
-  --fg-2: #C9CBD1;
-  --muted: #A3A7B0;
+  --bg: #1B1917;
+  --bg-sunken: #151311;
+  --bar: #110F0E;
+  --track: #26231F;
+  --hover: #2A2723;
+  --card: #211F1C;
+  --input: #211F1C;
+  --line: #33302B;
+  --line-soft: #2A2723;
+  --line-strong: #46423B;
+  --fg: #EDE9E4;
+  --fg-2: #D0CBC4;
+  --muted: #A8A198;
 
-  --accent: #E5728E;
-  --accent-fill: #9E1239;
-  --accent-hover: #F08DA5;
-  --accent-fg: #E5728E;
-  --accent-soft: rgba(229, 114, 142, .14);
-  --accent-soft-2: #2A2D33;
+  --accent: #F0899F;
+  --accent-fill: #A3173F;
+  --accent-hover: #F5A3B4;
+  --accent-fg: #F0899F;
+  --accent-soft: rgba(240, 137, 159, .14);
+  --accent-soft-2: #33302B;
   --on-accent: #FFFFFF;
 
-  --ok: #5BD18B;
-  --ok-fg: #8FD9A8;
-  --ok-bg: #16261C;
-  --warn: #F2C14E;
-  --warn-fg: #F2C14E;
-  --warn-bg: rgba(242, 193, 78, .14);
-  --danger: #F08A5D;
-  --danger-fg: #F7B08F;
-  --danger-bg: rgba(240, 138, 93, .16);
-  --danger-line: rgba(240, 138, 93, .4);
-  --meta-fg: #E5728E;
-  --meta-bg: rgba(229, 114, 142, .14);
+  --ok: #6FD08F;
+  --ok-fg: #9BDDB1;
+  --ok-bg: #1A2A1F;
+  --warn: #F0BE55;
+  --warn-fg: #F0BE55;
+  --warn-bg: rgba(240, 190, 85, .14);
+  --danger: #F29566;
+  --danger-fg: #F8B793;
+  --danger-bg: rgba(242, 149, 102, .16);
+  --danger-line: rgba(242, 149, 102, .4);
+  --meta-fg: #F0899F;
+  --meta-bg: rgba(240, 137, 159, .14);
 
-  --stage: #0B0C0E;
+  --stage: #0D0C0B;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5);
-  --focus: 0 0 0 3px rgba(229, 114, 142, .35);
-  --focus-ring: rgba(229, 114, 142, .55);
+  --focus: 0 0 0 3px rgba(240, 137, 159, .35);
+  --focus-ring: rgba(240, 137, 159, .55);
 }

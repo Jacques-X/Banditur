@@ -60,7 +60,7 @@
   .chip { flex: 0 0 auto; width: 88px; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
   .chip.sel .pic { outline: 2px solid var(--accent); }
   .chip.over { box-shadow: -3px 0 0 var(--accent); }
-  .pic { position: relative; width: 88px; height: 50px; border: 0; padding: 0; border-radius: 6px; background: #0c0d10; overflow: hidden; cursor: grab; }
+  .pic { position: relative; width: 88px; height: 50px; border: 0; padding: 0; border-radius: 6px; background: var(--stage); overflow: hidden; cursor: grab; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .n { position: absolute; left: 4px; top: 3px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent-fill); border-radius: 4px; padding: 0 5px; }
   .na { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; text-align: center; color: #fff; background: #000a; }

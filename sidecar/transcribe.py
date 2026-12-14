@@ -11,6 +11,7 @@ Modes:
   argv[1] given  → direct mode  (load model, transcribe one request, exit) — the fallback
   --render JOB   → subtitle export (burn into MP4 / transparent MOV) — see subtitle_render.py
   --matte JOB    → person cut-out for captions behind the speaker — see matte.py
+  --cutout JOB   → Isfond: a photo cut out of its backdrop, the dust kept, into a new PNG — see cutout.py
   --peaks MEDIA  → waveform peaks for the editor timeline — see peaks.py
   --footage JOB  → measure clips (probe) and line up cameras by sound (sync) for Ordna — see footage.py
   --awdjo JOB    → clean a video's speech with NVIDIA RE-USE (MLX / ONNX), into a new file — see awdjo.py
@@ -485,6 +486,9 @@ def main() -> None:
     if len(sys.argv) >= 3 and sys.argv[1] == "--matte":
         from matte import run_matte
         sys.exit(run_matte(sys.argv[2], _find_ffmpeg))
+    if len(sys.argv) >= 3 and sys.argv[1] == "--cutout":
+        from cutout import run_cutout
+        sys.exit(run_cutout(sys.argv[2], _find_ffmpeg))
     if len(sys.argv) >= 3 and sys.argv[1] == "--fireworks":
         from fireworks import run_fireworks
         sys.exit(run_fireworks(sys.argv[2], _find_ffmpeg))
