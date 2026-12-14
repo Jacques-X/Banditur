@@ -52,7 +52,7 @@ an empty checksum is "not published yet" and the app refuses to download it. A s
 
 ## Desktop App
 
-The release workflow runs the shared JavaScript tests on Ubuntu, then builds on macOS and Windows in parallel.
+The release workflow runs the shared JavaScript tests on Ubuntu, then builds on macOS and Windows in parallel, with the Rust tests in a third parallel job (*test-rust*; *publish* waits for all three).
 The *publish* job runs after both packages are ready. The tag's GitHub release holds nine assets: Mac `ui.zip`, `engine.zip`, `Banditur.app.zip`, `manifest.json`, `engine-files.json`; Windows
 `engine-windows-x86_64.zip`, `Banditur-setup-windows-x86_64.exe`, `manifest-windows-x86_64.json`, `engine-files-windows-x86_64.json` (the Windows manifest points at the Mac's
 `ui.zip`). The `engine-files*.json` lists are what lets an installed app download only the engine files that changed (a few hundred KB each, made by `release-pack.mjs` from the engine folder and its zip; nothing to do by hand). If one cannot be made, the pack step prints a `::warning::` and that platform's release ships without it: the app then downloads the whole engine zip, so check the build log for that warning. Manifests hold the version, notes, per-piece fingerprints, sizes and SHA-256. Each computer compares the fingerprints with
@@ -61,6 +61,14 @@ and latest, so nobody sees half a release. The engine zip for Windows carries th
 For trial builds, CI builds the Windows engine and installer when their respective build inputs change. To get both, open **Actions → CI → Run workflow** and leave **Build both Windows trial artifacts** selected. Download `banditur-windows-engine` and `banditur-windows-installer` from that run.
 
 ### Shipping a new version
+
+**The button (no Mac, no terminal)**: merge what belongs in the release (CI green on `main`), then Actions → **Prepare release** → *Run workflow*
+on `main`: type the version (`2.7.6`) and the release notes, one short line per change separated by ` | `. It sets the version in
+every place below (`scripts/bump-version.mjs`), commits it to `main`, makes the annotated tag (the notes are its message) and
+pushes both, then starts the *Release* workflow on that tag (a tag pushed with the workflow token does not start it by itself).
+It refuses a version that already has a tag or is not higher than the newest one, and a `main` whose CI failed (queued or
+running checks do not stop it: *Release* runs its own tests). From there it is step 4 below: watch *Release* in the Actions tab.
+The manual route below still works (a Mac or any clone that may push to `main` and tags).
 
 1. Run the checks: `npm run check`, and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when `src-tauri/` changed.
 2. Bump the version in the five places (see "Version numbers" below) and commit it on `main`.
