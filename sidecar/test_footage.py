@@ -45,6 +45,27 @@ class ParseTests(unittest.TestCase):
         info = INFO.replace("2026-12-07T10:23:45.000000Z", "1970-01-01T00:00:00.000000Z")
         self.assertEqual(footage.parse_info(info, mtime=2000.0)["start_source"], "file")
 
+    def test_stream_details_tell_two_cameras_of_one_make_apart(self):
+        a = footage.parse_info(INFO)["detail"]
+        b = footage.parse_info(INFO.replace("h264 (High), yuv420p", "h264 (High 4:2:2 Intra), yuv422p10le").replace("aac (LC), 48000 Hz, stereo", "pcm_s24be (in24 / 0x34326E69), 48000 Hz, 4 channels"))["detail"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, "High|yuv420p|aac stereo")
+
+    def test_sony_sidecar_gives_the_model_serial_and_start_with_its_time_zone(self):
+        d = tempfile.mkdtemp()
+        try:
+            open(os.path.join(d, "C0007.MP4"), "wb").close()
+            with open(os.path.join(d, "C0007M01.XML"), "w") as f:
+                f.write('<?xml version="1.0"?><NonRealTimeMeta xmlns="urn:schemas-professionalDisc:nonRealTimeMeta:ver.2.00">'
+                        '<Duration value="7500"/><CreationDate value="2026-12-07T20:23:45+01:00"/>'
+                        '<Device manufacturer="Sony" modelName="ILME-FX3" serialNo="1234567"/></NonRealTimeMeta>')
+            side = footage.sony_sidecar(os.path.join(d, "C0007.MP4"))
+            self.assertEqual(side["model"], "ILME-FX3 #1234567")
+            self.assertEqual(side["start"], footage._iso_epoch("2026-12-07T19:23:45Z"))
+            self.assertEqual(footage.sony_sidecar(os.path.join(d, "C0008.MP4")), {})
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_no_audio(self):
         self.assertFalse(footage.parse_info(INFO.replace("Audio:", "Data:"))["audio"])
 

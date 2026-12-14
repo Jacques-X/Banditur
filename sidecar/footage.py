@@ -11,7 +11,9 @@ the timelines, the DaVinci file) are made in JavaScript (views/ordna/ordna.js); 
       → {"type": "done", "op": "probe", "clips": [{"path", "duration", "start", "start_source", "width", "height",
          "fps", "codec", "audio", "model"}, ...]}
       `start` is when the clip began, in seconds since 1970: the container's creation_time, else the file's
-      modification time minus its duration (`start_source` "metadata" / "file"). Files ffmpeg cannot read give
+      modification time minus its duration (`start_source` "metadata" / "file"); a Sony sidecar (C0001M01.XML next to
+      C0001.MP4) gives the model with serial number and the start with its own time zone, and wins. `detail` is the
+      stream's profile, pixel format and sound format (tells two cameras of one make apart). Files ffmpeg cannot read give
       {"path", "error"} instead.
 
   {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration", "camera"}, ...], "window": 90}
@@ -136,7 +138,19 @@ def parse_info(info, mtime=None):
     mm = re.search(r"^\s*(?:com\.apple\.quicktime\.model|model)\s*:\s*(\S.*)$", head, re.M | re.I)
     if mm:
         model = mm.group(1).strip()
+    detail = []
+    pm = re.search(r"Video:\s*[A-Za-z0-9_]+\s*\(([^)]*)\)", vline)
+    if pm:
+        detail.append(pm.group(1).strip())                 # profile: "High", "High 4:2:2 Intra"
+    xm = re.search(r"\)\s*,\s*([a-z][a-z0-9]*)\b", vline) or re.search(r"Video:\s*[A-Za-z0-9_]+[^,]*,\s*([a-z][a-z0-9]*)\b", vline)
+    if xm:
+        detail.append(xm.group(1))                         # pixel format: "yuv420p", "yuv422p10le"
+    aline = next((ln for ln in info.splitlines() if "Audio:" in ln), "")
+    am = re.search(r"Audio:\s*([A-Za-z0-9_]+).*?,\s*(\d+) Hz,\s*([^,]+)", aline)
+    if am:
+        detail.append(f"{am.group(1)} {am.group(3).strip()}")  # "pcm_s24be 4 channels"
     return {
+        "detail": "|".join(detail),
         "duration": duration,
         "start": start,
         "start_source": source,
@@ -150,12 +164,47 @@ def parse_info(info, mtime=None):
     }
 
 
+def sony_sidecar(path):
+    """Sony cameras (FX3, A7 series ...) write C0001M01.XML next to C0001.MP4 (NonRealTimeMeta): the camera's model and
+    serial number, and the start of the clip with its own time zone (CreationDate). {} when there is none."""
+    folder, name = os.path.split(path)
+    stem = os.path.splitext(name)[0]
+    try:
+        names = os.listdir(folder or ".")
+    except OSError:
+        return {}
+    xml = next((n for n in names if n.lower() in (stem.lower() + "m01.xml", stem.lower() + ".xml")), None)
+    if not xml:
+        return {}
+    try:
+        with open(os.path.join(folder, xml), encoding="utf-8", errors="replace") as f:
+            text = f.read(200000)
+    except OSError:
+        return {}
+    out = {}
+    m = re.search(r"<CreationDate\s+value=\"([^\"]+)\"", text)
+    if m:
+        out["start"] = _iso_epoch(m.group(1))
+    d = re.search(r"<Device\b[^>]*>", text)
+    if d:
+        model = re.search(r"modelName=\"([^\"]*)\"", d.group(0))
+        serial = re.search(r"serialNo=\"([^\"]*)\"", d.group(0))
+        if model and model.group(1):
+            out["model"] = model.group(1) + (f" #{serial.group(1)}" if serial and serial.group(1) else "")
+    return out
+
+
 def probe_clip(ffmpeg, path, runner):
     if not os.path.isfile(path):
         return {"path": path, "error": NO_FILE}
     _, _, err = runner.run([ffmpeg, "-hide_banner", "-i", path])
     info = err.decode("utf-8", "replace")
     out = parse_info(info, os.path.getmtime(path))
+    side = sony_sidecar(path)
+    if side.get("start"):                      # the camera's own start, with its time zone, beats the file's
+        out["start"], out["start_source"] = side["start"], "metadata"
+    if side.get("model") and not out["model"]:
+        out["model"] = side["model"]
     if not out["video"] or out["duration"] <= 0:
         return {"path": path, "error": "Dan mhux video li nista naqra."}
     out["path"] = path

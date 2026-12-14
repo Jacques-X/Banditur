@@ -36,15 +36,17 @@ export function clipFrom(raw, id) {
   return {
     id, path: raw.path, name: basename(raw.path),
     duration: Number(raw.duration) || 0, start: Number(raw.start) || 0, startSource: raw.start_source === 'metadata' ? 'metadata' : 'file',
-    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '',
+    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '', detail: raw.detail || '',
     role: 'broll', sync: null,
   };
 }
 
-/** What identifies one camera: the file-name letters (C0001 → "C", IMG_1 → "IMG_"), picture format, codec and model. */
+/** What identifies one camera: the file-name letters (C0001 → "C", IMG_1 → "IMG_"), picture format, codec, model (with
+ *  the serial number when a Sony sidecar gives it) and the stream details (profile, pixel format, sound format): two Sony
+ *  cameras both name their clips C0001 and may both shoot 4K 25p. */
 export function signature(c) {
   const letters = /^[A-Za-z_]+/.exec(stem(c.path))?.[0].toUpperCase() ?? '';
-  return [letters, `${c.width}x${c.height}`, Math.round(c.fps * 100) / 100, c.codec, c.model].join('|');
+  return [letters, `${c.width}x${c.height}`, Math.round(c.fps * 100) / 100, c.codec, c.model, c.detail ?? ''].join('|');
 }
 
 const endOf = (c) => c.start + c.duration;

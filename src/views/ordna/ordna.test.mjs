@@ -130,3 +130,14 @@ test('a role chosen by hand survives adding more footage', () => {
   O.classify(clips);
   assert.equal(clips[2].role, 'secondary');
 });
+
+test('two Sony cameras that both name clips C0001 and shoot 4K 25p are told apart by model/serial and stream details', () => {
+  const sony = { width: 3840, height: 2160, fps: 25, codec: 'h264' };
+  const a = mk([raw('/x/fx3/C0001.MP4', 0, 300, { ...sony, model: 'ILME-FX3 #111', detail: 'High 4:2:2 Intra|yuv422p10le|pcm_s24be 4 channels' }),
+                raw('/x/a7/C0001.MP4', 10, 60, { ...sony, model: 'ILCE-7RM4 #222', detail: 'High|yuv420p|pcm_s16be stereo' }),
+                raw('/x/a7/C0002.MP4', 100, 60, { ...sony, model: 'ILCE-7RM4 #222', detail: 'High|yuv420p|pcm_s16be stereo' })]);
+  assert.notEqual(O.signature(a[0]), O.signature(a[1]));
+  assert.equal(O.signature(a[1]), O.signature(a[2]));
+  O.classify(a);
+  assert.deepEqual(a.map((c) => c.role), ['main', 'secondary', 'secondary']);
+});
