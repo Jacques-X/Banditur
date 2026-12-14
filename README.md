@@ -120,6 +120,7 @@ what will download and how big it is.
 - *App on Windows* (`Banditur-setup-windows-x86_64.exe`): the installer is downloaded, checked and staged. After a confirmation ("L-app se tingħalaq, tinstalla u terġa' tinfetaħ waħedha.") the app closes, a PowerShell helper runs the installer silently (`/S`, per user, no admin prompt) and the new app opens. If the installer fails, the old app is opened again.
 
 The update is offered only when the release's version is higher than the installed one. It refuses while a tool is working.
+An interface installed by an earlier update is not served once a newer app is installed by hand over it (the app's own embedded interface is then newer); `pieces.json` records which release installed it.
 `tauri dev` and an app that is not an installed one (a Mac outside a `.app` bundle, a Windows exe under `target\debug` or `target\release`) cannot update (the card says so).
 The Mac app is only **ad-hoc signed** (no Apple Developer account); updates are downloaded by the app itself, so macOS does
 not quarantine them. The Windows installer is **unsigned**: the first manual install shows SmartScreen's "unknown publisher" warning (More info → Run anyway); updates made by the app itself do not. The first install of a new Mac is still the manual one (Install & Run above, or a downloaded
