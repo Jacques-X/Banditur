@@ -154,3 +154,14 @@ test('the report lists every clip with its role, start and sync answer', () => {
   assert.match(text, /IMG_1\.mov\tsecondary\tstart 100\.0s \(metadata\)\t60\.0s.*sync audio shift -2\.5s best 20\.0/);
   assert.match(text, /broken\.mp4\tERROR/);
 });
+
+test('a file with its own start timecode says so: the asset and the clip start there, not at 0', () => {
+  assert.equal(O.tcStart({ timecode: '10:23:45:12', fps: 25 }), '935637/25s');
+  assert.equal(O.tcStart({ timecode: '00:00:00:00', fps: 25 }), '0s');
+  assert.equal(O.tcStart({ timecode: '', fps: 25 }), '0s');
+  assert.equal(O.tcStart({ timecode: '01:00:00:00', fps: 29.97 }), '108108000/30000s');   // 3600 s × 30 frames, each 1001/30000 s
+  const clips = mk([raw('/x/C0001.MP4', 0, 30, { timecode: '10:23:45:12' })]); O.classify(clips);
+  const x = O.exportFiles(clips)[0].text;
+  assert.match(x, /<asset [^>]*start="935637\/25s"/);
+  assert.match(x, /<asset-clip [^>]*start="935637\/25s"/);
+});

@@ -51,7 +51,7 @@ export function clipFrom(raw, id) {
   return {
     id, path: raw.path, name: basename(raw.path),
     duration: Number(raw.duration) || 0, start: Number(raw.start) || 0, startSource: raw.start_source === 'metadata' ? 'metadata' : 'file',
-    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '', detail: raw.detail || '',
+    width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '', detail: raw.detail || '', timecode: raw.timecode || '',
     role: 'broll', sync: null,
   };
 }
@@ -208,6 +208,17 @@ export function frameRate(fps) {
   return { num: hit[0], den: hit[1] };
 }
 
+/** The file's own start timecode as a time in the sequence's rational form ("10:23:45:12" at 25 fps → "935262/25s"), or "0s".
+ *  Resolve matches a file by its timecode: an asset that says it starts at 0 when the file starts at 10:23:45 is not the file. */
+export function tcStart(c) {
+  const m = /^(\d\d):(\d\d):(\d\d):(\d\d)$/.exec(c.timecode ?? '');
+  if (!m) return '0s';
+  const { num, den } = frameRate(c.fps);
+  const nominal = Math.round(num / den);
+  const frames = ((+m[1] * 3600 + +m[2] * 60 + +m[3]) * nominal) + +m[4];
+  return frames === 0 ? '0s' : `${frames * den}/${num}s`;
+}
+
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The FCPXML 1.9 text of one timeline. `fmt` = { width, height, fps } of the sequence. */
@@ -233,7 +244,7 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
     const a = assets.get(c.id);
     if (a.done) continue;
     a.done = true;
-    resources.push(`    <asset id="${a.id}" name="${esc(stem(c.path))}" uid="${esc(c.id)}" src="${esc(fileUrl(c.path))}" start="0s" duration="${secs(c.duration)}" hasVideo="1"${c.audio ? ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' : ''} format="${a.fmt.id}"/>`);
+    resources.push(`    <asset id="${a.id}" name="${esc(stem(c.path))}" uid="${esc(c.id)}" src="${esc(fileUrl(c.path))}" start="${tcStart(c)}" duration="${secs(c.duration)}" hasVideo="1"${c.audio ? ' hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"' : ''} format="${a.fmt.id}"/>`);
   }
 
   // Spine: clips that fit one after another (with gaps between); a clip that overlaps an earlier one goes on a lane above it.
@@ -247,7 +258,7 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   }
   const clipXml = (x, extra = '') => {
     const c = x.it.clip, a = assets.get(c.id);
-    return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="0s" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="NDF"${extra}`;
+    return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="${tcStart(c)}" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="NDF"${extra}`;
   };
   const body = [];
   let pos = 0;

@@ -13,7 +13,8 @@ the timelines, the DaVinci file) are made in JavaScript (views/ordna/ordna.js); 
       `start` is when the clip began, in seconds since 1970: the container's creation_time, else the file's
       modification time minus its duration (`start_source` "metadata" / "file"); a Sony sidecar (C0001M01.XML next to
       C0001.MP4) gives the model with serial number and the start with its own time zone, and wins. `detail` is the
-      stream's profile, pixel format and sound format (tells two cameras of one make apart). Files ffmpeg cannot read give
+      stream's profile, pixel format and sound format (tells two cameras of one make apart). `timecode` is the file's
+      own start timecode ("10:23:45:12", "" when it has none), which DaVinci matches the media by. Files ffmpeg cannot read give
       {"path", "error"} instead.
 
   {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration", "camera"}, ...], "window": 90}
@@ -149,7 +150,9 @@ def parse_info(info, mtime=None):
     am = re.search(r"Audio:\s*([A-Za-z0-9_]+).*?,\s*(\d+) Hz,\s*([^,]+)", aline)
     if am:
         detail.append(f"{am.group(1)} {am.group(3).strip()}")  # "pcm_s24be 4 channels"
+    tm = re.search(r"^\s*timecode\s*:\s*(\d\d):(\d\d):(\d\d)[:;](\d\d)\s*$", info, re.M | re.I)
     return {
+        "timecode": f"{tm.group(1)}:{tm.group(2)}:{tm.group(3)}:{tm.group(4)}" if tm else "",
         "detail": "|".join(detail),
         "duration": duration,
         "start": start,
