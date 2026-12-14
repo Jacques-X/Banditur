@@ -344,7 +344,13 @@ async function fakeFootage(args) {
     emit('footage-update', { type: 'progress', value: Math.round((i / items.length) * 100), id });
   }
   if (job.op === 'probe') emit('footage-update', { type: 'done', op: 'probe', clips: job.paths.map(mockClip), id });
-  else emit('footage-update', { type: 'done', op: 'sync', results: job.clips.map((c, i) => (i % 3 === 2 ? { id: c.id, offset: c.offset, shift: 0, confidence: 2.1, method: 'time' } : { id: c.id, offset: c.offset - 2.4, shift: -2.4, confidence: 31.5, method: 'audio' })), id });
+  else emit('footage-update', { type: 'done', op: 'sync', pipeline: 'audio-index-1', results: job.clips.map(c => {
+    const sample = mockClip(c.path);
+    const offset = sample.start - mockClip(job.main[0].path).start - 2.4;
+    return offset >= 0 && offset < 1200 && !c.path.includes('B003')
+      ? { id: c.id, offset, confidence: 31.5, method: 'audio' }
+      : { id: c.id, confidence: 0, method: 'unmatched' };
+  }), id });
 }
 
 // Isfond: a preview answers with the sample photo itself; a file named *fail* fails, *plain* has no clear backdrop.

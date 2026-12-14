@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -93,6 +94,85 @@ class PhatTests(unittest.TestCase):
         self.assertLess(footage.gcc_phat(main, clip)[1], footage.MIN_Z)
 
 
+def match_audio(region, clip):
+    sound = footage.MainSound("", [{"path": "main", "offset": 0}], footage.Runner())
+    sound.cache["main"] = (region / max(1, np.max(np.abs(region))) * 30000).astype(np.int16)
+    return footage.SoundIndex(sound).search(clip)
+
+
+class EnvelopeRegression(unittest.TestCase):
+    def test_unrelated_and_silent_signals_are_rejected(self):
+        rng = np.random.default_rng(42)
+        main = _band_music(rng, 30).astype(np.float32)
+        for _ in range(5):
+            other = _band_music(rng, 10).astype(np.float32)
+            result = match_audio(np.pad(main, (footage.RATE * 90, footage.RATE * 90)), other)
+            self.assertTrue(result is None or result[1] < footage.MIN_Z, result)
+        self.assertIsNone(match_audio(np.zeros(footage.RATE * 30), np.zeros(footage.RATE * 10)))
+        json.dumps({"confidence": 0.0}, allow_nan=False)
+
+    def test_excerpt_and_ambiguous_repetition(self):
+        rng = np.random.default_rng(43)
+        main = _band_music(rng, 30).astype(np.float32)
+        match = match_audio(main, main[4 * footage.RATE:14 * footage.RATE])
+        self.assertIsNotNone(match)
+        self.assertAlmostEqual(match[0], 4, delta=0.04)
+        repeated = np.concatenate((main[:10 * footage.RATE], main[10 * footage.RATE:20 * footage.RATE], main[:10 * footage.RATE]))
+        self.assertIsNone(match_audio(repeated, main[:10 * footage.RATE]))
+
+
+class CoverageRegression(unittest.TestCase):
+    def test_early_nonoverlap_then_match_across_index_boundary(self):
+        R = footage.RATE
+        rng = np.random.default_rng(42)
+        main = rng.normal(0, .1, 150 * R)
+        queries = [rng.normal(0, .1, 10 * R) for _ in range(5)] + [main[116 * R:126 * R], main[133 * R:143 * R]]
+        job = {"main": [{"path": "main", "offset": 0}], "clips": [
+            {"id": i, "path": str(i), "duration": 10, "offset": -100000 * (i+1)} for i in range(len(queries))]}
+        runs = []
+        def read(ff, path, runner, *args):
+            runs.append(path)
+            return main if path == "main" else queries[int(path)]
+        with patch.object(footage, "decode", read), patch.object(footage.os.path, "isfile", return_value=True):
+            result = footage.run_sync(job, "", footage.Runner())
+        self.assertEqual(runs.count("main"), 1)
+        self.assertEqual(result["pipeline"], "audio-index-1")
+        self.assertTrue(all(r["method"] == "unmatched" and "offset" not in r for r in result["results"][:5]))
+        self.assertEqual([r["offset"] for r in result["results"][5:]], [116, 133])
+        json.dumps(result, allow_nan=False)
+        main[130 * R:140 * R] = main[10 * R:20 * R]
+        self.assertIsNone(match_audio(main, main[10 * R:20 * R]))
+
+    def test_short_partial_gap_and_split(self):
+        rng = np.random.default_rng(99)
+        R = footage.RATE
+        src = _band_music(rng, 35).astype(np.float32)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "query")
+            open(path, "wb").close()
+            runner = footage.Runner()
+            sound = footage.MainSound("", [{"path": "a", "offset": 0}, {"path": "b", "offset": 15}], runner)
+            sound.cache = {"a": (src[:15 * R] * 1000).astype(np.int16), "b": (src[15 * R:30 * R] * 1000).astype(np.int16)}
+            def run(query, expected):
+                def fake_decode(ff, p, r, start=0, seconds=None):
+                    return query[int(start * R):int((start + seconds) * R)]
+                with patch.object(footage, "decode", fake_decode):
+                    return footage.sync_clip("", sound, {"id": "q", "path": path, "offset": expected, "duration": len(query) / R}, footage.SoundIndex(sound), runner)
+            short = run(src[4 * R:7 * R], 4)
+            self.assertEqual(short["method"], "audio", short)
+            self.assertAlmostEqual(short["offset"], 4, delta=0.04)
+            split = run(src[12 * R:22 * R], 12)
+            self.assertEqual(split["method"], "audio", split)
+            self.assertAlmostEqual(split["offset"], 12, delta=0.04)
+            partial = run(np.concatenate((src[30 * R:33 * R], src[:7 * R])), -3)
+            self.assertEqual(partial["method"], "audio", partial)
+            self.assertAlmostEqual(partial["offset"], -3, delta=0.04)
+            sound.main[1] = ("b", 20)
+            sound._span = None
+            gap = run(src[14 * R:16 * R], 14)
+            self.assertNotEqual(gap["method"], "audio", gap)
+
+
 @unittest.skipUnless(_ffmpeg(), "ffmpeg not found")
 class EndToEnd(unittest.TestCase):
     def test_probe_and_sync(self):
@@ -119,18 +199,18 @@ class EndToEnd(unittest.TestCase):
             self.assertAlmostEqual(m["duration"], 40, delta=0.3)
             self.assertEqual(s["start_source"], "metadata")
             self.assertEqual(footage.probe_clip(ff, os.path.join(d, "nope.mp4"), runner)["error"], footage.NO_FILE)
-            res = footage.sync_clip(ff, footage.MainSound(ff, [{"path": main, "offset": 0}], runner),
-                                    {"id": "s", "path": sec, "offset": 9.0, "duration": s["duration"]}, 30, runner)
+            snd = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
+            res = footage.sync_clip(ff, snd,
+                                    {"id": "s", "path": sec, "offset": 9.0, "duration": s["duration"]}, footage.SoundIndex(snd), runner)
             self.assertEqual(res["method"], "audio")
             self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
             # a camera whose clock is an hour off (time zone): nothing near the time stamp, so the whole recording is searched
             snd = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
             far = {"id": "s", "path": sec, "offset": 3600.0 + 9.0, "duration": s["duration"], "camera": "B"}
-            self.assertEqual(footage.sync_clip(ff, snd, far, 30, runner)["method"], "time")
-            res = footage.sync_clip(ff, snd, far, 30, runner, wide=True)
+            res = footage.sync_clip(ff, snd, far, footage.SoundIndex(snd), runner)
             self.assertEqual(res["method"], "audio")
             self.assertAlmostEqual(res["offset"], 12.0, delta=0.1)
-            # run_sync does both steps by itself
+            # Legacy job fields cannot constrain a full search.
             out = footage.run_sync({"main": [{"path": main, "offset": 0}], "clips": [far], "window": 30}, ff, runner)
             self.assertEqual(out["results"][0]["method"], "audio")
             self.assertAlmostEqual(out["results"][0]["offset"], 12.0, delta=0.1)
@@ -192,20 +272,20 @@ class ConcertHall(unittest.TestCase):
             runner = footage.Runner()
             sound = footage.MainSound(ff, [{"path": main, "offset": 0}], runner)
             clip = {"id": "s", "path": sec, "offset": 60 + 25, "duration": 70.0}      # its clock is 25 s late
-            res = footage.sync_clip(ff, sound, clip, 90, runner)
+            res = footage.sync_clip(ff, sound, clip, footage.SoundIndex(sound), runner)
             self.assertEqual(res["method"], "audio", res)
             self.assertAlmostEqual(res["offset"], 60 - 0.02, delta=0.35)
             # a clip of other music is not matched
             other = make("other", _room(rng, _band_music(rng, 70), 0.6))
-            res = footage.sync_clip(ff, sound, {"id": "o", "path": other, "offset": 60, "duration": 70.0}, 90, runner)
-            self.assertEqual(res["method"], "time", res)
+            res = footage.sync_clip(ff, sound, {"id": "o", "path": other, "offset": 60, "duration": 70.0}, footage.SoundIndex(sound), runner)
+            self.assertEqual(res["method"], "unmatched", res)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
 
 @unittest.skipUnless(_ffmpeg(), "ffmpeg not found")
-class ClockError(unittest.TestCase):
-    def test_short_clip_gets_the_clock_error_of_its_camera(self):
+class AudioOnly(unittest.TestCase):
+    def test_unusable_clip_does_not_inherit_a_clock_estimate(self):
         ff = _ffmpeg()
         d = tempfile.mkdtemp()
         try:
@@ -226,12 +306,12 @@ class ClockError(unittest.TestCase):
             clips = []
             for i, st in enumerate([20, 90, 160]):
                 clips.append({"id": f"l{i}", "path": make(f"l{i}", src[st * R:(st + 30) * R]), "offset": st + 3600.0, "duration": 30.0, "camera": "x"})
-            clips.append({"id": "short", "path": make("short", src[230 * R:(230 + 3) * R]), "offset": 230 + 3600.0, "duration": 3.0, "camera": "x"})
+            clips.append({"id": "short", "path": make("short", src[230 * R:(230 + 3) * R]), "offset": 230 + 3600.0, "duration": 1.5, "camera": "x"})
             out = footage.run_sync({"window": 90, "main": [{"path": main, "offset": 0}], "clips": clips}, ff, footage.Runner())
             by = {r["id"]: r for r in out["results"]}
             self.assertEqual(by["l0"]["method"], "audio")
-            self.assertEqual(by["short"]["method"], "clock")
-            self.assertAlmostEqual(by["short"]["offset"], 230, delta=0.5)
+            self.assertEqual(by["short"]["method"], "unmatched")
+            self.assertNotIn("offset", by["short"])
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

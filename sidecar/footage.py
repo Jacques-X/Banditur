@@ -17,15 +17,9 @@ the timelines, the DaVinci file) are made in JavaScript (views/ordna/ordna.js); 
       own start timecode ("10:23:45:12", "" when it has none), which DaVinci matches the media by. Files ffmpeg cannot read give
       {"path", "error"} instead.
 
-  {"op": "sync", "main": [{"path", "offset"}, ...], "clips": [{"id", "path", "offset", "duration", "camera"}, ...], "window": 90}
-      Offsets are seconds on the main timeline. Each clip's sound is lined up with the main camera's sound inside
-      offset ± window, by the correlation of the sound's band envelopes (24 bands, 150-3500 Hz, 20 ms frames, slow level
-      removed: it survives a moving camera, echo and another level), then sharpened with GCC-PHAT on 4 s of waveform. A camera's clock error found by one clear
-      match is the starting guess for its other clips; when nothing is near the time stamp (a camera set to another
-      time zone, or never set) the clip is searched over the whole main recording, and a weak match that agrees with
-      the camera's other clips is accepted.
-      → {"type": "done", "op": "sync", "results": [{"id", "offset", "shift", "confidence", "method"}, ...]}
-      method "audio" (offset is the sound's), or "time" (nothing matched: offset is the one given, shift 0).
+  {"op": "sync", "main": [{"path", "offset"}], "clips": [{"id", "path", "duration"}]}
+      Index Main once per job and search all of it by sound for every clip.
+      Only audio matches have an offset. Unmatched clips stay out of the timeline.
 
 Stdout protocol (newline-delimited JSON): {"type": "status"|"progress"|"done"|"error"|"cancelled"}.
 Writing "cancel" to stdin (or closing stdin) stops it.
@@ -33,20 +27,22 @@ Writing "cancel" to stdin (or closing stdin) stops it.
 
 import datetime
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import threading
 
+import numpy as np
+
 from subtitle_render import probe_text
 
 RATE = 8000                      # Hz: speech and room tone are all the match needs
 BAND = (150.0, 3500.0)           # Hz kept in the correlation
-SEGMENT = 60.0                  # seconds of a clip tried against the main sound
+SEGMENT = 30.0                  # seconds of a clip tried against the main sound
 MIN_Z = 8.0                      # a peak this many robust standard deviations above the rest counts as a match
-WIDE_Z = 10.0                    # the same over the whole recording (more places for chance to produce a peak)
-LOW_Z = 5.5                      # a weaker peak counts if it agrees with another part of the clip or with the camera's other clips
+LOW_Z = 5.5                      # a weaker peak counts if it agrees with another part of the clip
 SEG_AGREE = 0.6                  # s: two parts of one clip that find the same place within this agree
 HOP = 160                        # samples (20 ms) between the frames of the sound's envelope
 WIN = 400                        # samples in one frame
@@ -54,9 +50,7 @@ BANDS = 24                       # log-spaced bands of the envelope
 LEVEL_SPAN = 100                 # frames (2 s) over which the slow level (distance, gain) is taken out
 REFINE_Z = 8.0                   # z the waveform must reach to sharpen the match
 REFINE = 4.0                     # s of sound used to sharpen the match to a few milliseconds
-AGREE = 2.0                      # s: how close "agrees" is
-WIDE_TRIES = 3                   # clips per camera searched over the whole recording before giving up on it
-BLOCK = 300.0                    # s of main sound correlated at once
+BLOCK = 120.0                    # s of main sound correlated at once
 CACHE_SAMPLES = RATE * 3600 * 4  # decoded main sound kept in memory (four hours, as 16-bit: 230 MB)
 
 NO_FILE = "Il-fajl ma nstabx."
@@ -245,7 +239,7 @@ def gcc_phat(region, clip, rate=RATE):
     Returns (lag in samples ≥ 0, z) or None. z is how far the peak stands above the rest of the correlation."""
     import numpy as np
 
-    if len(clip) < rate or len(region) < len(clip):
+    if len(clip) < rate or len(region) < len(clip) or not np.all(np.isfinite(region)) or not np.all(np.isfinite(clip)) or np.std(clip) < 1e-5:
         return None
     n = 1 << int(np.ceil(np.log2(len(region) + len(clip))))
     a = np.fft.rfft(region, n)
@@ -257,7 +251,7 @@ def gcc_phat(region, clip, rate=RATE):
     cc = np.fft.irfft(r, n)[: len(region) - len(clip) + 1]
     k = int(np.argmax(cc))
     sd = float(cc.std())
-    if sd <= 0:
+    if not np.isfinite(sd) or sd < 1e-12:
         return None
     return k, float((cc[k] - cc.mean()) / sd)
 
@@ -270,6 +264,8 @@ class MainSound:
         self.main = [(m["path"], float(m["offset"])) for m in main if isinstance(m.get("path"), str)]
         self.cache = {}   # path → samples, oldest first
         self.size = 0
+        self._span = None
+        self.lengths = {}
 
     def clip(self, path):
         if path in self.cache:
@@ -287,8 +283,11 @@ class MainSound:
 
     def span(self):
         """(first, last) second of the main sound on the timeline."""
-        ends = [off + len(self.clip(p)) / RATE for p, off in self.main]
-        return (min([o for _, o in self.main] or [0.0]), max(ends or [0.0]))
+        if self._span is None:
+            self.lengths = {p: len(self.clip(p)) for p, _ in self.main}
+            ends = [off + self.lengths[p] / RATE for p, off in self.main]
+            self._span = (min([o for _, o in self.main] or [0.0]), max(ends or [0.0]))
+        return self._span
 
     def region(self, t0, t1):
         """Main sound from t0 to t1 seconds on the timeline (silence where no main clip is)."""
@@ -298,7 +297,7 @@ class MainSound:
         out = np.zeros(max(0, int(round(t1 * RATE)) - i0), dtype=np.float32)
         for path, off in self.main:
             s = int(round(off * RATE))
-            if s >= i0 + len(out) or s + int(RATE * 36000) < i0:
+            if s >= i0 + len(out) or (path in self.lengths and s + self.lengths[path] <= i0):
                 continue
             data = self.clip(path)
             lo, hi = max(s, i0), min(s + len(data), i0 + len(out))
@@ -329,109 +328,150 @@ def _features(x):
     return out - (c[hi] - c[lo]) / (hi - lo)[:, None]
 
 
-def env_match(region, clip):
-    """Where `clip` starts inside `region`, by the correlation of their band envelopes (normalised). Unlike the waveform
-    it survives a camera that moves (the delay changes by milliseconds a second), echo and a different level.
-    Returns (seconds ≥ 0, z) or None; z is the peak's height in robust standard deviations of the other lags."""
-    import numpy as np
+class SoundIndex:
+    """Reusable frequency-domain fingerprints. Each possible start belongs to
+    exactly one block. The extra tail lets an excerpt cross a block boundary."""
+    def __init__(self, sound):
+        self.blocks = []
+        self.runner = sound.runner
+        sound.span()
+        # Enumerate recorded intervals only, even when Main has long gaps.
+        starts = set()
+        for path, off in sound.main:
+            end = off + sound.lengths[path] / RATE
+            starts.update(range(math.floor(off / BLOCK), math.ceil(end / BLOCK)))
+        for i in sorted(starts):
+            self.runner.check()
+            start = i * BLOCK
+            self.add(start, sound.region(start, min(sound.span()[1], start + BLOCK + SEGMENT + 1)))
 
-    fr, fc = _features(region), _features(clip)
-    if fr is None or fc is None or len(fr) < len(fc):
-        return None
-    T, t = len(fr), len(fc)
-    n = 1 << int(np.ceil(np.log2(T + t)))
-    cc = np.fft.irfft((np.fft.rfft(fr, n, axis=0) * np.conj(np.fft.rfft(fc, n, axis=0))).sum(1), n)[: T - t + 1]
-    e = np.cumsum(np.concatenate([[0.0], (fr ** 2).sum(1)]))
-    cc = cc / (np.sqrt(np.maximum(e[t: t + len(cc)] - e[: len(cc)], 1e-9)) * np.sqrt((fc ** 2).sum()))
-    k = int(np.argmax(cc))
-    rest = np.delete(cc, np.arange(max(0, k - 50), min(len(cc), k + 51)))
-    if len(rest) < 20:
-        rest = cc
-    mu = float(np.median(rest))
-    sd = 1.4826 * float(np.median(np.abs(rest - mu)))
-    if sd <= 0:
-        return None
-    d = 0.0
-    if 0 < k < len(cc) - 1:
-        den = cc[k - 1] - 2 * cc[k] + cc[k + 1]
-        if den < 0:
-            d = 0.5 * (cc[k - 1] - cc[k + 1]) / den
-    return (k + d) * HOP / RATE, float((cc[k] - mu) / sd)
+    def add(self, start, region):
+        import numpy as np
+        if not region.any() or not np.isfinite(region).all():
+            return
+        fr = _features(region)
+        if fr is None:
+            return
+        energy = np.concatenate(([0.0], np.cumsum((fr * fr).sum(1))))
+        squared = np.concatenate(([0.0], np.cumsum(region.astype(np.float64) ** 2)))
+        starts = np.arange(len(fr)) * HOP
+        silent = (squared[starts + WIN] - squared[starts]) < WIN * 1e-10
+        missing = np.concatenate(([0], np.cumsum(silent)))
+        # Only nonnegative, fully contained lags are used, so circular
+        # correlation needs no extra padding beyond the reference length.
+        n = 1 << (len(fr) - 1).bit_length()
+        fft = np.fft.rfft(fr, n, axis=0).astype(np.complex64)
+        self.blocks.append((start, len(region), energy, missing, n, fft))
+
+    def search(self, clip):
+        import numpy as np
+        if not np.isfinite(clip).all() or np.std(clip) < 1e-5:
+            return None
+        fc = _features(clip)
+        if fc is None:
+            return None
+        t, power = len(fc), float((fc * fc).sum())
+        if power < 1e-6 or not math.isfinite(power):
+            return None
+        queries, scores = {}, []
+        for start, samples, energy, missing, n, fft in self.blocks:
+            self.runner.check()
+            count = min(int(BLOCK * RATE / HOP), (samples - len(clip)) // HOP + 1)
+            if count <= 0:
+                continue
+            local = energy[t:t + count] - energy[:count]
+            valid = (missing[t:t + count] - missing[:count] <= max(2, int(t * .05))) & (local > 1e-6)
+            if not valid.any():
+                continue
+            if n not in queries:
+                queries[n] = np.fft.rfft(fc, n, axis=0).conj().astype(np.complex64)
+            cc = np.fft.irfft((fft * queries[n]).sum(1), n)[:count]
+            cc = cc / np.sqrt(np.maximum(local, 1e-12) * power)
+            cc[~valid] = -np.inf
+            scores.append((start, cc))
+        if not scores:
+            return None
+        # Compare competing peaks across the entire recording, including
+        # repetitions in different blocks. Exclude only the local peak.
+        start, best = max(scores, key=lambda pair: pair[1].max())
+        k = int(best.argmax())
+        peak = float(best[k])
+        if not math.isfinite(peak) or peak < .12:
+            return None
+        at = start + k * HOP / RATE
+        rest = []
+        for origin, cc in scores:
+            center = round((at - origin) * RATE / HOP)
+            valid = np.isfinite(cc)
+            if -15 <= center < len(cc) + 15:
+                valid[max(0, center - 15):center + 16] = False
+            rest.append(cc[valid])
+        rest = np.concatenate(rest)
+        if len(rest) < 20 or rest.max() >= peak * .90:
+            return None
+        mu = np.median(rest)
+        sd = 1.4826 * np.median(np.abs(rest - mu))
+        if not np.isfinite(sd) or sd < 1e-6:
+            return None
+        if 0 < k < len(best) - 1 and np.isfinite(best[k-1:k+2]).all():
+            den = best[k-1] - 2 * peak + best[k+1]
+            if den < 0:
+                at += .5 * (best[k-1] - best[k+1]) / den * HOP / RATE
+        return float(at), float((peak - mu) / sd)
 
 
-def best_match(sound, clip, a, b):
-    """The best place for `clip` in the main sound between a and b (s on the timeline): (offset, z) or None.
-    A long range is searched in blocks, so memory stays small however long the shoot is."""
-    best = None
-    t = a
-    clip_s = len(clip) / RATE
-    while t < b:
-        region = sound.region(t, min(b, t + BLOCK + clip_s))
-        if region.any():
-            found = env_match(region, clip)
-            if found is not None and (best is None or found[1] > best[1]):
-                best = (t + found[0], found[1])
-        t += BLOCK
-    return best
-
-
-def sync_clip(ffmpeg, sound, c, window, runner, prior=0.0, wide=False):
-    """One clip → {"id", "offset", "shift", "confidence", "method"} (+ "cand": the best candidate seen, even if too weak).
-    The clip is looked for around its time stamp (+ `prior`, the clock error already found for its camera) ± window; with
-    `wide` over the whole main recording, for a camera whose clock is minutes or hours off (time zone, never set)."""
-    expected = float(c.get("offset") or 0.0)
-    duration = float(c.get("duration") or 0.0)
-    base = {"id": c.get("id"), "offset": expected, "shift": 0.0, "confidence": 0.0, "method": "time"}
-    if not os.path.isfile(c.get("path", "")) or duration < 1.0:
-        return base
-    need = WIDE_Z if wide else MIN_Z
-    cands = []   # (offset, z, clip, t0) of each part of the clip
-    # the start of the clip, its middle and its end (the start may lie outside what the main camera recorded)
-    for t0 in sorted({0.0, max(0.0, duration / 2 - SEGMENT / 2), max(0.0, duration - SEGMENT)}):
-        seg = min(SEGMENT, duration - t0)
-        clip = decode(ffmpeg, c["path"], runner, t0, seg)
-        if clip is None or len(clip) < RATE * 5:
+def sync_clip(ffmpeg, sound, c, index, runner):
+    """Match by sound only. Subtract excerpt position to preserve negative starts."""
+    duration = float(c.get("duration") or 0)
+    result = {"id": c.get("id"), "method": "unmatched", "confidence": 0.0}
+    if not os.path.isfile(c.get("path", "")) or duration < 2 or not index.blocks:
+        return result
+    # Short clips need as much audio as possible. Longer clips also provide
+    # independent checks and coverage when one end lies outside Main.
+    size = min(SEGMENT, max(2.0, duration / 2))
+    parts = [(0.0, duration)] if duration <= 6 else []
+    parts += [(t, size) for t in sorted({0.0, (duration - size) / 2, duration - size})]
+    if duration > 10:
+        parts += [(0.0, 4.0), (duration - 4.0, 4.0)]
+    candidates = []
+    whole = decode(ffmpeg, c["path"], runner, 0, duration) if duration <= 90 else None
+    for t0, seconds in dict.fromkeys(parts):
+        runner.check()
+        if seconds == 4 and duration > 10 and any(p[1] >= MIN_Z for p in candidates):
             continue
-        if wide:
-            a, b = sound.span()
-            a -= t0
-        else:
-            a = max(0.0, expected + prior + t0 - window)
-            b = expected + prior + t0 + seg + window
-        found = best_match(sound, clip, a, b)
-        if found is None:
+        clip = (whole[round(t0 * RATE):round((t0 + seconds) * RATE)] if whole is not None
+                else decode(ffmpeg, c["path"], runner, t0, seconds))
+        if clip is None or len(clip) < RATE * 2:
             continue
-        cands.append((found[0] - t0, found[1], clip, t0))
-        if found[1] >= need:
-            break
-    if not cands:
-        return base
-    top = max(cands, key=lambda x: x[1])
-    base["cand"] = {"offset": round(top[0], 3), "z": round(top[1], 1)}
-    base["confidence"] = round(top[1], 1)
-    chosen = top if top[1] >= need else None
-    if chosen is None:
-        # two different parts of the clip that find the same place are not chance
-        for i, p in enumerate(cands):
-            if p[1] >= LOW_Z and any(q is not p and q[1] >= LOW_Z and abs(q[0] - p[0]) <= SEG_AGREE for q in cands):
-                chosen = p
-                break
-    if chosen is not None:
-        off = _refine(sound, chosen[2], chosen[3], chosen[0], runner)
-        base.update(offset=round(off, 3), shift=round(off - expected, 3), method="audio")
-    return base
+        found = index.search(clip)
+        if found is not None:
+            candidates.append((found[0] - t0, found[1], clip, t0))
+    if not candidates:
+        return result
+    top = max(candidates, key=lambda p: p[1])
+    result["confidence"] = round(top[1], 1)
+    if any(p[1] >= MIN_Z and abs(p[0] - top[0]) > SEG_AGREE for p in candidates):
+        return result
+    independent = any(
+        abs(p[0] - q[0]) <= SEG_AGREE and p[3] + len(p[2]) / RATE <= q[3] + .001
+        and min(p[1], q[1]) >= LOW_Z for p in candidates for q in candidates)
+    # A weak consensus must support the actual chosen peak.
+    if top[1] < MIN_Z and (not independent or any(
+            p[1] >= LOW_Z and abs(p[0] - top[0]) > SEG_AGREE for p in candidates)):
+        return result
+    offset = _refine(sound, top[2], top[3], top[0], runner)
+    result.update(method="audio", offset=round(offset, 4))
+    return result
 
 
 def _refine(sound, clip, t0, offset, runner):
     """The envelope match is good to a frame or two; the waveform of 4 s from the middle of the part sharpens it to a
     few milliseconds when it still agrees (it does not when the camera is moving fast: the match then stays)."""
-    n = int(REFINE * RATE)
-    if len(clip) < n + RATE:
-        return offset
+    n = min(int(REFINE * RATE), len(clip) - RATE // 2)
     c0 = (len(clip) - n) // 2
     start = offset + t0 + c0 / RATE
     a = max(0.0, start - 0.4)
-    region = sound.region(a, start + REFINE + 0.4)
+    region = sound.region(a, start + n / RATE + 0.4)
     found = gcc_phat(region, clip[c0: c0 + n]) if region.any() else None
     if found is None or found[1] < REFINE_Z:
         return offset
@@ -439,54 +479,18 @@ def _refine(sound, clip, t0, offset, runner):
     return refined if abs(refined - offset) <= 0.4 else offset
 
 
-def _median(xs):
-    xs = sorted(xs)
-    return xs[len(xs) // 2] if xs else 0.0
-
-
 def run_sync(job, ffmpeg, runner):
     clips = [c for c in (job.get("clips") or []) if isinstance(c, dict)]
-    window = float(job.get("window") or 90)
     sound = MainSound(ffmpeg, job.get("main") or [], runner)
+    _emit({"type": "status", "message": "Qed nindiċizza l-ħoss tal-Main…"})
+    index = SoundIndex(sound)
     results = []
-    skew = {}      # camera → clock errors (s) found by clear matches
-    wide_tries = {}
     for i, c in enumerate(clips):
+        runner.check()
         _emit({"type": "status", "message": os.path.basename(c.get("path", ""))})
-        cam = c.get("camera") or ""
-        known = skew.get(cam)
-        r = sync_clip(ffmpeg, sound, c, window, runner, _median(known) if known else 0.0)
-        # not near its time stamp: look through the whole main recording, a few tries per camera
-        if r["method"] != "audio" and not known and wide_tries.get(cam, 0) < WIDE_TRIES:
-            wide_tries[cam] = wide_tries.get(cam, 0) + 1
-            w = sync_clip(ffmpeg, sound, c, window, runner, wide=True)
-            if w["method"] == "audio" or w.get("cand", {}).get("z", 0) > r.get("cand", {}).get("z", 0):
-                r = w
-        if r["method"] == "audio":
-            skew.setdefault(cam, []).append(r["shift"])
-        results.append(r)
-        _emit({"type": "progress", "value": int((i + 1) / max(1, len(clips)) * 100)})
-    # a weak match that agrees with what the rest of its camera found is accepted (the clock error is the same all day)
-    for r, c in zip(results, clips):
-        known = skew.get(c.get("camera") or "")
-        cand = r.get("cand")
-        if r["method"] != "audio" and known and cand and cand["z"] >= LOW_Z:
-            exp = float(c.get("offset") or 0.0)
-            if abs((cand["offset"] - exp) - _median(known)) <= AGREE:
-                r.update(offset=cand["offset"], shift=round(cand["offset"] - exp, 3), method="audio")
-    # a clip too short or too quiet to match (a few seconds) still gets its camera's clock error, once at least two clips
-    # of that camera agree on it; without it the clip would sit where the wrong clock puts it
-    for r, c in zip(results, clips):
-        known = skew.get(c.get("camera") or "")
-        if r["method"] == "audio" or not known or len(known) < 2:
-            continue
-        med = _median(known)
-        if sum(1 for k in known if abs(k - med) <= AGREE) * 2 > len(known):
-            exp = float(c.get("offset") or 0.0)
-            r.update(offset=round(exp + med, 3), shift=round(med, 3), method="clock")
-    for r in results:
-        r.pop("cand", None)
-    return {"type": "done", "op": "sync", "results": results}
+        results.append(sync_clip(ffmpeg, sound, c, index, runner))
+        _emit({"type": "progress", "value": int((i + 1) / len(clips) * 100)})
+    return {"type": "done", "op": "sync", "pipeline": "audio-index-1", "results": results}
 
 
 # ── entry ─────────────────────────────────────────────────────────────────────
