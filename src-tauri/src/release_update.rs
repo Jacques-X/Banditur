@@ -178,6 +178,18 @@ pub(crate) fn effective_current(app: &str, recorded: &str) -> String {
     }
 }
 
+/// The release version `pieces.json` recorded for the installed interface ("" when unknown).
+pub(crate) fn recorded_version(base: &Path) -> String {
+    read_recorded(&base.join(PIECES)).version
+}
+
+/// An interface installed under `<components>/ui/` was put there by a release older than the running app (an app
+/// downloaded by hand over an older install, or a reinstall): the app's own embedded interface is the newer one, so the
+/// installed one must not shadow it. Unknown (no record) counts as older.
+pub(crate) fn installed_ui_is_older_than_app(app: &str, recorded: &str) -> bool {
+    version_newer(app, recorded)
+}
+
 /// Keep only digits and dots (the version goes to a shell script as an argument).
 pub(crate) fn sanitize_version(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect()
@@ -1077,6 +1089,14 @@ mod tests {
             b = sha('b'),
             c = sha('c')
         )
+    }
+
+    #[test]
+    fn an_installed_interface_older_than_the_app_does_not_shadow_the_embedded_one() {
+        assert!(installed_ui_is_older_than_app("2.7.1", "2.6.0"));
+        assert!(installed_ui_is_older_than_app("2.7.1", ""), "no record: the app's own interface");
+        assert!(!installed_ui_is_older_than_app("2.7.1", "2.7.1"));
+        assert!(!installed_ui_is_older_than_app("2.7.1", "2.7.2"), "an interface-only update newer than the app core");
     }
 
     #[test]

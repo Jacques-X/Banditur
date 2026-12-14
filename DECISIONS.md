@@ -1145,3 +1145,10 @@ Asked by Jacques for product shots of cannoli on red, where a normal background 
 - **No Pillow or OpenCV.** ffmpeg (already bundled) decodes and writes the PNG and numpy does the rest, so the engine does not grow. EXIF orientation is read by a small parser.
 - **Limits accepted.** One plain backdrop only; dust bigger than about 1/60 of the photo's width counts as backdrop; thresholds are starting values chosen on synthetic pictures and need tuning on real shots. A backdrop colour picker was left out until the automatic estimate proves insufficient.
 
+
+## 2026-12-14 — An installed interface older than the app no longer shadows the app's own
+
+Found when a second Mac, which already had Banditur, got 2.7.1 by downloading `Banditur.app.zip`: Settings said 2.7.1 but the screens were the old ones.
+- **Cause.** The app serves the newest interface installed in `<components>/ui/` instead of the one embedded in it, and the update check compares versions against the *app's* number, so a hand-installed newer app was "up to date" while an older installed interface kept being served. The release itself was right: all 45 interface files embedded in 2.7.1's `Banditur.app.zip` match `ui.zip`.
+- **Fix.** At launch, an installed interface is skipped when the release recorded in `pieces.json` is older than the running app (or unknown): the embedded one is served. An interface-only update newer than the app core still wins, and `build:local` and updates keep `pieces.json` current.
+- **Workaround for an affected Mac (before the fix ships).** Quit Banditur, delete the folder `~/Library/Application Support/app.banditur.desktop/components/ui/`, reopen: the embedded interface of the installed app shows.

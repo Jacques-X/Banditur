@@ -8,6 +8,9 @@
 //! (`tauri://localhost`): saved settings, IPC permissions, the `asset:` protocol
 //! and the CSP are all unchanged.
 //!
+//! An installed interface is skipped when the release that installed it (`pieces.json`) is older than the running app:
+//! the app's own embedded interface is then the newer one.
+//!
 //! Safety net: the version being tried is written to `ui-state.json` and cleared
 //! by `interface_ready` once the interface has drawn. A version still marked
 //! "trying" at the next launch never reported ready, so it is marked bad and the
@@ -184,7 +187,17 @@ impl UiLoader {
     pub(crate) fn select(&self) -> Option<String> {
         let installed = crate::components::read_installed(&self.base);
         let mut state = read_state(&self.base);
-        let chosen = choose(&self.base, &installed, &mut state, CORE_API);
+        // An app newer than the release that installed the interface (downloaded by hand over an older install)
+        // brings a newer embedded interface: serve that one, never the stale installed copy.
+        let chosen = if crate::release_update::installed_ui_is_older_than_app(
+            env!("CARGO_PKG_VERSION"),
+            &crate::release_update::recorded_version(&self.base),
+        ) {
+            state.trying = None;
+            None
+        } else {
+            choose(&self.base, &installed, &mut state, CORE_API)
+        };
         write_state(&self.base, &state);
         if let Ok(mut r) = self.root.write() {
             *r = chosen.as_ref().map(|v| self.base.join("ui").join(v));
