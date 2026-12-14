@@ -345,6 +345,8 @@ async function fakeFootage(args) {
   }
   if (job.op === 'probe') emit('footage-update', { type: 'done', op: 'probe', clips: job.paths.map(mockClip), id });
   else emit('footage-update', { type: 'done', op: 'sync', results: job.clips.map((c, i) => (i % 3 === 2 ? { id: c.id, offset: c.offset, shift: 0, confidence: 2.1, method: 'time' } : { id: c.id, offset: c.offset - 2.4, shift: -2.4, confidence: 31.5, method: 'audio' })), id });
+}
+
 // Isfond: a preview answers with the sample photo itself; a file named *fail* fails, *plain* has no clear backdrop.
 const mockCutout = { cancel: false };
 async function fakeCutout(args) {

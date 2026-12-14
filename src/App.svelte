@@ -1,13 +1,13 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import { loadProjects } from './lib/projects.svelte.js';
-  import Toolbar from './components/Toolbar.svelte';
+  import Sidebar from './components/Sidebar.svelte';
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import UpdatePrompt from './components/UpdatePrompt.svelte';
   import { anyModalOpen } from './components/Modal.svelte';
-  import { app, go, openTool, openSettings, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
+  import { app, go, openTool, openSettings, toggleSidebar, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
   import { startUpdateChecks } from './lib/updates.svelte.js';
   import { guardClose, invoke, isTauri, onDragDrop } from './lib/tauri.js';
@@ -15,7 +15,8 @@
   import { handoff } from './lib/handoff.svelte.js';
   import { handoffTx } from './views/traskrittura/handoff.svelte.js';
   import { CONFIRM } from './strings.js';
-  import { modKey } from './lib/platform.js';
+  import { modKey, isMac } from './lib/platform.js';
+  const drag = isMac() ? '' : undefined;
   import { refreshCapabilities } from './lib/capabilities.svelte.js';
   import { settleCapabilities } from './lib/app.svelte.js';
 
@@ -35,7 +36,6 @@
     { key: 'tool:posts', load: () => import('./views/Posts.svelte') },
     { key: 'tool:ritratti', load: () => import('./views/Ritratti.svelte') },
     { key: 'tool:youtube', load: () => import('./views/YouTube.svelte') },
-    { key: 'section', load: () => import('./views/SectionHome.svelte') },
     { key: 'settings', load: () => import('./views/Settings.svelte') },
   ];
 
@@ -135,6 +135,7 @@
     const mod = modKey(e);
     if (anyModalOpen()) return;
     if (mod && e.key === ',') { e.preventDefault(); openSettings(); return; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); app.palette = true; return; }
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
@@ -152,13 +153,16 @@
 
 <svelte:window onkeydown={keydown} />
 
-<Toolbar />
 {#if app.palette}<CommandPalette onclose={() => (app.palette = false)} />{/if}
 {#if dragging}
   <div class="dropzone" aria-hidden="true">
     <div class="dz card"><strong>Waqqa' hawn</strong><span class="muted">Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Album</span></div>
   </div>
 {/if}
+<div class="shell">
+  <Sidebar />
+  <div class="content">
+    <div class="dragstrip" data-tauri-drag-region={drag} aria-hidden="true"></div>
 <main class="views">
   {#if ready}
     {#if seen.home}<section class="view" hidden={key !== 'home'}><Home /></section>{/if}
@@ -181,12 +185,19 @@
     {/each}
   {/if}
 </main>
+  </div>
+</div>
 <Toasts />
 <ConfirmDialog />
 <UpdatePrompt />
 
 <style>
-  .dropzone { position: fixed; inset: 52px 0 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
+  .shell { flex: 1; min-height: 0; display: flex; }
+  .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  /* A Mac window has no title bar of its own: a thin strip along the top still drags it. */
+  .dragstrip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 5; }
+  :global(:root[data-os="macos"]) .dragstrip { display: block; }
+  .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
   .dz { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 20px 28px; }
   .views { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
