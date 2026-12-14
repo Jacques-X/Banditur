@@ -39,5 +39,5 @@ test('a saved tool restores: video, traskrittura, murtali, others; unknown → n
   assert.equal(restoreTool('gone', BUTTONS, 'traskrittura'), null);
   assert.equal(restoreTool(null, BUTTONS, 'traskrittura'), null);
   assert.ok(isVideoPart('murtali') && isVideoPart('awdjo') && !isVideoPart('posts'));
-  assert.deepEqual(VIDEO_PARTS, ['traskrittura', 'murtali', 'awdjo']);
+  assert.deepEqual(VIDEO_PARTS, ['traskrittura', 'murtali', 'awdjo', 'ordna']);
 });

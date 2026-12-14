@@ -48,3 +48,10 @@ export const ext = (p) => { const m = /\.([^.\\/]+)$/.exec(basename(p)); return 
 
 /** The parent folder's own name: "/a/Shoot/IMG.jpg" → "Shoot". */
 export const parentName = (p) => basename(dirname(p));
+
+/** A file:// URL for a path ("/a/b c.mp4" → "file:///a/b%20c.mp4", "C:\\a\\b.mp4" → "file:///C:/a/b.mp4"). */
+export function fileUrl(p) {
+  const s = String(p ?? '').replace(/\\/g, '/');
+  const path = s.startsWith('/') ? s : '/' + s;
+  return 'file://' + path.split('/').map((part) => (/^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part))).join('/');
+}

@@ -3,6 +3,7 @@ mod awdjo;
 mod components;
 mod cutout;
 mod fireworks;
+mod footage;
 mod ui_loader;
 mod image_processor;
 mod jpeg;
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 use awdjo::AwdjoState;
 use cutout::CutoutState;
 use fireworks::FireworksState;
+use footage::FootageState;
 use subtitle_render::RenderState;
 use tauri::{AppHandle, Emitter};
 use transcription::TxState;
@@ -128,6 +130,9 @@ pub fn run() {
         .manage(AwdjoState {
             child: std::sync::Mutex::new(None),
         })
+        .manage(FootageState {
+            child: std::sync::Mutex::new(None),
+        })
         .manage(CutoutState {
             child: std::sync::Mutex::new(None),
         })
@@ -202,6 +207,10 @@ pub fn run() {
             fireworks::fireworks_fingerprint,
             fireworks::render_fireworks,
             fireworks::cancel_fireworks,
+            footage::footage_run,
+            footage::cancel_footage,
+            footage::footage_expand,
+            footage::footage_save,
             fireworks::make_matte,
             awdjo::awdjo_taken,
             awdjo::awdjo_run,
