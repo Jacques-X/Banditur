@@ -40,7 +40,7 @@
     { role: 'unmatched', label: OR.unmatched, hint: OR.unmatchedHint, tl: tls.unmatched },
     { role: 'broll', label: OR.roleBroll, hint: OR.brollHint, tl: tls.broll },
   ]);
-  const waitingSync = $derived(tls.unmatched.items.length > 0);
+  const waitingSync = $derived(tls.unmatched.items.some((x) => x.clip.audio && !x.clip.sync));   // still to be tried; the ones that failed go to B-roll on export
   const overlaps = $derived(O.overlappingMetadata(good.filter(c => c.role === 'main')));
   const orderWarnings = $derived(O.orderWarnings(good));
   const canRetry = $derived(good.some(c => c.role === 'main' && c.audio) && good.some(c => c.role === 'secondary' && c.audio));
@@ -179,7 +179,7 @@
     if (good.some(c => c.role === 'secondary') && !good.some(c => c.role === 'main')) { toast(OR.needReference, 'warn'); return; }
     const files = O.exportFiles(clips);
     if (!files.length) return;
-    if ((waitingSync || overlaps.length) && !await confirm(waitingSync ? OR.exportUnmatched(tls.unmatched.items.length) : OR.overlapWarning, { yes: OR.export, no: OR.cancel })) return;
+    if ((waitingSync || overlaps.length) && !await confirm(waitingSync ? OR.exportUnmatched(tls.unmatched.items.filter((x) => x.clip.audio && !x.clip.sync).length) : OR.overlapWarning, { yes: OR.export, no: OR.cancel })) return;
     const dir = await openDialog({ directory: true, multiple: false, title: OR.exportTitle });
     if (!dir) return;
     try {

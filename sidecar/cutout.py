@@ -297,14 +297,28 @@ def compose(P, B, m, th):
 # ── the network ──────────────────────────────────────────────────────────────
 
 class Isnet:
-    """ISNet general use through onnxruntime (CUDA when available, else CPU)."""
+    """ISNet general use through onnxruntime. CUDA when this onnxruntime has it, but a card that cannot run the
+    network (too little memory for 1024², a CUDA/cuDNN library that does not match) must not end the job: any
+    failure on CUDA moves to the CPU, once, and the photo is done there."""
 
-    def __init__(self, model_path):
+    def __init__(self, model_path, providers=None):
         import onnxruntime as ort
 
-        so = ort.SessionOptions()
+        self.model_path = model_path
+        self.ort = ort
+        self.providers = providers or execution_providers(ort.get_available_providers())
+        try:
+            self._open(self.providers)
+        except Exception:
+            if self.providers == ["CPUExecutionProvider"]:
+                raise
+            self._open(["CPUExecutionProvider"])
+
+    def _open(self, providers):
+        so = self.ort.SessionOptions()
         so.log_severity_level = 3
-        self.session = ort.InferenceSession(model_path, so, providers=execution_providers(ort.get_available_providers()))
+        self.session = self.ort.InferenceSession(self.model_path, so, providers=providers)
+        self.providers = list(providers)
         self.name = self.session.get_inputs()[0].name
 
     def __call__(self, rgb):
@@ -314,7 +328,13 @@ class Isnet:
         x = rgb.astype(np.float32)
         x = x / max(float(x.max()), 1e-6)
         x = ((x - np.array([0.485, 0.456, 0.406], dtype=np.float32)) / 1.0).transpose(2, 0, 1)[None]
-        pred = self.session.run(None, {self.name: x})[0][0, 0]
+        try:
+            pred = self.session.run(None, {self.name: x})[0][0, 0]
+        except Exception:
+            if self.providers == ["CPUExecutionProvider"]:
+                raise
+            self._open(["CPUExecutionProvider"])
+            pred = self.session.run(None, {self.name: x})[0][0, 0]
         lo, hi = float(pred.min()), float(pred.max())
         return ((pred - lo) / (hi - lo)).astype(np.float32) if hi - lo > 1e-6 else np.zeros_like(pred, dtype=np.float32)
 
