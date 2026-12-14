@@ -119,7 +119,7 @@
   // ── editing the result ───────────────────────────────────────────────────
   function setRole(c, role) {
     if (!O.ROLES.includes(role) || c.role === role) return;
-    c.role = role;
+    c.role = role; c.manual = true; c.auto = false; c.tried = true;
     if (role === 'secondary') c.sync = null;       // matched against Main on the next sync
     if (role === 'secondary' && !busy) syncMissing();
   }

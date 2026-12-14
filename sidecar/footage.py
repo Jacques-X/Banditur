@@ -54,7 +54,7 @@ REFINE = 4.0                     # s of sound used to sharpen the match to a few
 AGREE = 2.0                      # s: how close "agrees" is
 WIDE_TRIES = 3                   # clips per camera searched over the whole recording before giving up on it
 BLOCK = 300.0                    # s of main sound correlated at once
-CACHE_SAMPLES = RATE * 3600 * 2  # decoded main sound kept in memory (two hours)
+CACHE_SAMPLES = RATE * 3600 * 4  # decoded main sound kept in memory (four hours, as 16-bit: 230 MB)
 
 NO_FILE = "Il-fajl ma nstabx."
 
@@ -222,10 +222,10 @@ class MainSound:
     def clip(self, path):
         if path in self.cache:
             return self.cache[path]
+        import numpy as np
+
         data = decode(self.ffmpeg, path, self.runner)
-        if data is None:
-            import numpy as np
-            data = np.zeros(0, dtype=np.float32)
+        data = np.zeros(0, dtype=np.int16) if data is None else (data * 32767).astype(np.int16)
         while self.cache and self.size + len(data) > CACHE_SAMPLES:
             old = next(iter(self.cache))
             self.size -= len(self.cache.pop(old))
@@ -251,7 +251,7 @@ class MainSound:
             data = self.clip(path)
             lo, hi = max(s, i0), min(s + len(data), i0 + len(out))
             if hi > lo:
-                out[lo - i0: hi - i0] = data[lo - s: hi - s]
+                out[lo - i0: hi - i0] = data[lo - s: hi - s].astype(np.float32) / 32768.0
         return out
 
 
