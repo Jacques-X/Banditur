@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PY_TESTS, testFiles, interpreterCandidates, pickInterpreter, runAll } from './run-py-tests.mjs';
 
 test('the Python runner includes the media, packaging and yt-dlp suites', () => {
-  for (const file of ['test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_peaks.py', 'test_normalize_engine_zip.py', 'test_ytdlp_run.py']) {
+  for (const file of ['test_fireworks.py', 'test_matte.py', 'test_awdjo.py', 'test_peaks.py', 'test_footage.py', 'test_normalize_engine_zip.py', 'test_ytdlp_run.py']) {
     assert.ok(PY_TESTS.includes(file), file);
   }
   assert.ok(!testFiles(() => false).includes('test_reuse_onnx.py'));

@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 export const PY_TESTS = [
   'test_maltese.py', 'test_passage.py', 'test_serve.py', 'test_fireworks.py', 'test_matte.py', 'test_cutout.py',
-  'test_awdjo.py', 'test_reuse.py', 'test_asr_backend.py', 'test_peaks.py',
+  'test_awdjo.py', 'test_reuse.py', 'test_asr_backend.py', 'test_peaks.py', 'test_footage.py',
   'test_normalize_engine_zip.py', 'test_ytdlp_run.py',
 ];
 /** Added by the Windows Awdjo work; run only when the file exists. */

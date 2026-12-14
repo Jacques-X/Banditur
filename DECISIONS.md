@@ -1229,3 +1229,15 @@ Jacques's real run (A7R V Main, FX3 Secondary, 110 Secondary clips) came back wi
 - **Clock error for clips that cannot match.** After the run, a clip with no sound match gets its camera's clock error (method `clock`) when at least two clips of that camera matched and most of them agree within 2 s. Without it these clips stayed on the wrong clock.
 - **No silent failure.** If the sound match ends in an error or is stopped, a warning stays on the page with a retry button (a toast alone is easy to miss), and Export asks first when any Secondary clip still has no result.
 - Not done: results are only applied when the whole run ends, so a cancelled long run loses its matches.
+
+## 2026-12-14 — Ordna camera bins and reference changes
+
+This supersedes automatic role selection as the default. Cameras can have identical file names and metadata. Editors now choose a bin for imports and a reference before syncing. The bin ID groups clock estimates and keeps each camera on a consistent XML lane. Automatic grouping remains available for mixed folders.
+
+Silence outside Main previously inflated confidence for unrelated sound. Restrict scoring to available audio and reject ambiguous peaks even when this leaves more clips for review. A majority of at least two agreeing audio matches is required for a clock estimate. Reference edits invalidate placements. A cancelled retry preserves the prior result.
+
+## 2026-12-14 — Ordna searches the whole reference by sound
+
+This supersedes camera clock estimates and the three full searches per camera. Earlier clips may predate Main and use up that allowance. The audio-index-1 engine reuses indexed Main spectra across clips in each job, compares competing peaks across blocks and searches without Secondary timestamps. The index trades memory for fewer repeated transforms. Main file layout and B-roll ordering still use metadata.
+
+The interface requires the engine marker because the two components can be installed independently. Only audio matches get timeline positions. Pending or unresolved clips stay in a review group with an explicit export warning. Sequential filename conflicts flag positions for review without changing the match.

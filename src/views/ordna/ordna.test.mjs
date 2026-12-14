@@ -41,7 +41,10 @@ test('the sync job lists Main at its time offsets and the Secondary clips withou
   const clips = pile(); O.classify(clips);
   const job = O.syncJob(clips);
   assert.deepEqual(job.main.map((m) => m.offset), [0, 600]);
-  assert.deepEqual(job.clips.map((c) => [c.id, c.offset]), [['c3', 100], ['c4', 900], ['c5', 19000]]);   // c5: another camera's B-roll, searched in case its clock is far off
+  assert.deepEqual(job.clips.map(c => c.id), ['c3', 'c4', 'c5']);
+  assert.ok(job.clips.every(c => !('offset' in c)));
+  assert.equal(job.pipeline, 'audio-index-1');
+  assert.ok(!('window' in job));
   assert.ok(job.clips.every((c) => typeof c.camera === 'string' && c.camera));
   O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }, { id: 'c4', offset: 900, shift: 0, confidence: 2, method: 'time' }]);
   assert.equal(O.syncJob(clips)?.clips.length, 1);     // only the B-roll candidate is left
@@ -54,7 +57,8 @@ test('Secondary sits where the sound says; Main and Secondary share a start, B-r
   O.applySync(clips, [{ id: 'c3', offset: 97.5, method: 'audio' }]);
   const t = O.timelines(clips);
   assert.deepEqual(t.main.items.map((x) => x.at), [0, 600]);
-  assert.deepEqual(t.secondary.items.map((x) => x.at), [97.5, 900]);
+  assert.deepEqual(t.secondary.items.map((x) => x.at), [97.5]);
+  assert.deepEqual(t.unmatched.items.map(x => x.clip.id), ['c4']);
   assert.deepEqual(t.broll.items.map((x) => [x.clip.name, x.at]), [['A003.mp4', 0], ['GX01.mp4', 30]]);
   assert.equal(t.broll.length, 50);
 });
@@ -62,6 +66,7 @@ test('Secondary sits where the sound says; Main and Secondary share a start, B-r
 test('a Secondary clip that starts before Main moves everything so no time is negative', () => {
   const clips = mk([raw('/x/A1.mp4', 100, 300), raw('/x/IMG_1.mov', 90, 60, { width: 3840, height: 2160, codec: 'hevc' })]);
   O.classify(clips);
+  O.applySync(clips, [{ id: "c1", method: "audio", offset: -10 }]);
   const t = O.timelines(clips);
   assert.deepEqual(t.main.items.map((x) => x.at), [10]);
   assert.deepEqual(t.secondary.items.map((x) => x.at), [0]);
@@ -91,6 +96,7 @@ test('FCPXML: a clip overlapping an earlier one goes on a lane above it', () => 
   const clips = mk([raw('/x/A1.mp4', 0, 100), raw('/x/I1.mov', 10, 20, { width: 1280, height: 720 }), raw('/x/I2.mov', 15, 20, { width: 1280, height: 720 })]);
   O.classify(clips);
   clips[1].role = 'secondary'; clips[2].role = 'secondary';
+  O.applySync(clips, [10, 15].map((offset,i) => ({ id: clips[i+1].id, method: 'audio', offset })));
   const xml = O.fcpxml(O.timelines(clips).secondary, O.sequenceFormat(clips));
   assert.match(xml, /lane="1"/);
 });
@@ -151,7 +157,7 @@ test('the report lists every clip with its role, start and sync answer', () => {
   O.applySync(clips, [{ id: 'c3', offset: 97.5, shift: -2.5, confidence: 20, method: 'audio' }]);
   const text = O.report(clips);
   assert.match(text, /A001\.mp4\tmain/);
-  assert.match(text, /IMG_1\.mov\tsecondary\tstart 100\.0s \(metadata\)\t60\.0s.*sync audio shift -2\.5s best 20\.0/);
+  assert.match(text, /IMG_1\.mov\tsecondary\tstart 100\.0s \(metadata\)\t60\.0s.*sync audio offset 97\.5000s best 20\.0/);
   assert.match(text, /broken\.mp4\tERROR/);
 });
 
@@ -187,6 +193,7 @@ test('every file Ordna writes is well formed, uses only FCPXML 1.9 attributes an
     raw('/x/D.MP4', 9000, 20, { fps: 59.94 })]);
   O.classify(clips);
   clips[5].role = 'broll';
+  O.applySync(clips, [100, 500, 505].map((offset,i) => ({ id: clips[i+2].id, method: 'audio', offset })));
   const files = O.exportFiles(clips);
   assert.deepEqual(files.map((f) => f.label), ['Main + Secondary', 'B-roll']);
   for (const f of files) {
@@ -215,6 +222,7 @@ test('Secondary sits on track 2 above Main (lane 1), in its parent\'s own time: 
     raw('/x/S1.MP4', 100, 60, { width: 1280, height: 720 }), raw('/x/S2.MP4', 200, 60, { width: 1280, height: 720 }), raw('/x/S3.MP4', 230, 60, { width: 1280, height: 720 })]);
   O.classify(clips);
   assert.deepEqual(clips.map((c) => c.role), ['main', 'secondary', 'secondary', 'secondary']);
+  O.applySync(clips, [100, 200, 230].map((offset,i) => ({ id: clips[i+1].id, method: 'audio', offset })));
   const files = O.exportFiles(clips);
   assert.deepEqual(files.map((f) => f.label), ['Main + Secondary']);
   const x = files[0].text;
@@ -299,11 +307,94 @@ test('Sony-style fixture: 29.97 drop-frame timecodes, overlapping Secondary clip
   assert.ok(Math.abs(rat(fcp.kids[1].kids[0].kids[0].kids[0].attrs.duration) - 600) < 0.01);   // two 300 s Main clips
 });
 
-test('a clip placed by its camera\'s clock error sits at the corrected time, not the time stamp', () => {
-  const clips = mk([raw('/x/A.mp4', 1000, 600), raw('/x/B.mp4', 4700, 3, { width: 3840, height: 2160, codec: 'hevc' })]);
+test('unmatched, silent and legacy clock results never enter the timeline or export', () => {
+  const clips = mk([raw('/m/A.mp4', 1000, 60), raw('/b/B.mp4', 2, 20), raw('/b/C.mp4', 50000, 5, {audio:false})]);
+  clips[0].role = 'main';
+  clips[1].role = clips[2].role = 'secondary';
+  for (const method of ['clock', 'time', 'unmatched']) {
+    O.applySync(clips, [{ id: 'c1', offset: 30, method }]);
+    assert.equal(O.offsetOf(clips[1]), null);
+    assert.equal(O.timelines(clips).unmatched.items.length, 2);
+    assert.equal(O.timelines(clips).main.items[0].at, 0);
+    assert.doesNotMatch(O.exportFiles(clips)[0].text, /name="[BC]"/);
+  }
+  clips[1].role = 'broll';
+  assert.equal(O.exportFiles(clips)[1].label, 'B-roll');
+});
+
+test('explicit camera bins identify sync jobs even when metadata is identical', () => {
+  const clips = mk([raw('/a/C001.mp4', 100, 100), raw('/b/C001.mp4', 110, 20)]);
+  Object.assign(clips[0], { binId: 'ref', role: 'main' });
+  Object.assign(clips[1], { binId: 'cam', role: 'secondary' });
+  assert.equal(O.syncJob(clips).clips[0].camera, 'cam');
+  assert.deepEqual(O.overlappingMetadata(clips), []);
+  assert.deepEqual(O.overlappingMetadata([clips[0], { ...clips[1], binId: 'ref' }]), [['c0', 'c1']]);
   O.classify(clips);
-  clips[1].role = 'secondary';
-  O.applySync(clips, [{ id: 'c1', offset: 1100, shift: -3600, confidence: 0, method: 'clock' }]);
-  assert.equal(clips[1].sync.method, 'clock');
-  assert.equal(O.offsetOf(clips[1], 1000), 1100);
+  assert.deepEqual(clips.map(c => c.role), ['main', 'secondary']);
+});
+
+test('reference change invalidates placements and failed attempts; retry is selective', () => {
+  const clips = mk([raw('/a/A.mp4', 100, 100), raw('/b/B.mp4', 110, 20), raw('/c/C.mp4', 120, 20)]);
+  Object.assign(clips[0], { role: 'main', binId: 'ref' });
+  Object.assign(clips[1], { role: 'secondary', binId: 'cam', sync: { method: 'audio', offset: 10 }, tried: true });
+  Object.assign(clips[2], { role: 'secondary', binId: 'other', sync: { method: 'time', offset: 20 }, tried: true });
+  O.retrySync(clips, ['c2']);
+  assert.equal(clips[1].sync.offset, 10);
+  assert.equal(clips[2].sync, null);
+  clips.unshift({ ...clips[0], id: 'early', start: 40, duration: 60 });
+  O.invalidateSync(clips);
+  assert.equal(clips[2].binId, 'cam');
+  assert.equal(clips[2].tried, false);
+  O.applySync(clips, [{ id: 'c1', method: 'audio', offset: 70 }]);
+  assert.equal(O.offsetOf(clips[2], 40), 70);
+});
+
+test('frame adjustments follow sequence rate and automatic grouping preserves assignments', () => {
+  const clips = mk([raw('/a/A1.mp4', 0, 100), raw('/a/A2.mp4', 100, 10)]);
+  clips[0].binId = 'chosen';
+  const bins = [{ id: 'chosen', name: 'Chosen' }];
+  O.autoGroup(clips, bins);
+  assert.equal(clips[0].binId, 'chosen');
+  assert.equal(clips[1].binId, 'chosen');
+  clips[1].sync = { method: 'audio', offset: 100 };
+  O.adjustFrames(clips[1], 3, 25);
+  assert.equal(O.offsetOf(clips[1], 0), 100.12);
+});
+
+test('camera lanes stay stable across Main splits and account for overlapping takes', () => {
+  const clips = mk([raw('/m/M1.mp4', 0, 100), raw('/m/M2.mp4', 100, 100), raw('/a/A1.mp4', 10, 20), raw('/b/B1.mp4', 20, 20), raw('/b/B2.mp4', 110, 20), raw('/a/A2.mp4', 120, 20), raw('/a/A3.mp4', 125, 20)]);
+  clips.slice(0, 2).forEach(c => Object.assign(c, { role: 'main', binId: 'main' }));
+  for (const [i, binId] of [[2,'a'], [3,'b'], [4,'b'], [5,'a'], [6,'a']]) Object.assign(clips[i], { role: 'secondary', binId });
+  O.applySync(clips, clips.slice(2).map(c => ({ id: c.id, method: 'audio', offset: c.start })));
+  const tree = parseTree(O.exportFiles(clips)[0].text);
+  const spine = tree.kids[1].kids[0].kids[0].kids[0].kids[0];
+  const lanes = Object.fromEntries(spine.kids.flatMap(e => e.kids.map(k => [k.attrs.name, +k.attrs.lane])));
+  assert.equal(lanes.A1, lanes.A2);
+  assert.equal(lanes.B1, lanes.B2);
+  assert.notEqual(lanes.A1, lanes.B1);
+  assert.notEqual(lanes.A2, lanes.A3);
+});
+
+test('auto import reuses empty bins and splits overlapping identical cameras', () => {
+  const clips = mk([raw('/a/C001.mp4', 100, 100), raw('/b/C001.mp4', 110, 30), raw('/a/C002.mp4', 200, 30)]);
+  const bins = [{ id: 'a' }, { id: 'b' }];
+  O.autoGroup(clips, bins);
+  assert.deepEqual(clips.map(c => c.binId), ['a', 'b', 'a']);
+  assert.equal(bins.length, 2);
+});
+
+test('unreadable reference files cannot poison the job origin', () => {
+  const clips = mk([{path: '/x/bad.mp4', error: 'bad'}, raw('/x/A.mp4', 200, 60), raw('/x/B.mp4', 230, 15)]);
+  clips[0].role = clips[1].role = 'main';
+  clips[2].role = 'secondary';
+  assert.deepEqual(O.syncJob(clips).main, [{path: '/x/A.mp4', offset: 0}]);
+});
+
+test('file sequence conflicts flag both clips without overriding sound', () => {
+  const clips = mk([raw('/b/C100.MP4', 100, 4), raw('/b/C101.MP4', 200, 3)]);
+  clips.forEach((c,i) => Object.assign(c, {role: 'secondary', binId: 'b', sync: {method:'audio', offset: 20 - i*10}}));
+  assert.equal(O.orderWarnings(clips).size, 2);
+  assert.equal(O.offsetOf(clips[1]), 10);
+  clips[1].binId = 'c';
+  assert.equal(O.orderWarnings(clips).size, 0);
 });

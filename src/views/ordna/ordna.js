@@ -1,7 +1,5 @@
 // Ordna (Studio → Ordna): the pure rules. The screen is views/Ordna.svelte, the measuring is sidecar/footage.py.
-// A pile of footage becomes three timelines: Main (the continuous camera), Secondary (the other camera's detached
-// clips, placed where they belong against Main) and B-roll (everything else, one after the other). Each timeline is
-// written as an FCPXML 1.9 file, which DaVinci Resolve imports (File → Import → Timeline).
+// Camera bins determine Main and Secondary. The combined timeline and B-roll are separate FCPXML 1.9 files.
 
 import { basename, stem, ext, fileUrl } from '../../lib/paths.js';
 
@@ -13,7 +11,7 @@ export const MAIN_GAP = 4;
 export const SPAN_SLACK = 120;
 /** A clip must lie at least this much (share of its own length) inside the main recording to be Secondary. */
 export const MIN_OVERLAP = 0.5;
-export const SYNC_WINDOW = 90;
+export const PIPELINE = 'audio-index-1';
 /** Main clips whose time stamps put them this close (s) to the end of the clip before are placed exactly after it. */
 export const SNAP = 1.5;
 
@@ -41,8 +39,9 @@ export function report(clips) {
     ? `${c.name}\tERROR\t${c.error}`
     : [c.name, c.role + (c.manual ? '*' : c.auto ? '+' : ''), `start ${f(c.start - (Number.isFinite(t0) ? t0 : 0))}s (${c.startSource})`, `${f(c.duration)}s`,
         `${c.width}x${c.height}@${f(c.fps, 2)} ${c.codec}`, c.audio ? 'audio' : 'no-audio', c.model || '-', c.detail || '-',
-        c.sync ? `sync ${c.sync.method} shift ${f(c.sync.shift)}s best ${f(c.sync.confidence)}` : (c.tried ? 'tried, no sync' : 'sync -')].join('\t'));
-  return `Ordna report (${clips.length} clips; * set by hand, + found by sound)\n${lines.join('\n')}`;
+        c.binId ? `bin ${c.binId}` : '-', `adjust ${f(c.frameAdjustment || 0, 4)}s`,
+        c.sync ? `sync ${c.sync.method} offset ${f(c.sync.offset, 4)}s best ${f(c.sync.confidence)}` : (c.tried ? 'tried, no sync' : 'sync -')].join('\t'));
+  return `Ordna report [${PIPELINE}] (${clips.length} clips; * set by hand, + found by sound)\n${lines.join('\n')}`;
 }
 
 /** A probe result from the engine → a clip; one with an `error` becomes { path, error }. */
@@ -52,7 +51,7 @@ export function clipFrom(raw, id) {
     id, path: raw.path, name: basename(raw.path),
     duration: Number(raw.duration) || 0, start: Number(raw.start) || 0, startSource: raw.start_source === 'metadata' ? 'metadata' : 'file',
     width: raw.width | 0, height: raw.height | 0, fps: Number(raw.fps) || 25, codec: raw.codec || '', audio: !!raw.audio, model: raw.model || '', detail: raw.detail || '', timecode: raw.timecode || '',
-    role: 'broll', sync: null,
+    role: 'broll', binId: null, sync: null,
   };
 }
 
@@ -95,8 +94,8 @@ export function classify(clips) {
   const from = chain.length ? Math.min(...chain.map((c) => c.start)) - SPAN_SLACK : 0;
   const to = chain.length ? Math.max(...chain.map(endOf)) + SPAN_SLACK : 0;
   for (const c of ok) {
-    if (mainIds.has(c.id)) { c.role = 'main'; c.sync = null; continue; }
-    if (c.manual || c.auto) continue;   // the user's choice, or a clip found by its sound, stays when more footage is added
+    if (c.manual || c.auto || c.binId) continue;
+    if (mainIds.has(c.id)) { c.role = 'main'; c.sync = null; continue; }   // the user's choice, or a clip found by its sound, stays when more footage is added
     c.sync = null;
     const inside = Math.min(endOf(c), to) - Math.max(c.start, from);
     c.role = chain.length && signature(c) !== mainSig && inside >= c.duration * MIN_OVERLAP ? 'secondary' : 'broll';
@@ -104,9 +103,10 @@ export function classify(clips) {
   return ok.map((c) => c.id);
 }
 
-/** Where a clip sits on the main timeline (s, may be negative before sync is shifted): the sound match if there is one, else its time stamp. */
-export function offsetOf(c, t0) {
-  return c.sync?.method === 'audio' || c.sync?.method === 'clock' ? c.sync.offset : c.start - t0;
+/** No audio match means no timeline position. */
+export function offsetOf(c) {
+  return c.sync?.method === 'audio' && Number.isFinite(c.sync.offset)
+    ? c.sync.offset + (c.frameAdjustment || 0) : null;
 }
 
 /** Where each Main clip sits (s from the first one's start): its time stamp, except that a clip starting within SNAP of
@@ -128,17 +128,16 @@ export function mainPlacement(main) {
  *  clips of other cameras that were not tried (a camera whose clock is hours off lands in B-roll by its time stamp;
  *  if its sound is found in Main it becomes Secondary). */
 export function syncJob(clips) {
-  const main = clips.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
+  const main = clips.filter((c) => !c.error && c.role === 'main').sort((a, b) => a.start - b.start);
   if (!main.length) return null;
-  const t0 = main[0].start;
-  const mainSig = signature(main[0]);
-  const todo = clips.filter((c) => c.role === 'secondary' && c.audio && !c.sync);
-  const maybe = clips.filter((c) => c.role === 'broll' && c.audio && !c.error && !c.tried && !c.manual && signature(c) !== mainSig);
+  const mainSig = main[0].binId ?? signature(main[0]);
+  const todo = clips.filter((c) => !c.error && c.role === 'secondary' && c.audio && !c.sync);
+  const maybe = clips.filter((c) => c.role === 'broll' && c.audio && !c.error && !c.tried && !c.manual && (c.binId ?? signature(c)) !== mainSig);
   if (!(todo.length || maybe.length) || !main.some((m) => m.audio)) return null;
   const place = mainPlacement(main);
-  const item = (c) => ({ id: c.id, path: c.path, offset: c.start - t0, duration: c.duration, camera: signature(c) });
+  const item = (c) => ({ id: c.id, path: c.path, duration: c.duration, camera: c.binId ?? signature(c) });
   return {
-    op: 'sync', window: SYNC_WINDOW,
+    op: 'sync', pipeline: PIPELINE,
     main: main.filter((m) => m.audio).map((m) => ({ path: m.path, offset: place.get(m.id) })),
     clips: [...todo.map(item), ...maybe.map(item)],
   };
@@ -149,12 +148,109 @@ export function applySync(clips, results) {
   const byId = new Map(clips.map((c) => [c.id, c]));
   for (const r of results ?? []) {
     const c = byId.get(r.id);
+    const matched = r.method === 'audio' && Number.isFinite(r.offset);
     if (c && c.role === 'broll') {   // an other camera's B-roll clip that was searched for in Main's sound
       c.tried = true;
-      if (r.method === 'audio') { c.role = 'secondary'; c.auto = true; } else continue;
+      if (matched) { c.role = 'secondary'; c.auto = true; } else continue;
     }
-    if (c) c.sync = { method: r.method === 'audio' || r.method === 'clock' ? r.method : 'time', offset: Number(r.offset) || 0, shift: Number(r.shift) || 0, confidence: Number(r.confidence) || 0 };
+    if (c) c.sync = {
+      method: matched ? 'audio' : 'unmatched', offset: matched ? r.offset : null,
+      confidence: Number.isFinite(r.confidence) ? r.confidence : 0,
+    };
   }
+}
+
+/** Numbered camera filenames provide a review hint only. Never change an audio position. */
+export function orderWarnings(clips) {
+  const groups = new Map(), warnings = new Set();
+  for (const c of clips) {
+    if (c.role !== 'secondary' || offsetOf(c) === null || !c.binId) continue;
+    const match = /^(.*?)([0-9]+)$/.exec(stem(c.path));
+    if (!match) continue;
+    const key = JSON.stringify([c.binId, match[1]]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ c, number: Number(match[2]) });
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.number - b.number);
+    for (let i = 1; i < group.length; i++) {
+      const prev = group[i - 1], curr = group[i];
+      if (prev.number < curr.number && offsetOf(prev.c) > offsetOf(curr.c)) {
+        warnings.add(prev.c.id);
+        warnings.add(curr.c.id);
+      }
+    }
+  }
+  return warnings;
+}
+
+/** Clear placements derived from a reference that has changed, preserving assignments. */
+export function invalidateSync(clips) {
+  for (const c of clips) {
+    c.sync = null;
+    c.tried = false;
+    c.frameAdjustment = 0;
+    if (c.auto && !c.manual) { c.role = 'broll'; c.auto = false; }
+  }
+  return clips;
+}
+
+/** Retry all or selected clips without changing their camera or explicit role. */
+export function retrySync(clips, ids) {
+  const selected = ids == null ? null : new Set(ids);
+  for (const c of clips) if (!selected || selected.has(c.id)) {
+    c.sync = null;
+    c.tried = false;
+    c.frameAdjustment = 0;
+  }
+  return clips;
+}
+
+/** Apply a signed frame adjustment on the sequence frame grid. */
+export function adjustFrames(clip, frames, fps) {
+  const rate = frameRate(fps || clip.fps || 25);
+  clip.frameAdjustment = (clip.frameAdjustment || 0) + Math.trunc(frames) * rate.den / rate.num;
+  return clip;
+}
+
+/** Suggest groups by metadata. Existing explicit bin assignments are never changed. */
+export function autoGroup(clips, bins = []) {
+  const groups = new Map(), used = new Set(), lastEnd = new Map();
+  function remember(c) {
+    const key = signature(c);
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(c.binId);
+    used.add(c.binId);
+    lastEnd.set(c.binId, Math.max(lastEnd.get(c.binId) ?? -Infinity, endOf(c)));
+  }
+  for (const c of clips) if (!c.error && c.binId) remember(c);
+  let next = 1;
+  for (const c of clips.filter(c => !c.error && !c.binId).sort((a,b) => a.start - b.start)) {
+    const candidates = [...(groups.get(signature(c)) ?? [])];
+    let id = candidates.find(id => lastEnd.get(id) <= c.start + SNAP);
+    if (!id) id = bins.find(b => !used.has(b.id))?.id;
+    if (!id) {
+      while (bins.some(b => b.id === `auto-${next}`)) next++;
+      id = `auto-${next++}`;
+      bins.push({ id, name: `Kamera ${bins.length + 1}` });
+    }
+    c.binId = id;
+    remember(c);
+  }
+  return bins;
+}
+
+/** Flag overlaps within a bin. Track only the furthest end to avoid quadratic work on large imports. */
+export function overlappingMetadata(clips) {
+  const pairs = [], latest = new Map();
+  const ok = clips.filter((c) => !c.error && c.role !== 'broll').sort((a, b) => a.start - b.start);
+  for (const c of ok) {
+    const key = c.binId ?? signature(c);
+    const prev = latest.get(key);
+    if (prev && endOf(prev) - c.start > SNAP) pairs.push([prev.id, c.id]);
+    if (!prev || endOf(c) > endOf(prev)) latest.set(key, c);
+  }
+  return pairs;
 }
 
 /** Seconds → "1:02:03" / "2:03". */
@@ -173,10 +269,11 @@ export function clock(s) {
 export function timelines(clips) {
   const ok = clips.filter((c) => !c.error);
   const main = ok.filter((c) => c.role === 'main').sort((a, b) => a.start - b.start);
-  const sec = ok.filter((c) => c.role === 'secondary');
-  const t0 = main[0]?.start ?? Math.min(...sec.map((c) => c.start), 0);
+  const candidates = ok.filter((c) => c.role === 'secondary');
+  const sec = candidates.filter(c => offsetOf(c) !== null);
+  const review = candidates.filter(c => offsetOf(c) === null).map(clip => ({ clip, at: null }));
   const place = mainPlacement(main);
-  const placed = (list) => list.map((clip) => ({ clip, at: clip.role === 'main' ? place.get(clip.id) : offsetOf(clip, t0) }));
+  const placed = (list) => list.map((clip) => ({ clip, at: clip.role === 'main' ? place.get(clip.id) : offsetOf(clip) }));
   let m = placed(main), s = placed(sec).sort((a, b) => a.at - b.at);
   const lead = Math.min(0, ...m.map((x) => x.at), ...s.map((x) => x.at));
   m = m.map((x) => ({ ...x, at: x.at - lead }));
@@ -186,6 +283,7 @@ export function timelines(clips) {
   const b = ok.filter((c) => c.role === 'broll').sort((x, y) => x.start - y.start).map((clip) => { const x = { clip, at }; at += clip.duration; return x; });
   return {
     main: { name: 'Main', items: m, length: length(m) },
+    unmatched: { name: 'Unmatched', items: review, length: 0 },
     secondary: { name: 'Secondary', items: s, length: length(s) },
     broll: { name: 'B-roll', items: b, length: length(b) },
   };
@@ -301,21 +399,31 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
     const df = tcFrames(c)?.df ? 'DF' : 'NDF';
     return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="${tcStart(c)}" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="${df}"${extra}`;
   };
-  // lanes: the lowest lane that is free at the clip's start (three short clips under one long one all sit on lane 1)
-  const packed = (kids) => {
+  // Reserve lanes per explicitly assigned camera across the whole timeline, including
+  // across spine splits. Simultaneous clips from one camera use additional lanes.
+  const byCamera = new Map();
+  for (const k of [...laneItems, ...overlaps].sort((a, b) => a.at - b.at)) {
+    const key = k.it.clip.binId ?? '__legacy__';
+    if (!byCamera.has(key)) byCamera.set(key, []);
+    byCamera.get(key).push(k);
+  }
+  const assigned = new Map();
+  let laneBase = 1;
+  for (const group of byCamera.values()) {
     const ends = [];
-    return [...kids].sort((x, y) => x.at - y.at).map((k) => {
+    for (const k of group) {
       let lane = ends.findIndex((e) => e <= k.at);
       if (lane < 0) lane = ends.length;
       ends[lane] = k.at + k.dur;
-      return { k, lane: lane + 1 };
-    });
-  };
+      assigned.set(k, laneBase + lane);
+    }
+    laneBase += ends.length;
+  }
   const body = [];
   for (const e of elems) {
     // an anchored clip's offset is in its parent's own time, which starts at the parent's source timecode (a gap: 0)
     const base = e.gap ? 0 : Math.round((tcSeconds(e.it.clip) * num) / den);
-    const kids = packed(e.kids).map(({ k, lane }) => `\n            ${clipXml({ ...k, at: base + k.at - e.at }, ` lane="${lane}"`)}/>`).join('');
+    const kids = e.kids.map((k) => ({ k, lane: assigned.get(k) })).map(({ k, lane }) => `\n            ${clipXml({ ...k, at: base + k.at - e.at }, ` lane="${lane}"`)}/>`).join('');
     if (e.gap) body.push(`          <gap name="Gap" offset="${t(e.at)}" start="0s" duration="${t(e.dur)}"${kids ? `>${kids}\n          </gap>` : '/>'}`);
     else body.push(`          ${clipXml({ ...e, at: e.at }, '')}${kids ? `>${kids}\n          </asset-clip>` : '/>'}`);
   }
