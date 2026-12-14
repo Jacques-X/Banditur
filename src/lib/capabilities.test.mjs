@@ -7,8 +7,9 @@ const WIN = { asr: 'ct2', device: 'cuda', awdjo: false, matte: true };
 const MAC = { asr: 'mlx', device: 'metal', awdjo: true, matte: true };
 
 test('parseCapabilities: clean object, or null for anything that is not an answer', () => {
-  assert.deepEqual(parseCapabilities(WIN), WIN);
-  assert.deepEqual(parseCapabilities({ asr: 'x', device: 'tpu' }), { asr: '', device: '', awdjo: false, matte: false });
+  assert.deepEqual(parseCapabilities(WIN), { ...WIN, detail: '' });
+  assert.deepEqual(parseCapabilities({ asr: 'x', device: 'tpu' }), { asr: '', device: '', awdjo: false, matte: false, detail: '' });
+  assert.equal(parseCapabilities({ ...WIN, matte: false, detail: 'ImportError: DLL load failed' }).detail, 'ImportError: DLL load failed');
   assert.equal(parseCapabilities(null), null);
   assert.equal(parseCapabilities('nope'), null);
   assert.equal(parseCapabilities(undefined), null);

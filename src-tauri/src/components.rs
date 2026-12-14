@@ -320,7 +320,7 @@ pub(crate) fn parse_capabilities(output: &str) -> Option<Capabilities> {
 }
 
 /// The last answer, per engine version (the engine is only asked once per install).
-static CAPS_CACHE: std::sync::Mutex<Option<(String, Capabilities)>> = std::sync::Mutex::new(None);
+static CAPS_CACHE: std::sync::Mutex<Option<(String, Capabilities, String)>> = std::sync::Mutex::new(None);
 
 /// Which engine this is, for the cache: its version when installed, else where it comes from.
 fn caps_key(app: &AppHandle) -> String {
@@ -329,31 +329,53 @@ fn caps_key(app: &AppHandle) -> String {
     format!("{source:?}:{}", version.map(|v| v.to_string()).unwrap_or_default())
 }
 
-async fn ask_engine(app: &AppHandle) -> Option<Capabilities> {
-    let cmd = sidecar_command(app).ok()?.args(["--capabilities"]);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output()).await.ok()?.ok()?;
-    parse_capabilities(&String::from_utf8_lossy(&out.stdout))
+/// The engine's own words on why it cannot use onnxruntime (`onnx_error` in the capabilities line), '' when it can.
+fn parse_detail(output: &str) -> String {
+    output
+        .lines()
+        .find_map(|l| serde_json::from_str::<serde_json::Value>(l.trim()).ok())
+        .and_then(|v| v["onnx_error"].as_str().map(|s| s.chars().take(300).collect()))
+        .unwrap_or_default()
 }
 
-/// What the engine can do, for the interface to hide or disable a tool: `{ asr, device, awdjo, matte }`
-/// (`asr` "mlx" | "ct2", `device` "metal" | "cuda" | "cpu"). Asks `<engine> --capabilities` once per engine
-/// version; an engine that does not know the flag gets this platform's default.
+/// Asks the engine, giving a cold start (a large folder the antivirus is still scanning, the CUDA libraries) up to
+/// 90 s: the first answer decides what the screens offer.
+async fn ask_engine(app: &AppHandle) -> Option<(Capabilities, String)> {
+    let cmd = sidecar_command(app).ok()?.args(["--capabilities"]);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await.ok()?.ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    parse_capabilities(&text).map(|c| (c, parse_detail(&text)))
+}
+
+/// What the engine can do, for the interface to hide or disable a tool: `{ asr, device, awdjo, matte, detail }`
+/// (`asr` "mlx" | "ct2", `device` "metal" | "cuda" | "cpu"; `detail` is the engine's reason when onnxruntime cannot
+/// be used, else ''). Asks `<engine> --capabilities` once per engine version. When no engine is installed the answer
+/// is this platform's default. When an installed engine does not answer (too slow, crashed, an engine too old for
+/// the flag) the command **fails** and nothing is cached, which the interface reads as "unknown": it offers every
+/// tool, each of which then says what is wrong, and asks again next time. (It used to answer "nothing works" and
+/// remember it, so one slow first start switched Isfond, Awdjo and the behind-speaker captions off on Windows.)
 #[tauri::command]
-pub(crate) async fn engine_capabilities(app: AppHandle) -> Result<Capabilities, String> {
+pub(crate) async fn engine_capabilities(app: AppHandle) -> Result<serde_json::Value, String> {
     let key = caps_key(&app);
-    if let Some((k, c)) = CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+    if let Some((k, c, d)) = CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if *k == key {
-            return Ok(*c);
+            return Ok(caps_json(*c, d));
         }
     }
     let default = default_capabilities(cfg!(target_os = "macos"));
     let source = engine_source(&app).0;
     if source == Source::Missing {
-        return Ok(default); // not cached: installing the engine changes the key
+        return Ok(caps_json(default, "")); // not cached: installing the engine changes the key
     }
-    let caps = ask_engine(&app).await.unwrap_or(default);
-    *CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, caps));
-    Ok(caps)
+    let (caps, detail) = ask_engine(&app).await.ok_or_else(|| "L-engine ma weriebx (--capabilities).".to_string())?;
+    *CAPS_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, caps, detail.clone()));
+    Ok(caps_json(caps, &detail))
+}
+
+fn caps_json(c: Capabilities, detail: &str) -> serde_json::Value {
+    let mut v = serde_json::to_value(c).unwrap_or_default();
+    v["detail"] = serde_json::Value::String(detail.to_string());
+    v
 }
 
 #[derive(serde::Serialize)]
@@ -483,6 +505,14 @@ mod tests {
             parse_capabilities("loading…\n{\"asr\":\"ct2\",\"device\":\"cuda\",\"awdjo\":false,\"matte\":true,\"future\":1}\n"),
             Some(win)
         );
+        // the reason onnxruntime is unusable rides along on the same line, and never breaks the answer
+        let bad = "{\"asr\":\"ct2\",\"device\":\"cpu\",\"awdjo\":false,\"matte\":false,\"onnx_error\":\"ImportError: DLL load failed\"}";
+        assert_eq!(parse_detail(bad), "ImportError: DLL load failed");
+        assert!(parse_capabilities(bad).is_some());
+        assert_eq!(parse_detail("{\"asr\":\"ct2\"}"), "");
+        assert_eq!(parse_detail("not json"), "");
+        assert_eq!(caps_json(win, "x")["detail"], "x");
+        assert_eq!(caps_json(win, "")["matte"], true);
         // an engine that does not know the flag, or garbage
         assert_eq!(parse_capabilities(r#"{"type":"error","message":"file not found: --capabilities"}"#), None);
         assert_eq!(parse_capabilities(""), None);

@@ -573,6 +573,7 @@ export const ISF = {
   jobName:        (n) => `Isfond · ${n}`,
   get unavailable() { return `L-Isfond għadu mhux disponibbli ${isWindows() ? 'fuq Windows' : 'f’dan l-engine'}.`; },
   unavailableHint: 'It-traskrizzjoni u l-Murtali jibqgħu jaħdmu normali.',
+  askAgain:       'Erġa’ staqsi l-engine',
   engineOld:      'Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Isfond.',
 };
 
