@@ -98,7 +98,7 @@ test('FCPXML: a clip overlapping an earlier one goes on a lane above it', () => 
 test('exportFiles skips empty timelines', () => {
   const clips = mk([raw('/x/A1.mp4', 0, 100)]);
   O.classify(clips);
-  assert.deepEqual(O.exportFiles(clips).map((f) => f.label), ['Main']);
+  assert.deepEqual(O.exportFiles(clips).map((f) => f.label), ['Main + Secondary']);
 });
 
 test('clock formats seconds', () => { assert.equal(O.clock(125), '2:05'); assert.equal(O.clock(3725), '1:02:05'); });
@@ -188,7 +188,7 @@ test('every file Ordna writes is well formed, uses only FCPXML 1.9 attributes an
   O.classify(clips);
   clips[5].role = 'broll';
   const files = O.exportFiles(clips);
-  assert.equal(files.length, 3);
+  assert.deepEqual(files.map((f) => f.label), ['Main + Secondary', 'B-roll']);
   for (const f of files) {
     const tags = [...f.text.matchAll(/<([A-Za-z-]+)((?:\s+[A-Za-z:]+="[^"]*")*)\s*\/?>/g)];
     for (const [, tag, attrs] of tags) {
@@ -201,24 +201,100 @@ test('every file Ordna writes is well formed, uses only FCPXML 1.9 attributes an
       }
     }
   }
-  const main = files.find((f) => f.label === 'Main').text;
-  assert.match(main, /audioChannels="4"/);                       // the FX3 file's four channels, not a stereo guess
-  assert.match(main, /<asset [^>]*duration="7500\/25s"/);       // 300 s in whole frames of its own rate
-  const sec = files.find((f) => f.label === 'Secondary').text;
-  assert.match(sec, /<asset [^>]*duration="959959\/24000s"/);   // 40 s at 23.976: 959 frames... in that file's own frames
-  assert.match(sec, /tcFormat="DF"/);                            // the 29.97 clip's timecode is drop-frame
-  assert.match(sec, /name="FFVideoFormat1080p2398"/);
+  const both = files.find((f) => f.label === 'Main + Secondary').text;
+  assert.match(both, /audioChannels="4"/);                       // the FX3 file's four channels, not a stereo guess
+  assert.match(both, /<asset [^>]*duration="7500\/25s"/);       // 300 s in whole frames of its own rate
+  assert.match(both, /<asset [^>]*duration="959959\/24000s"/);  // 40 s at 23.976 in that file's own frames
+  assert.match(both, /tcFormat="DF"/);                           // the 29.97 clip's timecode is drop-frame
+  assert.match(both, /name="FFVideoFormat1080p2398"/);
+  assert.match(both, /lane="1"/);                                // Secondary is track 2 over Main's track 1
 });
 
-test('an anchored clip is placed in its parent clip\'s own time, which starts at the parent\'s source timecode', () => {
+test('Secondary sits on track 2 above Main (lane 1), in its parent\'s own time: the parent\'s source timecode counts', () => {
   const clips = mk([raw('/x/M.MP4', 0, 600, { timecode: '00:01:00:00' }),
-    raw('/x/S1.MP4', 100, 60, { width: 1280, height: 720 }), raw('/x/S2.MP4', 110, 60, { width: 1280, height: 720 })]);
+    raw('/x/S1.MP4', 100, 60, { width: 1280, height: 720 }), raw('/x/S2.MP4', 200, 60, { width: 1280, height: 720 }), raw('/x/S3.MP4', 230, 60, { width: 1280, height: 720 })]);
   O.classify(clips);
-  assert.deepEqual(clips.map((c) => c.role), ['main', 'secondary', 'secondary']);
-  const sec = O.exportFiles(clips).find((f) => f.label === 'Secondary').text;
-  // the parent starts at 100 s; S2 at 110 s is 10 s into it, and the parent's own start counts too (here 0: it has no timecode)
-  assert.match(sec, /<asset-clip ref="r\d+" name="S2" offset="250\/25s" start="0s"[^>]*lane="1"/);
-  clips[1].timecode = '00:00:10:00';   // now the parent's own time starts at 10 s: the anchored clip sits 10 s + 10 s into it
-  const sec2 = O.exportFiles(clips).find((f) => f.label === 'Secondary').text;
-  assert.match(sec2, /name="S2" offset="500\/25s"[^>]*lane="1"/);
+  assert.deepEqual(clips.map((c) => c.role), ['main', 'secondary', 'secondary', 'secondary']);
+  const files = O.exportFiles(clips);
+  assert.deepEqual(files.map((f) => f.label), ['Main + Secondary']);
+  const x = files[0].text;
+  // the parent starts at 60 s of source timecode, so a clip 100 s into it is at 160 s
+  assert.match(x, /name="S1" offset="4000\/25s"[^>]*lane="1"/);
+  assert.match(x, /name="S2" offset="6500\/25s"[^>]*lane="1"/);
+  assert.match(x, /name="S3" offset="7250\/25s"[^>]*lane="2"/);   // overlaps S2 (200-260 s): the next lane
+  assert.equal((x.match(/<asset-clip /g) ?? []).length, 4);
+});
+
+test('Secondary clips that start where Main has a gap hang on a gap, and the timeline reaches their end', () => {
+  const clips = mk([raw('/x/M1.MP4', 0, 100), raw('/x/M2.MP4', 100, 100), raw('/x/S.MP4', 150, 50, { width: 1280, height: 720 })]);
+  O.classify(clips);
+  O.applySync(clips, [{ id: 'c2', offset: 500, shift: 350, confidence: 20, method: 'audio' }]);   // sound puts it after Main ends
+  const x = O.exportFiles(clips)[0].text;
+  assert.match(x, /<gap [^>]*>\s*<asset-clip [^>]*name="S"/);
+  assert.match(x, /<sequence [^>]*duration="13750\/25s"/);   // 550 s
+});
+
+
+// ── the exported positions, read back from the XML ───────────────────────────
+
+const rat = (v) => { if (v === '0s') return 0; const m = /^(\d+)\/(\d+)s$/.exec(v); return +m[1] / +m[2]; };
+const attrsOf = (s) => Object.fromEntries([...s.matchAll(/([A-Za-z:]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+/** The XML as a tree of { tag, attrs, kids } (enough for FCPXML: no text, no entities in the structure). */
+function parseTree(xml) {
+  const root = { tag: '#root', attrs: {}, kids: [] };
+  const stack = [root];
+  for (const m of xml.replace(/<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/g, '').matchAll(/<(\/?)([A-Za-z-]+)((?:\s+[A-Za-z:]+="[^"]*")*)\s*(\/?)>/g)) {
+    const [, close, tag, attrs, self] = m;
+    if (close) { stack.pop(); continue; }
+    const node = { tag, attrs: attrsOf(attrs), kids: [] };
+    stack[stack.length - 1].kids.push(node);
+    if (!self) stack.push(node);
+  }
+  return root.kids[0];
+}
+const CHILDREN = { fcpxml: ['resources', 'library'], resources: ['format', 'asset'], library: ['event'], event: ['project'], project: ['sequence'], sequence: ['spine'], spine: ['asset-clip', 'gap'], 'asset-clip': ['asset-clip'], gap: ['asset-clip'], format: [], asset: [] };
+function checkTree(n) { for (const k of n.kids) { assert.ok(CHILDREN[n.tag].includes(k.tag), `<${k.tag}> inside <${n.tag}>`); checkTree(k); } }
+
+test('Sony-style fixture: 29.97 drop-frame timecodes, overlapping Secondary clips; every Secondary clip sits at Main + its sync offset', () => {
+  const fx3 = { width: 3840, height: 2160, fps: 29.97, codec: 'h264', model: 'ILME-FX3 #1', detail: 'High 4:2:2 Intra|yuv422p10le|pcm_s24be 4 channels' };
+  const a7 = { width: 3840, height: 2160, fps: 29.97, codec: 'h264', model: 'ILCE-7RM4 #2', detail: 'High|yuv420p|pcm_s16be stereo' };
+  const clips = mk([
+    raw('/Volumes/SSD/FX3/C0001.MP4', 1000, 300, { ...fx3, timecode: '10:23:45;12' }),
+    raw('/Volumes/SSD/FX3/C0002.MP4', 1300, 300, { ...fx3, timecode: '10:28:45;12' }),
+    raw('/Volumes/SSD/A7/C0001.MP4', 1100, 60, { ...a7, timecode: '09:00:00;00' }),
+    raw('/Volumes/SSD/A7/C0002.MP4', 1150, 60, { ...a7, timecode: '09:02:00;00' }),
+    raw('/Volumes/SSD/A7/C0003.MP4', 1400, 45, { ...a7, timecode: '09:10:00;00' }),
+    raw('/Volumes/SSD/D/B0001.MP4', 9000, 20, { ...a7, width: 1920, height: 1080, model: 'X' }),
+  ]);
+  O.classify(clips);
+  assert.deepEqual(clips.map((c) => c.role), ['main', 'main', 'secondary', 'secondary', 'secondary', 'broll']);
+  const syncs = [103.4, 140.0, 398.25];   // where the sound put the three Secondary clips on Main's time line (the second overlaps the first)
+  O.applySync(clips, clips.slice(2, 5).map((c, i) => ({ id: c.id, offset: syncs[i], shift: 0, confidence: 20, method: 'audio' })));
+  const files = O.exportFiles(clips);
+  assert.deepEqual(files.map((f) => f.label), ['Main + Secondary', 'B-roll']);
+  const fcp = parseTree(files[0].text);
+  checkTree(fcp);
+  assert.equal(fcp.tag, 'fcpxml');
+  const res = fcp.kids[0].kids, assets = new Map(res.filter((r) => r.tag === 'asset').map((r) => [r.attrs.id, r.attrs]));
+  const spine = fcp.kids[1].kids[0].kids[0].kids[0].kids[0];
+  const frame = 1001 / 30000;
+  const place = [];   // [name, seconds on the timeline, lane]
+  let mainEnd = 0;
+  for (const e of spine.kids) {
+    const at = rat(e.attrs.offset);
+    if (e.tag === 'asset-clip') {
+      assert.ok(Math.abs(at - mainEnd) < 1e-9, 'Main clips follow each other with no gap or overlap');
+      mainEnd = at + rat(e.attrs.duration);
+      assert.equal(e.attrs.start, assets.get(e.attrs.ref).start);          // the clip starts where its file's timecode does
+    }
+    for (const k of e.kids) {
+      // an anchored clip's offset is in its parent's own time (which starts at the parent's start)
+      place.push([assets.get(k.attrs.ref).name + '/' + k.attrs.name, at + (rat(k.attrs.offset) - rat(e.attrs.start ?? '0s')), +k.attrs.lane]);
+    }
+  }
+  const sec = place.map(([, t, lane]) => [t, lane]);
+  assert.equal(sec.length, 3);
+  syncs.forEach((s, i) => assert.ok(Math.abs(sec[i][0] - s) <= frame / 2 + 1e-9, `Secondary ${i}: ${sec[i][0]} vs ${s}`));
+  assert.deepEqual(sec.map((x) => x[1]), [1, 2, 1]);                       // the overlapping one goes up a lane; the later one drops back to lane 1
+  assert.ok(Math.abs(rat(fcp.kids[1].kids[0].kids[0].kids[0].attrs.duration) - 600) < 0.01);   // two 300 s Main clips
 });

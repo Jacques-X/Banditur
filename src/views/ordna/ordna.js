@@ -257,7 +257,8 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   let n = 1;
   const resources = [];
   const assets = new Map();
-  for (const { clip: c } of tl.items) {
+  const all = [...tl.items, ...(tl.lanes ?? [])];
+  for (const { clip: c } of all) {
     if (assets.has(c.id)) continue;
     let fr = formats.get(fid(c));
     if (!fr) { const r = frameRate(c.fps); fr = { id: `r${++n}`, w: c.width, h: c.height, den: r.den, num: r.num }; formats.set(fid(c), fr); }
@@ -265,7 +266,7 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   }
   const rateName = (f) => ({ 24000: '2398', 24: '24', 25: '25', 30000: '2997', 30: '30', 50: '50', 60000: '5994', 60: '60' })[f.num] ?? '';
   const fmtXml = [...formats.values()].map((f) => `    <format id="${f.id}" name="FFVideoFormat${f.h}p${rateName(f)}" frameDuration="${f.den}/${f.num}s" width="${f.w}" height="${f.h}"/>`);
-  for (const { clip: c } of tl.items) {
+  for (const { clip: c } of all) {
     const a = assets.get(c.id);
     if (a.done) continue;
     a.done = true;
@@ -273,28 +274,50 @@ export function fcpxml(tl, fmt, eventName = 'Banditur Ordna') {
   }
 
   // Spine: clips that fit one after another (with gaps between); a clip that overlaps an earlier one goes on a lane above it.
+  // `tl.lanes` (Secondary) are anchored above the spine clip (or gap) they start under: track 2 over Main's track 1.
   const sorted = [...tl.items].sort((x, y) => x.at - y.at);
   const spine = [];
   let cursor = 0;
+  const overlaps = [];
   for (const it of sorted) {
     const at = frames(it.at), dur = Math.max(1, frames(it.clip.duration));
     if (at >= cursor) { spine.push({ it, at, dur, kids: [] }); cursor = at + dur; }
-    else { const host = [...spine].reverse().find((s) => s.at <= at) ?? spine[0]; host.kids.push({ it, at, dur }); }
+    else overlaps.push({ it, at, dur });
   }
+  const laneItems = (tl.lanes ?? []).map((it) => ({ it, at: frames(it.at), dur: Math.max(1, frames(it.clip.duration)) }));
+  const elems = [];
+  let pos = 0;
+  for (const sp of spine) {
+    if (sp.at > pos) elems.push({ gap: true, at: pos, dur: sp.at - pos, kids: [] });
+    elems.push(sp);
+    pos = sp.at + sp.dur;
+  }
+  const laneEnd = laneItems.reduce((m, k) => Math.max(m, k.at + k.dur), 0);
+  if (laneEnd > pos) { elems.push({ gap: true, at: pos, dur: laneEnd - pos, kids: [] }); pos = laneEnd; }
+  const hostOf = (at) => [...elems].reverse().find((e) => e.at <= at) ?? elems[0];
+  for (const k of [...laneItems, ...overlaps]) hostOf(k.at).kids.push(k);
   const clipXml = (x, extra = '') => {
     const c = x.it.clip, a = assets.get(c.id);
     const df = tcFrames(c)?.df ? 'DF' : 'NDF';
     return `<asset-clip ref="${a.id}" name="${esc(stem(c.path))}" offset="${t(x.at)}" start="${tcStart(c)}" duration="${t(x.dur)}" format="${a.fmt.id}" tcFormat="${df}"${extra}`;
   };
+  // lanes: the lowest lane that is free at the clip's start (three short clips under one long one all sit on lane 1)
+  const packed = (kids) => {
+    const ends = [];
+    return [...kids].sort((x, y) => x.at - y.at).map((k) => {
+      let lane = ends.findIndex((e) => e <= k.at);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = k.at + k.dur;
+      return { k, lane: lane + 1 };
+    });
+  };
   const body = [];
-  let pos = 0;
-  for (const s of spine) {
-    if (s.at > pos) body.push(`          <gap name="Gap" offset="${t(pos)}" start="0s" duration="${t(s.at - pos)}"/>`);
-    // an anchored clip's offset is in its parent's own time, which starts at the parent's source timecode
-    const base = Math.round((tcSeconds(s.it.clip) * num) / den);
-    const kids = s.kids.map((k, i) => `\n            ${clipXml({ ...k, at: base + k.at - s.at }, ` lane="${i + 1}"`)}/>`).join('');
-    body.push(`          ${clipXml({ ...s, at: s.at }, '')}${kids ? `>${kids}\n          </asset-clip>` : '/>'}`);
-    pos = s.at + s.dur;
+  for (const e of elems) {
+    // an anchored clip's offset is in its parent's own time, which starts at the parent's source timecode (a gap: 0)
+    const base = e.gap ? 0 : Math.round((tcSeconds(e.it.clip) * num) / den);
+    const kids = packed(e.kids).map(({ k, lane }) => `\n            ${clipXml({ ...k, at: base + k.at - e.at }, ` lane="${lane}"`)}/>`).join('');
+    if (e.gap) body.push(`          <gap name="Gap" offset="${t(e.at)}" start="0s" duration="${t(e.dur)}"${kids ? `>${kids}\n          </gap>` : '/>'}`);
+    else body.push(`          ${clipXml({ ...e, at: e.at }, '')}${kids ? `>${kids}\n          </asset-clip>` : '/>'}`);
   }
   const total = Math.max(pos, 1);
   const line = body.join('\n');
@@ -327,9 +350,16 @@ export function sequenceFormat(clips) {
   return c ? { width: c.width, height: c.height, fps: c.fps } : { width: 1920, height: 1080, fps: 25 };
 }
 
-/** The files to write: one FCPXML per non-empty timeline, as [{ label, text }]. */
+/** The files to write, as [{ label, text }]: "Main + Secondary" (Main on track 1, Secondary on track 2 above it, at the place
+ *  Main's sound says) and "B-roll" (the rest one after another); an empty timeline is not written. */
 export function exportFiles(clips) {
   const tls = timelines(clips);
   const fmt = sequenceFormat(clips);
-  return ['main', 'secondary', 'broll'].filter((k) => tls[k].items.length).map((k) => ({ label: tls[k].name, text: fcpxml(tls[k], fmt) }));
+  const out = [];
+  if (tls.main.items.length || tls.secondary.items.length) {
+    const both = tls.main.items.length ? { name: 'Main + Secondary', items: tls.main.items, lanes: tls.secondary.items } : { name: 'Secondary', items: tls.secondary.items };
+    out.push({ label: both.name, text: fcpxml(both, fmt) });
+  }
+  if (tls.broll.items.length) out.push({ label: tls.broll.name, text: fcpxml(tls.broll, fmt) });
+  return out;
 }

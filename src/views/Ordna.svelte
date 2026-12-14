@@ -1,5 +1,5 @@
 <script>
-  // Ordna (Studio → Ordna): drop a pile of footage → three timelines for DaVinci Resolve: Main (the continuous camera),
+  // Ordna (Studio → Ordna): drop a pile of footage → two timelines for DaVinci Resolve (Main on track 1 with Secondary on track 2, and B-roll): Main (the continuous camera),
   // Secondary (the other camera's detached clips, lined up with Main by sound) and B-roll (the rest). The decisions
   // and the FCPXML are pure (views/ordna/ordna.js); sidecar/footage.py measures the clips and matches the sound.
   // Nothing is ever written next to the clips: the timeline files go to a folder you pick.

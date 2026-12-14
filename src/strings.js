@@ -674,7 +674,7 @@ export const OR = {
   resync:       'Qabbel il-ħoss mill-ġdid',
   resyncTip:    'Iqabbel il-ħoss tal-clips Secondary li għadhom ma tqabblux.',
   export:       'Ikteb għal DaVinci',
-  exportTip:    'Ikteb fajl FCPXML għal kull timeline. F’DaVinci Resolve: File → Import → Timeline.',
+  exportTip:    'Jikteb żewġ timelines FCPXML: Main + Secondary (track 1 u 2) u B-roll. F’DaVinci Resolve: File → Import → Timeline.',
   exportTitle:  'Ordna',
   exported:     (n) => `Ordna: ${n === 1 ? 'timeline waħda' : `${n} timelines`} miktuba.`,
   exportFailed: 'Ma stajtx nikteb il-fajls:',
