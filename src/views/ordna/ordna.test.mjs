@@ -234,3 +234,67 @@ test('Secondary clips that start where Main has a gap hang on a gap, and the tim
   assert.match(x, /<sequence [^>]*duration="13750\/25s"/);   // 550 s
 });
 
+
+// ── the exported positions, read back from the XML ───────────────────────────
+
+const rat = (v) => { if (v === '0s') return 0; const m = /^(\d+)\/(\d+)s$/.exec(v); return +m[1] / +m[2]; };
+const attrsOf = (s) => Object.fromEntries([...s.matchAll(/([A-Za-z:]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+/** The XML as a tree of { tag, attrs, kids } (enough for FCPXML: no text, no entities in the structure). */
+function parseTree(xml) {
+  const root = { tag: '#root', attrs: {}, kids: [] };
+  const stack = [root];
+  for (const m of xml.replace(/<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/g, '').matchAll(/<(\/?)([A-Za-z-]+)((?:\s+[A-Za-z:]+="[^"]*")*)\s*(\/?)>/g)) {
+    const [, close, tag, attrs, self] = m;
+    if (close) { stack.pop(); continue; }
+    const node = { tag, attrs: attrsOf(attrs), kids: [] };
+    stack[stack.length - 1].kids.push(node);
+    if (!self) stack.push(node);
+  }
+  return root.kids[0];
+}
+const CHILDREN = { fcpxml: ['resources', 'library'], resources: ['format', 'asset'], library: ['event'], event: ['project'], project: ['sequence'], sequence: ['spine'], spine: ['asset-clip', 'gap'], 'asset-clip': ['asset-clip'], gap: ['asset-clip'], format: [], asset: [] };
+function checkTree(n) { for (const k of n.kids) { assert.ok(CHILDREN[n.tag].includes(k.tag), `<${k.tag}> inside <${n.tag}>`); checkTree(k); } }
+
+test('Sony-style fixture: 29.97 drop-frame timecodes, overlapping Secondary clips; every Secondary clip sits at Main + its sync offset', () => {
+  const fx3 = { width: 3840, height: 2160, fps: 29.97, codec: 'h264', model: 'ILME-FX3 #1', detail: 'High 4:2:2 Intra|yuv422p10le|pcm_s24be 4 channels' };
+  const a7 = { width: 3840, height: 2160, fps: 29.97, codec: 'h264', model: 'ILCE-7RM4 #2', detail: 'High|yuv420p|pcm_s16be stereo' };
+  const clips = mk([
+    raw('/Volumes/SSD/FX3/C0001.MP4', 1000, 300, { ...fx3, timecode: '10:23:45;12' }),
+    raw('/Volumes/SSD/FX3/C0002.MP4', 1300, 300, { ...fx3, timecode: '10:28:45;12' }),
+    raw('/Volumes/SSD/A7/C0001.MP4', 1100, 60, { ...a7, timecode: '09:00:00;00' }),
+    raw('/Volumes/SSD/A7/C0002.MP4', 1150, 60, { ...a7, timecode: '09:02:00;00' }),
+    raw('/Volumes/SSD/A7/C0003.MP4', 1400, 45, { ...a7, timecode: '09:10:00;00' }),
+    raw('/Volumes/SSD/D/B0001.MP4', 9000, 20, { ...a7, width: 1920, height: 1080, model: 'X' }),
+  ]);
+  O.classify(clips);
+  assert.deepEqual(clips.map((c) => c.role), ['main', 'main', 'secondary', 'secondary', 'secondary', 'broll']);
+  const syncs = [103.4, 140.0, 398.25];   // where the sound put the three Secondary clips on Main's time line (the second overlaps the first)
+  O.applySync(clips, clips.slice(2, 5).map((c, i) => ({ id: c.id, offset: syncs[i], shift: 0, confidence: 20, method: 'audio' })));
+  const files = O.exportFiles(clips);
+  assert.deepEqual(files.map((f) => f.label), ['Main + Secondary', 'B-roll']);
+  const fcp = parseTree(files[0].text);
+  checkTree(fcp);
+  assert.equal(fcp.tag, 'fcpxml');
+  const res = fcp.kids[0].kids, assets = new Map(res.filter((r) => r.tag === 'asset').map((r) => [r.attrs.id, r.attrs]));
+  const spine = fcp.kids[1].kids[0].kids[0].kids[0].kids[0];
+  const frame = 1001 / 30000;
+  const place = [];   // [name, seconds on the timeline, lane]
+  let mainEnd = 0;
+  for (const e of spine.kids) {
+    const at = rat(e.attrs.offset);
+    if (e.tag === 'asset-clip') {
+      assert.ok(Math.abs(at - mainEnd) < 1e-9, 'Main clips follow each other with no gap or overlap');
+      mainEnd = at + rat(e.attrs.duration);
+      assert.equal(e.attrs.start, assets.get(e.attrs.ref).start);          // the clip starts where its file's timecode does
+    }
+    for (const k of e.kids) {
+      // an anchored clip's offset is in its parent's own time (which starts at the parent's start)
+      place.push([assets.get(k.attrs.ref).name + '/' + k.attrs.name, at + (rat(k.attrs.offset) - rat(e.attrs.start ?? '0s')), +k.attrs.lane]);
+    }
+  }
+  const sec = place.map(([, t, lane]) => [t, lane]);
+  assert.equal(sec.length, 3);
+  syncs.forEach((s, i) => assert.ok(Math.abs(sec[i][0] - s) <= frame / 2 + 1e-9, `Secondary ${i}: ${sec[i][0]} vs ${s}`));
+  assert.deepEqual(sec.map((x) => x[1]), [1, 2, 1]);                       // the overlapping one goes up a lane; the later one drops back to lane 1
+  assert.ok(Math.abs(rat(fcp.kids[1].kids[0].kids[0].kids[0].attrs.duration) - 600) < 0.01);   // two 300 s Main clips
+});
