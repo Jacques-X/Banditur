@@ -1,51 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SECTIONS, itemActive, activeSection } from './nav-sections.js';
+import { TOP, GROUPS, itemActive, activeGroup } from './nav-sections.js';
 
-test('two sections, each page in exactly one', () => {
-  assert.deepEqual(SECTIONS.map((s) => s.id), ['social', 'studio']);
-  const ids = SECTIONS.flatMap((s) => s.items.map((i) => `${i.kind}:${i.id}`));
-  assert.equal(new Set(ids).size, ids.length);
+const all = () => [...TOP, ...GROUPS.flatMap((g) => g.items)];
+
+test('three groups: Admin, Video, Photo', () => {
+  assert.deepEqual(GROUPS.map((g) => g.id), ['admin', 'video', 'photo']);
 });
 
-test('shortcut digits are unique and the Studio keys stay ⌘3–⌘6', () => {
-  const keyed = SECTIONS.flatMap((s) => s.items).filter((i) => i.key);
+test('every page is listed once, and all of them have a description', () => {
+  const ids = all().map((i) => `${i.kind}:${i.id}`);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const i of all()) assert.ok(i.desc, i.id);
+});
+
+test('every tool from before is still reachable', () => {
+  const tools = all().filter((i) => i.kind === 'tool').map((i) => i.id).sort();
+  assert.deepEqual(tools, ['awdjo', 'isfond', 'murtali', 'ordna', 'posts', 'ritratti', 'traskrittura', 'youtube']);
+  assert.ok(all().some((i) => i.id === 'kalendarju') && all().some((i) => i.id === 'xoghol') && all().some((i) => i.id === 'brand'));
+});
+
+test('shortcut digits are unique and keep their old meaning', () => {
+  const keyed = all().filter((i) => i.key);
   assert.equal(new Set(keyed.map((i) => i.key)).size, keyed.length);
   assert.deepEqual(Object.fromEntries(keyed.map((i) => [i.id, i.key])), { kalendarju: '1', xoghol: '2', traskrittura: '3', posts: '4', ritratti: '5', youtube: '6' });
 });
 
-test('Pjana (the Xogħol boards and Gantt) is a page of Soċjali', () => {
-  const social = SECTIONS.find((s) => s.id === 'social');
-  assert.deepEqual(social.items.filter((i) => i.id === 'xoghol').map((i) => i.label), ['Pjana']);
-});
-
-test('the section holding the open page is the active one', () => {
-  assert.equal(activeSection({ view: 'kalendarju' }), 'social');
-  assert.equal(activeSection({ view: 'xoghol' }), 'social');
-  assert.equal(activeSection({ view: 'studio', tool: 'posts' }), 'social');
-  assert.equal(activeSection({ view: 'studio', tool: 'murtali' }), 'studio');
-  assert.equal(activeSection({ view: 'home' }), null);
-  assert.equal(activeSection({ view: 'settings' }), null);
+test('the group holding the open page', () => {
+  assert.equal(activeGroup({ view: 'xoghol' }), 'admin');
+  assert.equal(activeGroup({ view: 'brand' }), 'admin');
+  assert.equal(activeGroup({ view: 'studio', tool: 'murtali' }), 'video');
+  assert.equal(activeGroup({ view: 'studio', tool: 'youtube' }), 'video');
+  assert.equal(activeGroup({ view: 'studio', tool: 'ritratti' }), 'photo');
+  assert.equal(activeGroup({ view: 'studio', tool: 'posts' }), 'photo');
+  assert.equal(activeGroup({ view: 'kalendarju' }), null);
+  assert.equal(activeGroup({ view: 'home' }), null);
+  assert.equal(activeGroup({ view: 'settings' }), null);
   assert.ok(itemActive({ kind: 'tool', id: 'posts' }, { view: 'studio', tool: 'posts' }));
   assert.ok(!itemActive({ kind: 'tool', id: 'posts' }, { view: 'studio', tool: 'murtali' }));
-});
-
-test('Brand guide is a Soċjali page without a shortcut', () => {
-  const brand = SECTIONS.find((s) => s.id === 'social').items.find((i) => i.id === 'brand');
-  assert.equal(brand.kind, 'view');
-  assert.equal(brand.key, undefined);
-  assert.equal(activeSection({ view: 'brand' }), 'social');
-});
-
-test("a section's home page counts as being in that section", () => {
-  assert.equal(activeSection({ view: 'section', section: 'studio' }), 'studio');
-  assert.equal(activeSection({ view: 'section', section: 'social' }), 'social');
-  assert.equal(activeSection({ view: 'section', section: 'nonsense' }), null);
-});
-
-test('every page has a one-line description for the section home cards, and every section a blurb', () => {
-  for (const sec of SECTIONS) {
-    assert.ok(sec.blurb, sec.id);
-    for (const i of sec.items) assert.ok(i.desc, i.id);
-  }
 });
