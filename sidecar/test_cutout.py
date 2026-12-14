@@ -119,6 +119,65 @@ class PureTests(unittest.TestCase):
         self.assertGreater(int(out[0, 2, 0]), 200)
 
 
+class FakeOrt:
+    """An onnxruntime whose CUDA session fails to run, as on a card that cannot hold the network."""
+
+    def __init__(self, fail_on_open=False):
+        self.opened = []
+        self.fail_on_open = fail_on_open
+        outer = self
+
+        class Session:
+            def __init__(self, path, so, providers):
+                if outer.fail_on_open and providers[0] != "CPUExecutionProvider":
+                    raise RuntimeError("CUDA failed")
+                self.providers = providers
+                outer.opened.append(list(providers))
+
+            def get_inputs(self):
+                return [type("I", (), {"name": "in"})()]
+
+            def run(self, _out, _feed):
+                if self.providers[0] != "CPUExecutionProvider":
+                    raise RuntimeError("out of memory")
+                m = np.zeros((1, 1, 4, 4), np.float32)
+                m[..., 1:3, 1:3] = 1.0
+                return [m]
+
+        class Options:
+            log_severity_level = 0
+
+        self.InferenceSession = Session
+        self.SessionOptions = Options
+        self.get_available_providers = lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"]
+
+
+class FallbackTests(unittest.TestCase):
+    def build(self, ort, providers):
+        net = cutout.Isnet.__new__(cutout.Isnet)
+        net.model_path, net.ort, net.providers = "m", ort, providers
+        return net
+
+    def test_a_cuda_failure_while_running_moves_to_the_cpu(self):
+        ort = FakeOrt()
+        net = self.build(ort, ["CUDAExecutionProvider", "CPUExecutionProvider"])
+        net._open(net.providers)
+        mask = net(np.zeros((cutout.SIZE, cutout.SIZE, 3), np.uint8))
+        self.assertEqual(net.providers, ["CPUExecutionProvider"])
+        self.assertEqual(mask.shape, (4, 4))
+        self.assertEqual(float(mask.max()), 1.0)
+
+    def test_a_cuda_failure_while_opening_moves_to_the_cpu(self):
+        ort = FakeOrt(fail_on_open=True)
+        import sys
+        sys.modules["onnxruntime"] = ort
+        try:
+            net = cutout.Isnet("m", providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+        finally:
+            del sys.modules["onnxruntime"]
+        self.assertEqual(net.providers, ["CPUExecutionProvider"])
+
+
 class FieldTests(unittest.TestCase):
     def test_the_field_follows_a_fade_and_fills_under_the_subject(self):
         rgb, sub, _ = scene()
