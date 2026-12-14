@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # A pull request is checked by the pull_request event; push covers main. (Both on every branch ran each check twice.)
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:

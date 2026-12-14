@@ -1206,3 +1206,12 @@ Jacques asked whether a collapsible side bar would be better, then said it could
 - **Dropped with it:** the Soċjali/Studio sections, their home pages, the hover peek and the anchoring animation (no longer needed).
 - **Later (not built):** an *ams* page in Admin. Website and Screen on the `backend` branch will go into Admin when that branch is synced.
 - Also fixed: `lib/mock.js` (dev mock) was missing a closing brace after a merge, so `?mock` did not load.
+
+## 2026-12-14 — Faster releases: a release button, one CI run per commit, Rust tests beside the builds
+
+Measured on 2.7.4: the Release workflow took about 20 minutes (Windows build 16.5, of which `cargo test` 4; Mac 6.5; publish 4), but the waits around it were larger: GitHub's Mac runner queue (up to 30 minutes) and the Mac tag handoff (minutes to hours, with a typed approval, and two mistakes: a tag before the bump, a push the Mac refused).
+- **Prepare release workflow.** One button sets the version, commits, tags and starts *Release* from GitHub (`scripts/bump-version.mjs` does the file edits, tested). It uses the workflow token with `contents: write` and `actions: write`; no extra secret.
+- **CI once per commit.** CI ran on `push` to every branch and on `pull_request`, so each PR commit ran twice; it now runs on `pull_request` and on pushes to `main`. A branch with no PR is not checked (run the workflow by hand when needed).
+- **Rust tests in their own job.** In the release they run beside the builds, not in front of the Windows build; *publish* still needs them. (The first idea, skipping them and checking that CI was green, was dropped: releases are tagged before CI finishes when the Mac runner queue is long, so a gate would either wait or trust an unfinished run.)
+- **Engine Python environment cached** (`venv`, keyed by the requirements and setup scripts; the setup script still repairs a bad one).
+- **Not done:** uploading the Mac files early (the merge step needs both packs, so publishing cannot start sooner without restructuring it), and a self-hosted Mac runner (declined: a public repo plus a personal Mac, and the Mac must be awake).

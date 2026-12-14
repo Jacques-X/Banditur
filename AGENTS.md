@@ -72,7 +72,7 @@ Desktop frontend (Svelte 5)
 
 Python engine: asr_backend.py (MLX | CTranslate2), awdjo.py (reuse_mlx | reuse_onnx); `--capabilities` tells the UI what exists
 
-tag vX.Y.Z --> GitHub Actions (release.yml): build-mac + build-windows --> publish (draft, then latest)
+Prepare release (button: bump, commit, tag, start Release) or a pushed tag vX.Y.Z --> GitHub Actions (release.yml): build-mac + build-windows + test-rust --> publish (draft, then latest)
 
 backend/  reference only (Vercel + Supabase code): not deployed, not called
 ```
@@ -94,7 +94,7 @@ backend/  reference only (Vercel + Supabase code): not deployed, not called
 | Transcription / render / peaks / fireworks sidecar | `sidecar/` (`transcribe.py`, `asr_backend.py` (MLX and CTranslate2 backends, CUDA DLL registration), `subtitle_render.py`, `peaks.py`, `maltese.py`, `fireworks.py`, `fireworks_render.py`, `lut.py`, `awdjo.py`, `awdjo_chunks.py`, `footage.py`, `reuse_mlx/`, `reuse_onnx/`, `matte.py`, `cutout.py`), built by `transcribe-bundle.spec`; Windows packages in `requirements-windows.txt` |
 | Pure rules shared by the desktop and the reference backend | `shared/` (`malta-time.js`, `task-rules.js`, `event-rules.js`; no dependencies), plus the format lists read by more than one language: `shared/raw-extensions.json` (RAW extensions: interface `lib/raw-ext.js`, Rust `raw_converter::raw_extensions()`) and `sidecar/awdjo-formats.json` (Awdjo output containers and sound codecs: `views/awdjo/awdjo.js`, `awdjo.rs`, `awdjo.py`) |
 | Reference backend (not deployed) | `backend/` — handlers in `backend/api/`, its own modules in `backend/api/_lib/`, SQL in `backend/supabase/`, its own `package.json` (owns the Supabase dependency) and `tests/`. It imports `shared/`; the desktop imports nothing else from it |
-| Build, release, font and pack scripts | `scripts/` (`build-local.mjs`, `build-engine.mjs`, `run-py-tests.mjs`, `release-pack.mjs` + `lib/release.mjs` + `lib/engine-files.mjs` (the engine file list for delta updates), `upload-models.mjs`, model tools `verify-model-source.py`, `convert-model-ct2.py`, `export-reuse-onnx.py`); workflows `.github/workflows/release.yml` and `ci.yml` (shared JavaScript checks in `test.yml`, native CI on macOS and Windows) |
+| Build, release, font and pack scripts | `scripts/` (`build-local.mjs`, `build-engine.mjs`, `run-py-tests.mjs`, `bump-version.mjs` (version in every place; run by the *Prepare release* workflow), `release-pack.mjs` + `lib/release.mjs` + `lib/engine-files.mjs` (the engine file list for delta updates), `upload-models.mjs`, model tools `verify-model-source.py`, `convert-model-ct2.py`, `export-reuse-onnx.py`); workflows `.github/workflows/release.yml` and `ci.yml` (shared JavaScript checks in `test.yml`, native CI on macOS and Windows) |
 
 Module-by-module detail: README → Technical reference → Frontend modules / Native layer (Cloud API there is the reference backend).
 
