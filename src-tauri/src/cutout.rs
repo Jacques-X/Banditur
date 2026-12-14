@@ -21,7 +21,7 @@ pub(crate) struct CutoutState {
 }
 one_shot::job_slot!(CutoutState);
 
-const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża l-Isfond.";
+const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Isfond.";
 const CONTRACT: Contract = Contract {
     event: "cutout-update",
     name: "cutout",

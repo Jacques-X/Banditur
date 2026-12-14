@@ -18,7 +18,7 @@ pub(crate) struct FootageState {
 }
 one_shot::job_slot!(FootageState);
 
-const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Components) biex tuża Ordna.";
+const OLD_ENGINE: &str = "Aġġorna l-engine (Settings → Aġġornamenti) biex tuża Ordna.";
 const CONTRACT: Contract = Contract {
     event: "footage-update",
     name: "footage",

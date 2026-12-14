@@ -61,7 +61,7 @@
   });
   const setup = $derived([
     { done: !marks.loaded || marks.packs.some(p => p.watermarks.length), label: 'Importa l-watermarks', hint: 'Pack .bwpack għal Album', act: 'Watermarks', run: () => openSettings('marki') },
-    { done: !comps || (comps.engine !== 'missing' && comps.model !== 'missing'), label: 'Installa l-engine u l-model tat-traskrizzjoni', hint: 'npm run build:local fil-folder tal-proġett', act: 'Components', run: () => openSettings('aggornamenti') },
+    { done: !comps || (comps.engine !== 'missing' && comps.model !== 'missing'), label: 'Installa l-engine u l-model tat-traskrizzjoni', hint: 'Settings → Aġġornamenti (engine) u Komponenti (model)', act: 'Settings', run: () => openSettings('aggornamenti') },
   ]);
   const setupLeft = $derived(setupHidden ? 0 : setup.filter(s => !s.done).length);
   function hideSetup() { setupHidden = true; ls.set('banditur_setup_hidden', '1'); }

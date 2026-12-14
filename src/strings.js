@@ -67,7 +67,7 @@ export const CONFIRM = {
   delete_event:'Trid tħassar dan l-avveniment?',
 };
 
-// ── Updates from GitHub (Settings → Components → Aġġornamenti; lib/updates.js) ──
+// ── Updates from GitHub (Settings → Aġġornamenti; lib/updates.js) ──
 export const UPD = {
   title:        'Aġġornamenti',
   check:        'Iċċekkja issa',
@@ -573,7 +573,7 @@ export const ISF = {
   jobName:        (n) => `Isfond · ${n}`,
   get unavailable() { return `L-Isfond għadu mhux disponibbli ${isWindows() ? 'fuq Windows' : 'f’dan l-engine'}.`; },
   unavailableHint: 'It-traskrizzjoni u l-Murtali jibqgħu jaħdmu normali.',
-  engineOld:      'Aġġorna l-engine (Settings → Components) biex tuża l-Isfond.',
+  engineOld:      'Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Isfond.',
 };
 
 // ── Awdjo (Video → Awdjo): speech cleaned by NVIDIA RE-USE, a new file next to the original ─────
@@ -630,7 +630,7 @@ export const AW = {
   jobName:        (n) => `Awdjo · ${n}`,
   get unavailable() { return `Awdjo għadu mhux disponibbli ${isWindows() ? 'fuq Windows' : 'f’dan l-engine'}.`; },
   unavailableHint: 'It-traskrizzjoni u l-Murtali jibqgħu jaħdmu normali.',
-  engineOld:      'Aġġorna l-engine (Settings → Components) biex tuża l-Awdjo.',
+  engineOld:      'Aġġorna l-engine (Settings → Aġġornamenti) biex tuża l-Awdjo.',
 };
 
 // Ordna (Studio → Ordna): footage → Main, Secondary and B-roll timelines for DaVinci Resolve.
@@ -676,7 +676,7 @@ export const OR = {
   exportFailed: 'Ma stajtx nikteb il-fajls:',
   filesFolder:  'Il-fajls tal-clips għandhom jibqgħu fejn huma: id-DaVinci jaqrahom minn hemm.',
   notice:       'L-ħin jiġi mill-ħin li l-kamera kitbet fil-fajl. Jekk l-arloġġ tal-kamera ma jaqbilx, il-ħoss jirranġa l-Secondary.',
-  engineOld:    'Aġġorna l-engine (Settings → Components) biex tuża Ordna.',
+  engineOld:    'Aġġorna l-engine (Settings → Aġġornamenti) biex tuża Ordna.',
   jobName:      'Ordna',
   summary:      (m, s, b) => `${m} Main · ${s} Secondary · ${b} B-roll`,
 };

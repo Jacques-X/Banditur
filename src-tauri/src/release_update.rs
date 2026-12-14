@@ -240,14 +240,16 @@ pub(crate) fn changed_pieces(m: &Manifest, rec: &Recorded, engine_installed: boo
 }
 
 /// What to fetch from the release `m`, or None when nothing is due. A newer release brings every piece that
-/// differs. The same release still brings a missing engine (an app installed by hand from the Releases page
-/// has no engine yet), and only that.
+/// differs. The same release still brings the engine when it is missing (an app installed by hand from the Releases page
+/// has no engine yet) or is not this release's (an older one left in the components folder: the app's new commands
+/// would not exist in it), and only that.
 pub(crate) fn wanted_pieces(m: &Manifest, rec: &Recorded, current: &str, engine_installed: bool) -> Option<Changed> {
     if version_newer(&m.version, current) {
         return Some(changed_pieces(m, rec, engine_installed));
     }
     let same = parse_version(&m.version).is_some() && parse_version(&m.version) == parse_version(current);
-    (same && !engine_installed).then_some(Changed { ui: false, core: false, engine: true })
+    let engine_due = !engine_installed || m.pieces.engine.fingerprint != rec.engine;
+    (same && engine_due).then_some(Changed { ui: false, core: false, engine: true })
 }
 
 pub(crate) fn download_bytes(m: &Manifest, c: &Changed) -> u64 {
@@ -1170,7 +1172,13 @@ mod tests {
     fn the_same_release_only_brings_a_missing_engine() {
         let m = parse_manifest(&manifest_json("2.4.0")).unwrap();
         let none = Recorded::default();
-        assert_eq!(wanted_pieces(&m, &none, "2.4.0", true), None, "same version, engine there: nothing");
+        let engine_rec = Recorded { engine: m.pieces.engine.fingerprint.clone(), ..Default::default() };
+        assert_eq!(wanted_pieces(&m, &engine_rec, "2.4.0", true), None, "same version, this release's engine there: nothing");
+        assert_eq!(
+            wanted_pieces(&m, &none, "2.4.0", true),
+            Some(Changed { ui: false, core: false, engine: true }),
+            "an engine from another release (or unrecorded): the engine only"
+        );
         assert_eq!(
             wanted_pieces(&m, &none, "2.4.0", false),
             Some(Changed { ui: false, core: false, engine: true }),
