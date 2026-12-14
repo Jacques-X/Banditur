@@ -1,0 +1,79 @@
+name: Prepare release
+
+# The release button: Actions → Prepare release → Run workflow. Type the new version and the release notes.
+# It sets the version in the files RELEASE.md lists, commits it to main, makes the annotated tag (its message is the
+# release notes) and pushes both, then starts the Release workflow on that tag. No Mac or terminal is needed.
+# (A tag pushed by the workflow token does not start other workflows by itself, so the Release workflow is started
+# here with `gh workflow run`, which is allowed.)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version, MAJOR.MINOR.PATCH (for example 2.7.6)'
+        type: string
+        required: true
+      notes:
+        description: 'Release notes shown in the update dialog: one short line per change, lines separated by " | "'
+        type: string
+        required: true
+
+permissions:
+  contents: write   # commit and tag
+  actions: write    # start the Release workflow
+  checks: read      # look at CI on main
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Only from main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "Run this workflow on the main branch."; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the version and the notes
+        run: |
+          case "$VERSION" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Version must look like 2.7.6"; exit 1 ;;
+          esac
+          CURRENT=$(node -p "require('./package.json').version")
+          LATEST_TAG=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          echo "package.json: $CURRENT; newest tag: $LATEST_TAG; new: $VERSION"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then echo "Tag v$VERSION already exists (a pushed tag is never moved)."; exit 1; fi
+          NEWEST=$(printf '%s\n%s\n' "${LATEST_TAG#v}" "$VERSION" | sort -V | tail -1)
+          if [ "$NEWEST" != "$VERSION" ]; then echo "$VERSION is not higher than ${LATEST_TAG#v}."; exit 1; fi
+          if [ -z "$(echo "$NOTES" | tr -d ' |')" ]; then echo "The release notes are empty."; exit 1; fi
+      - name: CI on main must not have failed
+        run: |
+          SHA=$(git rev-parse HEAD)
+          # Queued or running checks are fine (the Release workflow runs its own tests); a failed one stops the release.
+          BAD=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[]|select(.conclusion=="failure" or .conclusion=="timed_out")|.name]|join(", ")')
+          if [ -n "$BAD" ]; then echo "CI failed on main ($SHA): $BAD"; exit 1; fi
+      - name: Set the version, commit and tag
+        run: |
+          node scripts/bump-version.mjs "$VERSION"
+          printf '%s\n' "$NOTES" | sed 's/ *| */\n/g' | sed '/^$/d' > "$RUNNER_TEMP/notes.txt"
+          cat "$RUNNER_TEMP/notes.txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Version $VERSION"
+          git tag -a "v$VERSION" -F "$RUNNER_TEMP/notes.txt"
+      - name: Push main and the tag
+        run: git push --atomic origin HEAD:main "v$VERSION"
+      - name: Start the Release workflow
+        run: gh workflow run release.yml --ref main -f tag="v$VERSION"
