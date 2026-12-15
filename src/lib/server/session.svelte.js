@@ -4,7 +4,7 @@
 // degrades gracefully (a Maltese message in `server.error`, never a crash).
 
 import { request, token, setToken } from './client.js';
-import { attemptLogin, restoreState, signOutState, needsUpdate as semverNeedsUpdate, OUTCOME } from './session.js';
+import { attemptLogin, attemptRegister, validateSignup, SIGNUP, restoreState, signOutState, needsUpdate as semverNeedsUpdate, OUTCOME } from './session.js';
 import { app, toast } from '../app.svelte.js';
 import { getVersion } from '../tauri.js';
 import { SERVER, serverError } from '../../strings.js';
@@ -86,6 +86,35 @@ export async function signIn(username, password, totp) {
   } finally {
     server.busy = false;
   }
+}
+
+/** Create an account from the app. Success leaves it waiting for an administrator (status 'pending',
+ *  no key, nobody signed in). → { ok, fields } (`fields`: the problem inputs, client or server side). */
+export async function signUp({ username, displayName, password, confirm }) {
+  if (server.busy) return { ok: false, fields: {} };
+  const local = validateSignup({ username, displayName, password, confirm });
+  if (Object.keys(local).length) { server.error = SERVER.signup_check; return { ok: false, fields: local }; }
+  server.busy = true;
+  server.error = '';
+  try {
+    const res = await attemptRegister(request, { username, displayName, password, device: deviceLabel() });
+    if (res.outcome === SIGNUP.PENDING) {
+      clearSignIn();
+      server.status = 'pending';
+      server.error = '';
+      return { ok: true, fields: {} };
+    }
+    server.error = res.outcome === SIGNUP.INVALID ? SERVER.signup_check : serverError(res.error);
+    return { ok: false, fields: res.fields || {} };
+  } finally {
+    server.busy = false;
+  }
+}
+
+/** From the "waiting for approval" notice back to the sign-in form. */
+export function backToSignIn() {
+  server.status = 'signed-out';
+  server.error = '';
 }
 
 /** Sign out (best-effort logout), then clear the local token. */

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request as clientRequest, ApiError, setToken } from './client.js';
-import { attemptLogin, restoreState, signOutState, compareSemver, needsUpdate, OUTCOME } from './session.js';
+import { attemptLogin, attemptRegister, validateSignup, SIGNUP, restoreState, signOutState, compareSemver, needsUpdate, OUTCOME } from './session.js';
 
 // A fake localStorage so client.request reads baseUrl/token under node:test.
 const map = new Map();
@@ -148,4 +148,36 @@ test('compareSemver and needsUpdate', () => {
   assert.equal(needsUpdate({ minimumAppVersion: '0.0.0' }, '2.7.5'), false);
   assert.equal(needsUpdate(null, '2.7.5'), false);
   assert.equal(needsUpdate({ minimumAppVersion: '2.8.0' }, ''), true, 'unknown app version is too old');
+});
+
+const good = { username: 'maria', displayName: 'Maria', password: 'x'.repeat(12), confirm: 'x'.repeat(12) };
+
+test('validateSignup: username 3–40, name required, password 12–256 and matching', () => {
+  assert.deepEqual(validateSignup(good), {});
+  assert.equal(validateSignup({ ...good, username: 'ab' }).username, 'bad');
+  assert.equal(validateSignup({ ...good, username: 'a'.repeat(41) }).username, 'bad');
+  assert.equal(validateSignup({ ...good, displayName: '  ' }).displayName, 'bad');
+  assert.equal(validateSignup({ ...good, password: 'short', confirm: 'short' }).password, 'bad');
+  assert.equal(validateSignup({ ...good, confirm: 'y'.repeat(12) }).confirm, 'mismatch');
+});
+
+test('register: 202 pending sends the body, never a key', async () => {
+  const { request, calls } = reqFrom({ 'POST /v1/admin/auth/register': { status: 202, body: { status: 'pending' } } });
+  const res = await attemptRegister(request, { ...good, username: ' maria ', device: 'Banditur · Mac' });
+  assert.equal(res.outcome, SIGNUP.PENDING);
+  assert.equal(res.key, undefined);
+  assert.deepEqual(JSON.parse(calls[0].body), { username: 'maria', displayName: 'Maria', password: good.password, device: 'Banditur · Mac' });
+});
+
+test('register: 400 carries the fields, 409 username_taken and 429 are errors', async () => {
+  let r = reqFrom({ 'POST /v1/admin/auth/register': { status: 400, body: { error: { code: 'bad_request', message: 'x', fields: { username: 'invalid' } } } } });
+  let res = await attemptRegister(r.request, good);
+  assert.equal(res.outcome, SIGNUP.INVALID);
+  assert.deepEqual(res.fields, { username: 'invalid' });
+  for (const [status, code] of [[409, 'username_taken'], [429, 'rate_limited'], [403, 'signup_disabled']]) {
+    r = reqFrom({ 'POST /v1/admin/auth/register': { status, body: { error: { code, message: code } } } });
+    res = await attemptRegister(r.request, good);
+    assert.equal(res.outcome, SIGNUP.ERROR, code);
+    assert.equal(res.error.code, code);
+  }
 });
