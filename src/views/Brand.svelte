@@ -29,7 +29,9 @@
   let srvTried = false;
 
   const serverMode = $derived(server.signedIn && srv !== null);
-  const g = $derived(draft ?? srv ?? saved);
+  // The server guide has no templates/sizes/LUT/tone fields: while signed out (or while the read
+  // failed) the screen renders the local guide, never the server-shaped one.
+  const g = $derived(serverMode ? (draft ?? srv ?? saved) : (draft ?? saved));
   const editing = $derived(draft !== null);
   const campaignSwatches = $derived(campaignColours(campaigns));
 
@@ -49,7 +51,7 @@
   $effect(() => {
     if (!active) return;
     untrack(async () => {
-      if (!server.signedIn) { srv = null; srvError = ''; srvTried = false; return; }
+      if (!server.signedIn) { srv = null; srvError = ''; srvTried = false; draft = null; return; }
       if (srvTried) return;
       srvTried = true;
       try {
