@@ -2,12 +2,20 @@
   // Brand guide (Soċjali): logos, colours, fonts, formats, templates, a LUT folder, tone and do/don't for the
   // committee. Kept per profile on this computer (brand/brand.js); files are pasted Google Drive links that the
   // app only opens (no Drive access, DECISIONS.md 2026-12-07). "Biddel" edits a draft; "Issejvja" stores it.
+  // While signed in to the own server the guide is read from /v1/admin/brand-guide and saved back with
+  // PUT (partial + revision); a 409 reloads the server copy and lets the user re-apply. Signed out, the
+  // local per-profile guide below stays exactly as it was. Server mapping: views/brand/server-brand.js.
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { app, ls, toast } from '../lib/app.svelte.js';
   import { openUrl } from '../lib/tauri.js';
   import { store } from './kalendarju/calendar.svelte.js';
   import { storageKey, parse, clean, newId, driveLink, isDriveFolder, thumbnailUrl, rgbOf, readableOn, sizeLabel, ratioOf, campaignColours } from './brand/brand.js';
+  import { server } from '../lib/server/session.svelte.js';
+  import { request } from '../lib/server/client.js';
+  import { defaultProfileId } from '../lib/server/profiles.js';
+  import { fromGuide, toPutBody } from './brand/server-brand.js';
+  import { BRAND_SERVER, serverError } from '../strings.js';
 
   let { active } = $props();
   let saved = $state(parse(ls.get(storageKey(app.profileId), '')));
@@ -15,8 +23,12 @@
   let loadedFor = app.profileId;
   let campaigns = $state([]);
   let broken = $state({});            // thumbnails Drive refused → plain card
+  let srv = $state(null);             // the server guide's view model, or null (signed out / load failed)
+  let srvError = $state('');
+  let srvTried = false;
 
-  const g = $derived(draft ?? saved);
+  const serverMode = $derived(server.signedIn && srv !== null);
+  const g = $derived(draft ?? srv ?? saved);
   const editing = $derived(draft !== null);
   const campaignSwatches = $derived(campaignColours(campaigns));
 
@@ -29,9 +41,48 @@
     });
   });
 
-  const edit = () => { draft = $state.snapshot(saved); };
+  // Signed in: read the server guide once per sign-in; a failed read falls back to the local copy.
+  $effect(() => {
+    if (!active) return;
+    untrack(async () => {
+      if (!server.signedIn) { srv = null; srvError = ''; srvTried = false; return; }
+      if (srvTried) return;
+      srvTried = true;
+      try {
+        srv = fromGuide(await request('GET', '/v1/admin/brand-guide', { query: { profile_id: defaultProfileId() } }));
+        srvError = '';
+      } catch (e) {
+        srvError = serverError(e);
+        toast(srvError, 'error');
+      }
+    });
+  });
+
+  const edit = () => { draft = $state.snapshot(g); };
   const cancel = () => { draft = null; };
+  async function reloadServerGuide() {
+    try { srv = fromGuide(await request('GET', '/v1/admin/brand-guide', { query: { profile_id: defaultProfileId() } })); } catch { /* the banner keeps the last error */ }
+  }
+  async function saveServer(d) {
+    const { body, dropped } = toPutBody(d, srv.revision);
+    try {
+      const res = await request('PUT', '/v1/admin/brand-guide', { body });
+      srv = fromGuide(res);
+      draft = null;
+      toast(dropped ? `${BRAND_SERVER.dropped(dropped)} ${BRAND_SERVER.saved}` : BRAND_SERVER.saved, dropped ? 'warn' : 'ok');
+    } catch (e) {
+      if (e.status === 409 && e.code === 'conflict') {
+        // Someone else saved first: reload the server copy, drop the draft, let the user re-apply.
+        await reloadServerGuide();
+        draft = null;
+        toast(BRAND_SERVER.stale, 'warn');
+      } else {
+        toast(serverError(e), 'error');
+      }
+    }
+  }
   function save() {
+    if (serverMode) { saveServer($state.snapshot(draft)); return; }
     const d = $state.snapshot(draft);
     const bad = [...d.logos, ...d.templates, ...d.fonts, d.lut].filter((x) => String(x.url ?? '').trim() && !driveLink(x.url)).length;
     saved = clean(d);
@@ -52,6 +103,12 @@
     <div>
       <h1>Brand guide</h1>
       <p class="muted">Il-marka tal-grupp f’post wieħed. Il-fajls jgħixu fi Drive; hawn il-links, il-kuluri u r-regoli.</p>
+      {#if serverMode}
+        <p class="muted small">{BRAND_SERVER.hint}{srv.updatedAt ? ` · ${BRAND_SERVER.updated(new Date(srv.updatedAt).toLocaleString())}` : ''}</p>
+      {/if}
+      {#if srvError && !serverMode}
+        <div class="notice danger" role="alert"><span>{srvError}</span></div>
+      {/if}
     </div>
     <div class="actions">
       {#if editing}
@@ -66,28 +123,31 @@
   <!-- Logos -->
   <section aria-labelledby="b-logos">
     <h2 id="b-logos">Logos</h2>
+    {#if serverMode}<p class="muted small">{BRAND_SERVER.logos_hint}</p>{/if}
     <div class="grid">
       {#each g.logos as logo, i (logo.id)}
-        {@const thumb = thumbnailUrl(logo.url, 400)}
+        {@const thumb = serverMode ? '' : thumbnailUrl(logo.url, 400)}
         <article class="card">
-          <div class="thumb">
-            {#if thumb && !broken[logo.id]}<img src={thumb} alt={logo.label} onerror={() => (broken[logo.id] = true)} />{:else}<Icon name="image" size={28} />{/if}
-          </div>
+          {#if !serverMode}
+            <div class="thumb">
+              {#if thumb && !broken[logo.id]}<img src={thumb} alt={logo.label} onerror={() => (broken[logo.id] = true)} />{:else}<Icon name="image" size={28} />{/if}
+            </div>
+          {/if}
           {#if editing}
             <input class="input" aria-label="Isem tal-logo" bind:value={logo.label} />
-            <input class="input" aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={logo.url} />
+            {#if !serverMode}<input class="input" aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={logo.url} />{/if}
             <input class="input" aria-label="Nota" placeholder="Nota" bind:value={logo.note} />
             <button class="link danger" type="button" onclick={() => del(draft.logos, i)}>Neħħi</button>
           {:else}
             <strong>{logo.label}</strong>
             {#if logo.note}<span class="muted small">{logo.note}</span>{/if}
-            {#if logo.url}<button class="btn sm" type="button" onclick={() => open(logo.url)}><Icon name="download" size={13} /> Niżżel</button>
-            {:else}<span class="muted small">Għad m’hemmx link.</span>{/if}
+            {#if !serverMode && logo.url}<button class="btn sm" type="button" onclick={() => open(logo.url)}><Icon name="download" size={13} /> Niżżel</button>
+            {:else if !serverMode}<span class="muted small">Għad m’hemmx link.</span>{/if}
           {/if}
         </article>
       {/each}
     </div>
-    {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.logos, { label: 'Logo ġdid', url: '', note: '' })}><Icon name="plus" size={13} /> Żid logo</button>{/if}
+    {#if editing && !serverMode}<button class="btn sm" type="button" onclick={() => addTo(draft.logos, { label: 'Logo ġdid', url: '', note: '' })}><Icon name="plus" size={13} /> Żid logo</button>{/if}
   </section>
 
   <!-- Colours -->
@@ -133,20 +193,23 @@
           <input class="input" aria-label="Font" bind:value={f.name} />
           <input class="input" aria-label="Weights" placeholder="Bold 700" bind:value={f.weights} />
           <input class="input wide" aria-label="Użu" placeholder="Użu" bind:value={f.use} />
-          <input class="input wide" aria-label="Link ta’ Drive" placeholder="Link tal-fajl (mhux obbligatorju)" bind:value={f.url} />
+          {#if !serverMode}<input class="input wide" aria-label="Link ta’ Drive" placeholder="Link tal-fajl (mhux obbligatorju)" bind:value={f.url} />{/if}
           <button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.fonts, i)}><Icon name="trash" size={14} /></button>
         </div>
       {:else}
         <div class="card font">
           <span class="sample" style:font-family="'{f.name}', var(--font-sans)">Aa Għ ħ ż Festa 2027</span>
           <span><strong>{f.name}</strong> <span class="muted">{f.weights}</span><br /><span class="muted small">{f.use}</span></span>
-          {#if f.url}<button class="btn sm" type="button" onclick={() => open(f.url)}><Icon name="download" size={13} /> Niżżel</button>{/if}
+          {#if !serverMode && f.url}<button class="btn sm" type="button" onclick={() => open(f.url)}><Icon name="download" size={13} /> Niżżel</button>{/if}
         </div>
       {/if}
     {/each}
     {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.fonts, { name: '', weights: '', use: '', url: '' })}><Icon name="plus" size={13} /> Żid font</button>{/if}
   </section>
 
+  <!-- Daqsijiet / templates / LUT / ton / do-don't: local guide only; the server guide has
+       one `notes` text instead (while signed in those sections are replaced by the notes card). -->
+  {#if !serverMode}
   <!-- Sizes -->
   <section aria-labelledby="b-sizes">
     <h2 id="b-sizes">Daqsijiet</h2>
@@ -249,6 +312,20 @@
       {/each}
     </div>
   </section>
+  {/if}
+
+  <!-- Notes: the server guide's one text field (while signed in). -->
+  {#if serverMode}
+  <section aria-labelledby="b-notes">
+    <h2 id="b-notes">{BRAND_SERVER.notes_label}</h2>
+    <p class="muted small">{BRAND_SERVER.notes_hint}</p>
+    {#if editing}
+      <textarea class="textarea" rows="8" aria-label={BRAND_SERVER.notes_label} bind:value={draft.notes}></textarea>
+    {:else}
+      {#if g.notes}<blockquote class="notes">{g.notes}</blockquote>{/if}
+    {/if}
+  </section>
+  {/if}
 </div>
 
 <style>
@@ -291,6 +368,7 @@
   .dd.ok { border-top: 3px solid var(--ok); }
   .dd.danger { border-top: 3px solid var(--danger); }
   blockquote { margin: 0 0 8px; padding: 6px 12px; border-left: 3px solid var(--accent); background: var(--bg-sunken); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  blockquote.notes { white-space: pre-wrap; }
   .field { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
   :global(.brand .btn.sm) { align-self: flex-start; }
 </style>
