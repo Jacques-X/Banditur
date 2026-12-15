@@ -11,8 +11,8 @@ export const uploadAllowed = (signedIn) => !!signedIn;
  *  is made absolute with `base` (the server's base URL), so the stored link works anywhere. */
 export function uploadedMedia(result, base = '') {
   let url = String(result?.url || '').trim();
-  if (url && !/^https?:\/\//i.test(url)) {
-    try { url = new URL(url, String(base || '').trim()).href; } catch { url = ''; }
+  if (url && base && !/^https?:\/\//i.test(url)) {
+    try { url = new URL(url, String(base).trim()).href; } catch { /* keep as given */ }
   }
   return { url, name: String(result?.filename || '').trim() };
 }

@@ -57,5 +57,5 @@ test('mediaOf reads what stampMedia wrote', () => {
 test('a relative upload url is made absolute with the server base URL', () => {
   assert.equal(uploadedMedia({ url: '/v1/media/m-1/a.webp', filename: 'a.jpg' }, 'https://api.example.org/').url, 'https://api.example.org/v1/media/m-1/a.webp');
   assert.equal(uploadedMedia({ url: 'https://cdn.example.org/a.webp' }, 'https://api.example.org').url, 'https://cdn.example.org/a.webp');
-  assert.equal(uploadedMedia({ url: '/v1/media/m-1/a.webp' }).url, '', 'no usable base: nothing stored');
+  assert.equal(uploadedMedia({ url: '/v1/media/m-1/a.webp' }).url, '/v1/media/m-1/a.webp', 'no base: kept as given');
 });
