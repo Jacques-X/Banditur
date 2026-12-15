@@ -790,3 +790,18 @@ export const XOGHOL_SERVER = {
   local_step:      'Id-dati tal-punti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
   local_money:     'L-ammonti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
 };
+
+
+// ── Kalendarju mas-server (Views → Kalendarju; kalendarju/server-store.js) ────────────────────
+// Maltese first draft; a native check will refine the wording later. Load and save failures go
+// through serverError() (see maltese() in calendar.svelte.js); the sentences below are the
+// loading state, the signed-out hint and the two failures the codes do not cover.
+export const KALENDARJU_SERVER = {
+  loading:        'Qed jaqra l-kalendarju mas-server…',
+  server_hint:    'Il-kalendarju mas-server',
+  local_hint:     'Il-kalendarju fuq dan il-kompjuter (mhux missejjħel)',
+  load_failed:    'Il-kalendarju mas-server ma setax jinqara.',
+  save_failed:    'Issejvja mas-server falliet — il-lista ġiet aġġornata mill-ġdid.',
+  conflict:       'Ibbidel x’imkien ieħor; il-bidla ma daħletx. Erġa’ pprova.',
+  session_expired: 'Is-session intemmat. Idħol mill-ġdid f’Settings → Server.',
+};
