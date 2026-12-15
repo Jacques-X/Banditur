@@ -9,7 +9,8 @@
   import Icon from '../components/Icon.svelte';
   import { app, ls, toast } from '../lib/app.svelte.js';
   import { openUrl } from '../lib/tauri.js';
-  import { store } from './kalendarju/calendar.svelte.js';
+  import { store, cal, load } from './kalendarju/calendar.svelte.js';
+  import { SERVER_MARKER } from './kalendarju/server-store.js';
   import { storageKey, parse, clean, newId, driveLink, isDriveFolder, thumbnailUrl, rgbOf, readableOn, sizeLabel, ratioOf, campaignColours } from './brand/brand.js';
   import { server } from '../lib/server/session.svelte.js';
   import { request } from '../lib/server/client.js';
@@ -35,10 +36,13 @@
   $effect(() => {
     const id = app.profileId;
     if (!active) return;
+    // Campaign colours come from the lists on screen: the server's while signed in (loaded once
+    // when the view opens), the local store when signed out, exactly as before.
+    if (server.signedIn && cal.loadedFor !== SERVER_MARKER) untrack(load);
     untrack(() => {
       if (id !== loadedFor) { loadedFor = id; draft = null; saved = parse(ls.get(storageKey(id), '')); broken = {}; }
-      try { campaigns = store.list(id).campaigns; } catch { campaigns = []; }
     });
+    try { campaigns = server.signedIn ? cal.campaigns : store.list(id).campaigns; } catch { campaigns = []; }
   });
 
   // Signed in: read the server guide once per sign-in; a failed read falls back to the local copy.
