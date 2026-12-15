@@ -719,7 +719,7 @@ export const OR = {
 export const SERVER = {
   title:        'Server',
   url_label:    'Indirizz tal-API',
-  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: http://127.0.0.1:3000.',
+  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: https://api.stcatherineband.org.mt.',
   save_url:     'Issejvja',
   url_saved:    'L-indirizz issejvja.',
   url_unsafe:   'L-indirizz irid ikun https (http biss fuq dan il-kompjuter).',

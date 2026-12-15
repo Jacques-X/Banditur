@@ -82,6 +82,7 @@ export async function signIn(username, password, totp) {
   try {
     const res = await attemptLogin(request, { username, password, totp, device: deviceLabel() });
     applyOutcome(res);
+    if (res.outcome === OUTCOME.SIGNED_IN) meta().catch(() => {});   // the server's meta is read only once signed in
     return res;
   } finally {
     server.busy = false;

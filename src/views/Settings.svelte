@@ -200,7 +200,7 @@
         <div class="field">
           <span class="label">{SERVER.url_label}</span>
           <div class="field-row">
-            <input class="input" type="text" bind:value={urlDraft} placeholder="http://127.0.0.1:3000" />
+            <input class="input" type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
             <button class="btn" type="button" onclick={saveUrl}>{SERVER.save_url}</button>
           </div>
           <p class="muted small">{SERVER.url_hint}</p>
