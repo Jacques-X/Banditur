@@ -711,3 +711,174 @@ export const OR = {
   jobName:      'Ordna',
   summary:      (m, s, b, u) => `${m} Main · ${s} Secondary · ${u} mhux imqabbla · ${b} B-roll`,
 };
+
+// ── Server (Settings → Server; lib/server/) ─────────────────────────────────────────────────
+// Maltese first draft; a native check will refine the wording later. The error sentences below
+// cover the codes friendlyError() does not already turn into a plain Maltese sentence; anything
+// else still goes through friendlyError() (see serverError).
+export const SERVER = {
+  title:        'Server',
+  url_label:    'Indirizz tal-API',
+  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: http://127.0.0.1:3000.',
+  save_url:     'Issejvja',
+  url_saved:    'L-indirizz issejvja.',
+  url_unsafe:   'L-indirizz irid ikun https (http biss fuq dan il-kompjuter).',
+  url_bad:      'Dan mhux indirizz validu (uża http:// jew https://).',
+
+  signin_title: 'Dħul',
+  username:     'Isem tal-utent',
+  password:     'Password',
+  code:         'Kodċe',
+  code_hint:    'Sitt ċifri mill-app tat-two-factor.',
+  signin:       'Idħol',
+  signing_in:   'Qed nidħlu…',
+  signout:      'Oħroġ',
+
+  signed_in_as: (name) => `Missejjħel bħala ${name}`,
+  status_signed_in: 'Missejjħel',
+  status_pending: 'Qed jitapprova',
+  status_rejected: 'IRRIFJU',
+  status_disabled: 'DIŻATTIVA',
+  status_error: 'Żball',
+
+  pending:      'Il-kont tiegħek qed jitwaqqaf approva minn amministratur. L-ewwel darba li jitapprova, tista’ tidħol.',
+  rejected:     'Il-kont tiegħek diġà irrifju. Ikkuntattjana biex tista’ tħelles.',
+  disabled:     'Il-kont tiegħek diġà diżattiva. Ikkuntattjana biex jerġa’ jaħdem.',
+
+  err: {
+    two_factor_required: 'Dan il-kont għandu dħul bi żewġ fatturi. Daħħel is-sitt ċifri tal-app.',
+    pending_approval:    'Il-kont tiegħek għadu ma tħallix jitapprova.',
+    account_rejected:    'Il-kont tiegħek diġà irrifju.',
+    account_disabled:    'Il-kont tiegħek diġà diżattiva.',
+    locked:              'Wisq tentativi żbaljati. Il-kont ingħalaq ftit. Stenna u erġa’ pprova.',
+    unauthorized:        'Isem tal-utent jew password żbaljat.',
+    rate_limited:        'Wisq talbiet f’daqqa. Stenna ftit u erġa’ pprova.',
+  },
+
+  needs_update: (min) => `Dan is-server irid app verżjoni ${min} jew aktar. Aġġorna Banditur biex tkompli.`,
+};
+
+/** A Maltese sentence for a server failure: the code's own sentence when there is one,
+ *  otherwise the existing friendlyError() (never a second formatter). */
+export function serverError(err) {
+  const code = err?.code ?? '';
+  const raw = err?.message ?? (typeof err === 'string' ? err : '');
+  const sentence = SERVER.err[code];
+  return sentence ? sentence : friendlyError(raw);
+}
+
+// ── Posts upload (Views → Posts · fajl tal-post; lib/server/uploads.js) ──────────────────────
+// Maltese first draft; a native check will refine the wording later. Upload failures go
+// through serverError(); the sentences below are the happy path and the hint only.
+export const POSTS_UPLOAD = {
+  title:          'Fajl tal-post',
+  url_placeholder: 'Link (id-Drive jew is-server)',
+  name_label:     'Isem il-fajl',
+  name_placeholder: 'Isem il-fajl',
+  upload:         'Ibgħat fis-servar…',
+  sending:        pct => `Qed ibgħat fis-servar… ${pct}%`,
+  cancel:         'Ikkanċella',
+  uploaded:       name => `Il-fajl "${name}" bgħat fis-servar; il-link tiegħu qiegħed fuq il-post.`,
+  hint:           'Waqt li missejjħel, il-fajl tal-post jitbgħat lill-media library tas-server (l-immaġni tinbidel fi WebP) u l-indirizz lura jingħatah fuq il-post. Il-link imdabbul jibqa’ dejjem disponibbli.',
+};
+
+// ── Xogħol on the server (views/xoghol/server-store.js, board.svelte.js) ──────────────────────
+// The sentences below cover what the server cannot hold (start dates, step dates, amounts) and the
+// dead session. Errors themselves go through serverError() / friendlyError(), never a new formatter.
+export const XOGHOL_SERVER = {
+  session_expired: 'Il-missejjħel mal-server skadieta. Idħol mill-ġdid fis-Settings → Server.',
+  local_start:     'Il-bidu tal-kompitu ma jissejvax fis-server — jibqa’ fuq dan il-kompjuter biss.',
+  local_step:      'Id-dati tal-punti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
+  local_money:     'L-ammonti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
+};
+
+// ── Kalendarju mas-server (Views → Kalendarju; kalendarju/server-store.js) ────────────────────
+// Maltese first draft; a native check will refine the wording later. Load and save failures go
+// through serverError() (see maltese() in calendar.svelte.js); the sentences below are the
+// loading state, the signed-out hint and the two failures the codes do not cover.
+export const KALENDARJU_SERVER = {
+  loading:        'Qed jaqra l-kalendarju mas-server…',
+  server_hint:    'Il-kalendarju mas-server',
+  local_hint:     'Il-kalendarju fuq dan il-kompjuter (mhux missejjħel)',
+  load_failed:    'Il-kalendarju mas-server ma setax jinqara.',
+  save_failed:    'Issejvja mas-server falliet — il-lista ġiet aġġornata mill-ġdid.',
+  conflict:       'Ibbidel x’imkien ieħor; il-bidla ma daħletx. Erġa’ pprova.',
+  session_expired: 'Is-session intemmat. Idħol mill-ġdid f’Settings → Server.',
+};
+
+// ── Brand guide mas-server (Brand view, missejjħel; views/brand/server-brand.js) ───────────
+export const BRAND_SERVER = {
+  hint:        'Il-brand guide jingħad mis-server — dokument wieħed kondivis.',
+  saved:       'Il-brand guide issejvja mas-server.',
+  dropped:     (n) => `Tiżżamm, imma ${n === 1 ? 'voċi waħda' : `${n} voci`} ma ssetgħux jibgħatu (data mhux validu).`,
+  stale:       'Il-brand guide mas-server nbidel minnha. L-editi ma daħlux — erġa’ bbiddel u issejvja.',
+  load_failed: 'Ma stajtxinqra’ il-brand guide mas-server. Il-guide tal-kompjuter jibqa’ jidher.',
+  notes_label: 'Noti',
+  notes_hint:  'Test wieħed mas-server (daqsijiet, templates u ton ma jgħixux mas-server dan ir-round).',
+  logos_hint:  'Is-server jaħżen logos bħala images mill-media library; hawn jidhru biss (label u noti). Biex tiżdied logo, uża l-media library.',
+  updated:     (when) => `aġġornat ${when}`,
+};
+
+// ── Watermark packs mas-server (Marki modal u Settings, missejjħel; views/marka/server-packs.js)
+const packBytesLabel = (n) => {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 * 1024) return `${Math.round(v / 1024)} KB`;
+  if (v < 1024 * 1024 * 1024) return `${Math.round(v / (1024 * 1024))} MB`;
+  return `${(v / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+};
+export const PACKS_SERVER = {
+  list_title:   'Packs mas-server',
+  add:          'Żid pack (zip)',
+  add_hint:     'Il-pack huwa zip b’manifest.json (isem u verżjoni sħiħa). Kull upload jrid verżjoni aktar għolja tal-istess isem.',
+  download:     'Niżżel',
+  delete:       'Ħassar',
+  confirm_delete: (name) => `Tħassar il-pack "${name}" mas-server?`,
+  uploaded:     (name) => `Il-pack "${name}" tela’ mas-server.`,
+  downloaded:   (name) => `Il-pack "${name}" inżel.`,
+  deleted:      (name) => `Il-pack "${name}" tħassar mas-server.`,
+  version_conflict: (name, version) => `Il-pack "${name}" diġà mas-server b’veżjoni ${version}. Sendej zip b’veżjoni aktar minn ${version}.`,
+  load_failed:  'Ma stajtx niġbed il-lista tal-packs mas-server.',
+  meta:         (version, files, bytes) => `Verżjoni ${version} · ${files} files · ${packBytesLabel(bytes)}`,
+  empty:        'L-ebda pack mas-server għadu.',
+};
+
+// ── Stat tal-pubblikazzjoni (Settings → Server; display-only, views/settings/publish.js) ───
+export const PUBLISH = {
+  title:        'Pubblikazzjoni tal-websjt',
+  refresh:      'Aġġorna l-istat',
+  checking:     'Qed niċċekkja…',
+  load_failed:  'Ma stajtxinqra’ l-istat tal-pubblikazzjoni.',
+  state_idle:   'Lest — il-websjt jaqbel mal-kontenut.',
+  state_building: 'Qed jibni…',
+  state_failed: 'L-aġġorna tal-websjt rfallix.',
+  pending_yes:  'Hemm bidliet fil-kontenut li ma daħlux fil-websjt.',
+  pending_no:   'Il-websjt jaqbel mal-kontenut.',
+  published:    (when) => `Pubblikat l-aħħar ${when}`,
+  never:        'Ma pubblikat qatt.',
+  display_only: 'Stat biss: dan is-screen ma jibni l-websjt mill-app.',
+};
+
+// ── Settings tal-websjt pubbliku (Settings → Server, missejjħel; views/settings/site.js) ───
+export const SITE = {
+  title:        'Settings tal-websjt',
+  name_mt:      'Titlu (Malti)',
+  name_en:      'Titlu (Ingliż)',
+  email:        'Email tal-kuntatt',
+  phone:        'Telefown',
+  social_label: 'Soċjali (links https biss)',
+  facebook:     'Facebook',
+  instagram:    'Instagram',
+  youtube:      'YouTube',
+  tiktok:      'TikTok',
+  x:           'X',
+  og_image:     'OG image default',
+  og_hint:      'URL tal-media library (/v1/media/…) jew https. Ħalli voċta = xejn.',
+  save:         'Issejvja',
+  saved:        'Is-settings tal-websjt issejvjaw.',
+  no_change:    'Ma nbidlet l-ebda ħaġa.',
+  stale:        'Is-settings nbidlu minn ħaddieħor. ġew aġġornati hawn — erġa’ applika l-bidliet tiegħek.',
+  social_bad:   'Il-links tas-soċjali jridu jkunu https:// (bla user jew password).',
+  og_bad:       'L-OG image default jrid ikun URL tal-media library (/v1/media/…) jew https.',
+  load_failed:  'Ma stajtxinqraw is-settings tal-websjt.',
+};

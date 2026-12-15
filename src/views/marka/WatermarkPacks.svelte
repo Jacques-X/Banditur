@@ -1,18 +1,31 @@
 <script>
   // Installed watermark packs: import / export / delete a pack, add or remove
   // single watermarks, or add many photographers in one go from their PNGs.
+  // While signed in to the own server the list is the server's (zip packs uploaded to
+  // /v1/admin/watermark-packs); the local packs and this add/bulk flow are the signed-out behaviour.
+  import { untrack } from 'svelte';
   import Modal from '../../components/Modal.svelte';
   import Icon from '../../components/Icon.svelte';
   import { invoke, openDialog, saveDialog, fileSrc, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm } from '../../lib/app.svelte.js';
   import { groupWatermarks, baseName as wmBaseName } from '../../wm-bulk.js';
-  import { WM } from '../../strings.js';
-  import { marks, refreshPacks } from './packs.svelte.js';
+  import { WM, PACKS_SERVER } from '../../strings.js';
+  import { server } from '../../lib/server/session.svelte.js';
+  import { marks, refreshPacks, srvPacks, refreshServerPacks, uploadServerPack, downloadServerPack, deleteServerPack } from './packs.svelte.js';
 
   let { onclose } = $props();
   let mode = $state('list');           // list | add | bulk
   let busy = $state('');
   const NEW = '__new__';
+
+  $effect(() => { if (server.signedIn) untrack(refreshServerPacks); });
+
+  async function uploadPackZip() {
+    const path = await openDialog({ multiple: false, directory: false, filters: [{ name: 'Zip', extensions: ['zip'] }] });
+    if (!path) return;
+    await allowFolder(path);
+    await uploadServerPack(path);
+  }
 
   // ── List ─────────────────────────────────────────────────────────────────
   async function exportPack(p) {
@@ -121,33 +134,58 @@
 </script>
 
 {#if mode === 'list'}
-  <Modal title="Watermarks (packs)" width={640} {onclose}>
-    <div class="actions">
-      <button class="btn" type="button" disabled={busy === 'import'} onclick={importPack}><Icon name="download" size={15} />Import pack (.bwpack)</button>
-      <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
-      <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
-    </div>
-    {#if !marks.packs.length}
-      <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
-    {:else}
-      {#each marks.packs as p (p.id)}
-        <div class="pack">
-          <div class="pack-h">
-            <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
-            <span class="spacer"></span>
-            <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
-            <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
+  <Modal title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
+    {#if server.signedIn}
+      <div class="actions">
+        <button class="btn" type="button" disabled={srvPacks.busy} onclick={uploadPackZip}><Icon name="plus" size={15} />{PACKS_SERVER.add}</button>
+        <button class="btn" type="button" disabled={srvPacks.busy} onclick={refreshServerPacks}><Icon name="refresh" size={15} />Aġġorna</button>
+      </div>
+      <p class="help">{PACKS_SERVER.add_hint}</p>
+      {#if srvPacks.error}
+        <div class="notice danger" role="alert"><span>{srvPacks.error}</span></div>
+      {/if}
+      {#if !srvPacks.packs.length && !srvPacks.busy}
+        <div class="empty"><strong>{PACKS_SERVER.empty}</strong></div>
+      {:else}
+        {#each srvPacks.packs as p (p.id)}
+          <div class="pack">
+            <div class="pack-h">
+              <div><strong>{p.name}</strong><div class="muted small">{PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</div>{#if p.description}<div class="muted small">{p.description}</div>{/if}</div>
+              <span class="spacer"></span>
+              <button class="btn sm" type="button" disabled={srvPacks.busy} onclick={() => downloadServerPack(p)}><Icon name="download" size={13} />{PACKS_SERVER.download}</button>
+              <button class="btn sm" type="button" onclick={() => deleteServerPack(p)}>{PACKS_SERVER.delete}</button>
+            </div>
           </div>
-          {#if p.watermarks.length}
-            <ul>
-              {#each p.watermarks as w (w.id)}
-                <li><span>{w.name}</span><span class="muted small">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
-                  <button class="x" type="button" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><Icon name="x" size={12} /></button></li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
-      {/each}
+        {/each}
+      {/if}
+    {:else}
+      <div class="actions">
+        <button class="btn" type="button" disabled={busy === 'import'} onclick={importPack}><Icon name="download" size={15} />Import pack (.bwpack)</button>
+        <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
+        <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
+      </div>
+      {#if !marks.packs.length}
+        <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
+      {:else}
+        {#each marks.packs as p (p.id)}
+          <div class="pack">
+            <div class="pack-h">
+              <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
+              <span class="spacer"></span>
+              <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
+              <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
+            </div>
+            {#if p.watermarks.length}
+              <ul>
+                {#each p.watermarks as w (w.id)}
+                  <li><span>{w.name}</span><span class="muted small">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
+                    <button class="x" type="button" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><Icon name="x" size={12} /></button></li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/each}
+      {/if}
     {/if}
   </Modal>
 {:else if mode === 'add'}

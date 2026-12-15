@@ -5,21 +5,31 @@
   import { app, go, openTool, openSettings, ls } from '../lib/app.svelte.js';
   import { longDateWithDay, DAYS } from '../lib/format.js';
   import { withoutShown, resumeCards } from './home/home.js';
-  import { cal, store, today, openTodo } from './kalendarju/calendar.svelte.js';
+  import { untrack } from 'svelte';
+  import { cal, store, eventsFor, slotsFor, todosForProfile, load, today, openTodo } from './kalendarju/calendar.svelte.js';
+  import { SERVER_MARKER } from './kalendarju/server-store.js';
+  import { server } from '../lib/server/session.svelte.js';
   import { dueTodos } from './kalendarju/todos.js';
   import { comingDue, isOpen, slotTimes, STATUS_NAMES } from './kalendarju/campaigns.js';
   import { occurrences, addDays, dayOf, timeOf } from './kalendarju/model.js';
   import { invoke, isTauri, isMock } from '../lib/tauri.js';
   import { marks, refreshPacks } from './marka/packs.svelte.js';
 
-  // What's coming: calendar events and planned posts for the next 14 days, by time.
+  // What's coming: calendar events and planned posts for the next 14 days, by time. While signed
+  // in the server's lists are the ones on screen (loaded once while Home shows); signed out the
+  // local document reads exactly as before.
   function wallLabel(start, allDay) {
     const d = dayOf(start), t = today();
     const day = d === t ? 'Illum' : d === addDays(t, 1) ? 'Għada' : `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
     return allDay ? day : `${day} · ${timeOf(start)}`;
   }
+  $effect(() => {
+    if (app.view !== 'home' || !server.signedIn) return;
+    if (cal.loadedFor !== SERVER_MARKER) untrack(load);
+  });
   const calendarSnapshot = $derived.by(() => {
     if (app.view !== 'home') return { events: [], slots: [], todos: [] };
+    if (server.signedIn) return { events: eventsFor(app.profileId), slots: slotsFor(app.profileId), todos: todosForProfile(app.profileId) };
     try { return store.list(app.profileId); } catch { return { events: [], slots: [], todos: [] }; }
   });
   const coming = $derived.by(() => {
