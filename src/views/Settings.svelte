@@ -77,7 +77,10 @@
   let pass = $state('');
   let code = $state('');
   $effect(() => { if (active && app.settingsSection === 'server') untrack(meta); });
-  function saveUrl() { setBaseUrl(urlDraft); toast(SERVER.url_saved, 'ok'); }
+  function saveUrl() {
+    if (setBaseUrl(urlDraft)) toast(SERVER.url_saved, 'ok');
+    else toast(SERVER.url_unsafe, 'warn');
+  }
   async function doSignIn() { await signIn(uname, pass, server.totpPrompt ? code : undefined); }
   async function doSignOut() { await signOut(); uname = ''; pass = ''; code = ''; }
 

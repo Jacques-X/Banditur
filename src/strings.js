@@ -722,6 +722,7 @@ export const SERVER = {
   url_hint:     'Fejn jinsib is-server tal-Banditur. Default: http://127.0.0.1:3000.',
   save_url:     'Issejvja',
   url_saved:    'L-indirizz issejvja.',
+  url_unsafe:   'L-indirizz irid ikun https (http biss fuq dan il-kompjuter).',
   url_bad:      'Dan mhux indirizz validu (uża http:// jew https://).',
 
   signin_title: 'Dħul',

@@ -212,3 +212,27 @@ test('a completed stored file (video/PDF/zip) returns its downloadUrl', async ()
   assert.equal(result.kind, 'file');
   assert.equal(result.url, '/v1/admin/media/files/f-1');
 });
+
+test('resume: part numbers the server returns as strings still count as sent', async () => {
+  const data = bytes(10);
+  const sha256 = await sha256Hex(data);
+  const srv = fakeServer({ chunkSize: 4, size: 10, partsHave: ['1', '2'] });
+  let saved = { uploadId: 'up-1', filename: 'a.jpg', contentType: 'image/jpeg', size: 10, sha256, path: '', chunkSize: 4, totalParts: 3, sent: [] };
+  const persist = { load: () => saved, save: (s) => { saved = s; }, clear: () => { saved = null; } };
+  await uploadFile({ name: 'a.jpg', contentType: 'image/jpeg', bytes: data, fetchImpl: srv.fetchImpl, persist });
+  assert.equal(srv.calls.filter((c) => c.method === 'PUT').length, 1, 'only part 3 was sent');
+});
+
+test('a 413 on a part aborts the server upload and clears the stored state', async () => {
+  const data = bytes(10);
+  const srv = fakeServer({ chunkSize: 4, size: 10 });
+  const inner = srv.fetchImpl;
+  let saved = null;
+  const persist = { load: () => saved, save: (s) => { saved = s; }, clear: () => { saved = null; } };
+  const fetchImpl = async (url, opts) => (opts.method === 'PUT'
+    ? json({ error: { code: 'too_large', message: 'part too large' } }, 413)
+    : inner(url, opts));
+  await assert.rejects(uploadFile({ name: 'a.jpg', contentType: 'image/jpeg', bytes: data, fetchImpl, persist }), (e) => e.status === 413);
+  assert.equal(saved, null, 'state cleared');
+  assert.ok(srv.calls.some((c) => c.method === 'DELETE'), 'server upload aborted');
+});

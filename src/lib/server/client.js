@@ -17,11 +17,25 @@ export function baseUrl() {
   return v && v.trim() ? v.trim() : DEFAULT_URL;
 }
 
-/** Save the API base URL. An empty value drops the stored one (back to the default). */
+/** True for an https URL, or an http one on this machine (localhost, 127.x, ::1): the session
+ *  token travels in a Bearer header, so a remote server must be https. */
+export function isSafeBaseUrl(url) {
+  let u;
+  try { u = new URL(String(url ?? '').trim()); } catch { return false; }
+  if (u.protocol === 'https:') return true;
+  if (u.protocol !== 'http:') return false;
+  const h = u.hostname.replace(/^\[|\]$/g, '');
+  return h === 'localhost' || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h);
+}
+
+/** Save the API base URL. An empty value drops the stored one (back to the default).
+ *  → false (nothing saved) when the URL is not safe (see isSafeBaseUrl). */
 export function setBaseUrl(url) {
   const u = String(url ?? '').trim();
-  if (!u) { store()?.removeItem(URL_KEY); return; }
+  if (!u) { store()?.removeItem(URL_KEY); return true; }
+  if (!isSafeBaseUrl(u)) return false;
   store()?.setItem(URL_KEY, u);
+  return true;
 }
 
 export function token() {
@@ -116,7 +130,7 @@ export async function request(method, path, opts = {}) {
   // Idempotent retry: the first request with this key is still running → wait the hint, send once more.
   if (methodUp === 'POST' && key && res.status === 409 && data?.error?.code === 'request_in_progress') {
     const wait = retryAfterSeconds(res);
-    if (wait != null) await sleepFn(wait * 1000);
+    await sleepFn((wait ?? 1) * 1000);   // no hint: wait 1 s rather than hammer the server
     res = await send();
     data = await readJson(res);
   }

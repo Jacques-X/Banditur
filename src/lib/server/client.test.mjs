@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { request, ApiError, baseUrl, setBaseUrl, token, setToken } from './client.js';
+import { request, ApiError, baseUrl, setBaseUrl, isSafeBaseUrl, token, setToken } from './client.js';
 
 // A fake localStorage so baseUrl()/token() work under node:test.
 const map = new Map();
@@ -116,4 +116,23 @@ test('an empty (204) body reads as null, not a crash', async () => {
   const fetchImpl = async () => new Response(null, { status: 204 });
   const data = await request('POST', '/v1/admin/auth/logout', { fetchImpl });
   assert.equal(data, null);
+});
+
+test('setBaseUrl refuses plain http to a remote host, accepts https and local http', () => {
+  setBaseUrl('');
+  assert.equal(setBaseUrl('http://kazin.example.com'), false);
+  assert.equal(baseUrl(), 'http://127.0.0.1:3000', 'nothing saved');
+  assert.equal(setBaseUrl('https://kazin.example.com'), true);
+  assert.equal(baseUrl(), 'https://kazin.example.com');
+  for (const u of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) assert.equal(isSafeBaseUrl(u), true, u);
+  for (const u of ['ftp://x.com', 'kazin.example.com', 'http://127.0.0.1.evil.com']) assert.equal(isSafeBaseUrl(u), false, u);
+  setBaseUrl('');
+});
+
+test('409 request_in_progress without Retry-After waits 1 s before the retry', async () => {
+  let calls = 0;
+  const fetchImpl = async () => (++calls === 1 ? json({ error: { code: 'request_in_progress', message: 'x' } }, 409) : json({ ok: true }));
+  let slept = 0;
+  await request('POST', '/v1/x', { body: {}, idempotent: true, fetchImpl, sleepFn: (ms) => { slept += ms; return Promise.resolve(); } });
+  assert.equal(slept, 1000);
 });

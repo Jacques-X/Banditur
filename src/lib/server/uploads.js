@@ -142,7 +142,7 @@ export async function uploadFile({ name, contentType, bytes, path = '', onProgre
       else {
         state.chunkSize = st.chunkSize || state.chunkSize;
         state.totalParts = st.totalParts || state.totalParts;
-        state.sent = Array.isArray(st.parts) ? [...st.parts] : [];
+        state.sent = Array.isArray(st.parts) ? st.parts.map(Number).filter(Number.isInteger) : [];
       }
     } catch (e) {
       if (e?.status === 404) { state = null; persist?.clear?.(); }   // expired or aborted: start fresh
@@ -194,8 +194,8 @@ export async function uploadFile({ name, contentType, bytes, path = '', onProgre
       persist?.clear?.();
       throw e;
     }
-    if (e?.status === 400) {
-      // A size/sha mismatch: the server discarded the upload — clear the stored state too.
+    if (e?.status === 400 || e?.status === 413) {
+      // A size/sha mismatch or a too-large part: the server discarded the upload — clear the stored state too.
       await abortUpload(uploadId, { fetchImpl }).catch(() => {});
       persist?.clear?.();
     }
