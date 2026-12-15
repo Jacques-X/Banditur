@@ -13,15 +13,17 @@
   import { keys, isWindows } from '../lib/platform.js';
   import { caps, awdjoOk, refreshCapabilities } from '../lib/capabilities.svelte.js';
   import { deviceLabel } from '../lib/capabilities.js';
-  import { UPD, MD, AW } from '../strings.js';
+  import { UPD, MD, AW, SERVER } from '../strings.js';
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
+  import { server, signIn, signOut, meta } from '../lib/server/session.svelte.js';
+  import { baseUrl, setBaseUrl } from '../lib/server/client.js';
 
   let { active } = $props();
   const SECTIONS = [
-    ['sistema', 'Sistema'], ['dehra', 'Dehra'],
+    ['sistema', 'Sistema'], ['dehra', 'Dehra'], ['server', 'Server'],
     ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
@@ -65,6 +67,16 @@
   // Only the app's own version is shown; the pieces show whether they are there.
   const FROM = { installed: 'installat', bundled: 'mill-app (qadim)', dev: 'mill-proġett (żvilupp)', missing: 'mhux installat' };
   const pieceText = (source) => FROM[source] || '—';
+
+  // ── Server (Settings → Server): API URL, staff sign-in, the signed-in card ──
+  let urlDraft = $state(baseUrl());
+  let uname = $state('');
+  let pass = $state('');
+  let code = $state('');
+  $effect(() => { if (active && app.settingsSection === 'server') untrack(meta); });
+  function saveUrl() { setBaseUrl(urlDraft); toast(SERVER.url_saved, 'ok'); }
+  async function doSignIn() { await signIn(uname, pass, server.totpPrompt ? code : undefined); }
+  async function doSignOut() { await signOut(); uname = ''; pass = ''; code = ''; }
 
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
 </script>
@@ -118,6 +130,60 @@
         {/each}
       </div>
       <label class="check"><input type="checkbox" checked={app.studioDark} onchange={e => setStudioDark(e.currentTarget.checked)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</label>
+
+    {:else if app.settingsSection === 'server'}
+      <div class="h"><h2>{SERVER.title}</h2></div>
+
+      {#if server.needsUpdate}
+        <div class="notice warn" role="status"><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></div>
+      {/if}
+
+      <div class="card form">
+        <div class="field">
+          <span class="label">{SERVER.url_label}</span>
+          <div class="field-row">
+            <input class="input" type="text" bind:value={urlDraft} placeholder="http://127.0.0.1:3000" />
+            <button class="btn" type="button" onclick={saveUrl}>{SERVER.save_url}</button>
+          </div>
+          <p class="muted small">{SERVER.url_hint}</p>
+        </div>
+      </div>
+
+      {#if server.signedIn}
+        <div class="card form">
+          <p><strong>{SERVER.signed_in_as(server.user?.displayName || server.user?.username || '')}</strong></p>
+          <p class="muted small">{SERVER.status_signed_in}</p>
+          <div class="actions"><button class="btn" type="button" onclick={doSignOut}>{SERVER.signout}</button></div>
+        </div>
+      {:else if server.status === 'pending'}
+        <div class="notice info" role="status"><span>{SERVER.pending}</span></div>
+      {:else if server.status === 'rejected'}
+        <div class="notice danger" role="alert"><span>{SERVER.rejected}</span></div>
+      {:else if server.status === 'disabled'}
+        <div class="notice danger" role="alert"><span>{SERVER.disabled}</span></div>
+      {:else}
+        <div class="card form">
+          <div class="field">
+            <span class="label" id="sv-user">{SERVER.username}</span>
+            <input class="input" type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" />
+          </div>
+          <div class="field">
+            <span class="label" id="sv-pass">{SERVER.password}</span>
+            <input class="input" type="password" bind:value={pass} autocomplete="current-password" aria-labelledby="sv-pass" />
+          </div>
+          {#if server.totpPrompt}
+            <div class="field">
+              <span class="label" id="sv-code">{SERVER.code}</span>
+              <input class="input" type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
+              <p class="muted small">{SERVER.code_hint}</p>
+            </div>
+          {/if}
+          {#if server.error}<div class="notice danger" role="alert"><span>{server.error}</span></div>{/if}
+          <div class="actions">
+            <button class="btn primary" type="button" disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</button>
+          </div>
+        </div>
+      {/if}
 
     {:else if app.settingsSection === 'marki'}
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span><button class="btn primary" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button></div>

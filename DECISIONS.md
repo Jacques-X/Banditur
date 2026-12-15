@@ -1250,3 +1250,12 @@ Found when Jacques saw "Isfond is not available on Windows". `engine_capabilitie
 ## 2026-12-14 — Ordna: clips the sound could not place go to the end of B-roll on export
 
 The sound-only sync worked on Jacques's footage; he wants what does not sync to go to B-roll by itself. Unmatched clips were left out of the export. Now the B-roll file ends with them, in the order shot. They stay listed under *Mhux imqabbla* with their retry button, and a retry that matches moves them to Secondary. The export warning now only counts clips whose sound was never searched (sync not run or stopped). Not changed: a clip still never gets a position from its camera time.
+
+## 2026-12-15 — The app connects to the own server: staff sign-in foundation
+
+The first step of returning scheduling, publishing and sharing to an own server (DECISIONS.md, 2026-11-27). The app now signs in to the kazin API (`src/lib/server/`) from Settings → **Server**; the planning data stays local for now.
+- **Fresh start on the server.** No migration of local data this round; the idempotent import routes are not used yet.
+- **One profile while signed in.** The server has a single fixed profile (`default`); the local profile switcher (`lib/profiles.js`) remains an offline-only concept.
+- **Pure state machine beside the runes wrapper.** `session.js` holds the sign-in logic (injectable, so `*.test.mjs` runs under `node:test` with a mocked fetch and no server); `session.svelte.js` holds the `$state` and the toasts. Runes cannot run in a plain node import, so the testable logic lives in the pure module.
+- **Session in localStorage.** The token is `banditur_server_session`, the API base `banditur_server_url` (default `http://127.0.0.1:3000`). Sign-in handles two-factor (`two_factor_required` → a code field), the account states (`pending_approval` / `account_rejected` / `account_disabled`), lockout (423) and rate-limit (429); idempotent POSTs carry an `Idempotency-Key` and retry once on `request_in_progress`.
+- **Degrades gracefully.** Signed out, or the API unreachable, every server feature stays quiet (a Maltese sentence through `friendlyError()` / `serverError()`, a toast), and no screen crashes; `?mock` still renders Settings signed-out.

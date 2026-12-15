@@ -711,3 +711,57 @@ export const OR = {
   jobName:      'Ordna',
   summary:      (m, s, b, u) => `${m} Main · ${s} Secondary · ${u} mhux imqabbla · ${b} B-roll`,
 };
+
+// ── Server (Settings → Server; lib/server/) ─────────────────────────────────────────────────
+// Maltese first draft; a native check will refine the wording later. The error sentences below
+// cover the codes friendlyError() does not already turn into a plain Maltese sentence; anything
+// else still goes through friendlyError() (see serverError).
+export const SERVER = {
+  title:        'Server',
+  url_label:    'Indirizz tal-API',
+  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: http://127.0.0.1:3000.',
+  save_url:     'Issejvja',
+  url_saved:    'L-indirizz issejvja.',
+  url_bad:      'Dan mhux indirizz validu (uża http:// jew https://).',
+
+  signin_title: 'Dħul',
+  username:     'Isem tal-utent',
+  password:     'Password',
+  code:         'Kodċe',
+  code_hint:    'Sitt ċifri mill-app tat-two-factor.',
+  signin:       'Idħol',
+  signing_in:   'Qed nidħlu…',
+  signout:      'Oħroġ',
+
+  signed_in_as: (name) => `Missejjħel bħala ${name}`,
+  status_signed_in: 'Missejjħel',
+  status_pending: 'Qed jitapprova',
+  status_rejected: 'IRRIFJU',
+  status_disabled: 'DIŻATTIVA',
+  status_error: 'Żball',
+
+  pending:      'Il-kont tiegħek qed jitwaqqaf approva minn amministratur. L-ewwel darba li jitapprova, tista’ tidħol.',
+  rejected:     'Il-kont tiegħek diġà irrifju. Ikkuntattjana biex tista’ tħelles.',
+  disabled:     'Il-kont tiegħek diġà diżattiva. Ikkuntattjana biex jerġa’ jaħdem.',
+
+  err: {
+    two_factor_required: 'Dan il-kont għandu dħul bi żewġ fatturi. Daħħel is-sitt ċifri tal-app.',
+    pending_approval:    'Il-kont tiegħek għadu ma tħallix jitapprova.',
+    account_rejected:    'Il-kont tiegħek diġà irrifju.',
+    account_disabled:    'Il-kont tiegħek diġà diżattiva.',
+    locked:              'Wisq tentativi żbaljati. Il-kont ingħalaq ftit. Stenna u erġa’ pprova.',
+    unauthorized:        'Isem tal-utent jew password żbaljat.',
+    rate_limited:        'Wisq talbiet f’daqqa. Stenna ftit u erġa’ pprova.',
+  },
+
+  needs_update: (min) => `Dan is-server irid app verżjoni ${min} jew aktar. Aġġorna Banditur biex tkompli.`,
+};
+
+/** A Maltese sentence for a server failure: the code's own sentence when there is one,
+ *  otherwise the existing friendlyError() (never a second formatter). */
+export function serverError(err) {
+  const code = err?.code ?? '';
+  const raw = err?.message ?? (typeof err === 'string' ? err : '');
+  const sentence = SERVER.err[code];
+  return sentence ? sentence : friendlyError(raw);
+}
