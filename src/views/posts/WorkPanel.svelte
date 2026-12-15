@@ -11,6 +11,11 @@
   import { fileSlug, resolutionLevel } from '../../postmaker/model.js';
   import { postRecord } from '../../postmaker/draft.js';
   import { namesFromCsv, nameLines, packJson, templatesFromPack, starterManifest, drawStarterOverlay } from '../../postmaker/production.js';
+  import { onMount } from 'svelte';
+  import { server } from '../../lib/server/session.svelte.js';
+  import { uploadFile } from '../../lib/server/uploads.js';
+  import { serverError, POSTS_UPLOAD as SU } from '../../strings.js';
+  import { uploadAllowed, uploadedMedia, stampMedia, mediaOf } from './media-link.js';
 
   /**
    * maker: { state(), loadPhoto, renderBlob, reload, overlayFor, restore, setFormat, setBatch, newProject }
@@ -130,9 +135,11 @@
   }
   async function save() {
     const p = await record();
-    if (p) await saveProject(p);
+    if (!p) return null;
+    const stamped = stampMedia(p, mediaUrl, mediaName);
+    await saveProject(stamped);
     status = 'Il-proġett ġie ssejvjat.';
-    return p;
+    return stamped;
   }
 
   /** Something changed on the make screen: save the project shortly. */
@@ -148,6 +155,71 @@
     if (editingBatch >= 0 && batchRows[editingBatch] && s.photo) batchRows[editingBatch].placement = structuredClone(s.photo.state);
     autosave();
   }
+
+  // ── Post file link: a pasted link (always) or, while signed in, an upload to the
+  // server media library. The returned URL is stored on the project (`data.mediaUrl`). ──
+  let mediaUrl = $state('');
+  let mediaName = $state('');
+  let upload = $state(null);              // { name, done, total } while a file is being sent
+  let uploadBusy = $state(false);
+  let uploadCancel = null;                // AbortController of the running upload
+  const UPLOAD_KEY = 'banditur_posts_upload';
+  const uploadPersist = {
+    load() { try { const v = JSON.parse(localStorage.getItem(UPLOAD_KEY) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; } },
+    save(s) { try { localStorage.setItem(UPLOAD_KEY, JSON.stringify(s)); } catch { /* storage full: resume is lost */ } },
+    clear() { try { localStorage.removeItem(UPLOAD_KEY); } catch { /* */ } },
+  };
+
+  async function runUpload(name, contentType, bytes, path) {
+    uploadBusy = true;
+    const controller = new AbortController();
+    uploadCancel = controller;
+    upload = { name, done: 0, total: bytes.byteLength };
+    try {
+      const result = await uploadFile({
+        name, contentType, bytes, path, persist: uploadPersist, signal: controller.signal,
+        onProgress: (done, total) => { upload = { name, done, total }; },
+      });
+      const m = uploadedMedia(result);
+      mediaUrl = m.url;
+      mediaName = m.name;
+      toast(SU.uploaded(name), 'ok');
+      await save();
+    } catch (err) {
+      // A cancel stores nothing; any other failure keeps the pasted link and toasts.
+      if (!(err?.name === 'AbortError' || controller.signal.aborted)) toast(serverError(err), 'error');
+    } finally {
+      uploadBusy = false;
+      uploadCancel = null;
+      upload = null;
+    }
+  }
+
+  const pickUpload = () => safe(async () => {
+    const path = await openDialog({ multiple: false, filters: [{ name: 'Fajls tal-post', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }] });
+    if (!path || Array.isArray(path)) return;
+    await allowFolder(path);
+    const blob = await (await fetch(fileSrc(path))).blob();
+    await runUpload(baseName(path), blob.type || 'image/jpeg', new Uint8Array(await blob.arrayBuffer()), path);
+  });
+  const cancelUpload = () => { uploadCancel?.abort(); };
+
+  /** After a restart: a pending upload resumes (the server says which parts it already has). */
+  async function resumeUpload() {
+    const state = uploadPersist.load();
+    if (!state) return;
+    if (!uploadAllowed(server.signedIn) || uploadBusy) return;
+    if (!state.path) { uploadPersist.clear(); return; }
+    try {
+      await allowFolder(state.path);
+      const blob = await (await fetch(fileSrc(state.path))).blob();
+      await runUpload(state.filename, state.contentType, new Uint8Array(await blob.arrayBuffer()), state.path);
+    } catch (err) {
+      uploadPersist.clear();
+      toast(serverError(err), 'error');
+    }
+  }
+  onMount(() => { resumeUpload(); });
 
   /** Open a saved Posts project. */
   export async function open(summary) {
@@ -166,6 +238,9 @@
     photoCopy = null;
     sourceRef = null;
     captionText = p.data.caption || '';
+    const m = mediaOf(p);
+    mediaUrl = m.url;
+    mediaName = m.name;
   }
   /** The post was exported. */
   export async function complete() { projectState = 'exported'; await save(); }
@@ -195,6 +270,8 @@
     projectEventId = eventWork.id;
     projectState = 'working';
     photoPath = '';
+    mediaUrl = '';
+    mediaName = '';
     invalidateBatch();
     maker.newProject();
     autosave();
@@ -338,6 +415,17 @@
   </div>
   <div class="pm-field"><label class="form-label" for="pm-work-caption">Caption · [ISEM]</label>
     <textarea id="pm-work-caption" class="form-input" placeholder="Awguri [ISEM]…" disabled={busy} bind:value={captionText}></textarea></div>
+  <div class="pm-field"><label class="form-label" for="pm-work-media">{SU.title}</label>
+    <input id="pm-work-media" class="form-input" type="url" bind:value={mediaUrl} placeholder={SU.url_placeholder} maxlength="500" />
+    {#if mediaUrl}<input class="form-input" aria-label={SU.name_label} bind:value={mediaName} placeholder={SU.name_placeholder} maxlength="120" />{/if}
+    {#if uploadAllowed(server.signedIn)}
+      <div class="pm-row">
+        <button class="btn sm" type="button" disabled={busy || uploadBusy} onclick={pickUpload}>{SU.upload}</button>
+        {#if uploadBusy}<button class="btn sm" type="button" onclick={cancelUpload}>{SU.cancel}</button>{/if}
+      </div>
+    {/if}
+    {#if upload}<p class="pm-hint" role="status">{SU.sending(Math.round((upload.done / (upload.total || 1)) * 100))}</p>{/if}
+    <p class="pm-hint">{SU.hint}</p></div>
   <div class="pm-row">
     <button class="btn sm" type="button" disabled={busy} onclick={addStarter}>Żid template tal-bidu</button>
     <button class="btn sm" type="button" disabled={busy} onclick={exportPack}>Export templates…</button>

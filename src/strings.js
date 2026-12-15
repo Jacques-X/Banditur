@@ -765,3 +765,18 @@ export function serverError(err) {
   const sentence = SERVER.err[code];
   return sentence ? sentence : friendlyError(raw);
 }
+
+// ── Posts upload (Views → Posts · fajl tal-post; lib/server/uploads.js) ──────────────────────
+// Maltese first draft; a native check will refine the wording later. Upload failures go
+// through serverError(); the sentences below are the happy path and the hint only.
+export const POSTS_UPLOAD = {
+  title:          'Fajl tal-post',
+  url_placeholder: 'Link (id-Drive jew is-server)',
+  name_label:     'Isem il-fajl',
+  name_placeholder: 'Isem il-fajl',
+  upload:         'Ibgħat fis-servar…',
+  sending:        pct => `Qed ibgħat fis-servar… ${pct}%`,
+  cancel:         'Ikkanċella',
+  uploaded:       name => `Il-fajl "${name}" bgħat fis-servar; il-link tiegħu qiegħed fuq il-post.`,
+  hint:           'Waqt li missejjħel, il-fajl tal-post jitbgħat lill-media library tas-server (l-immaġni tinbidel fi WebP) u l-indirizz lura jingħatah fuq il-post. Il-link imdabbul jibqa’ dejjem disponibbli.',
+};
