@@ -14,6 +14,7 @@
   import { onMount } from 'svelte';
   import { server } from '../../lib/server/session.svelte.js';
   import { uploadFile } from '../../lib/server/uploads.js';
+  import { baseUrl } from '../../lib/server/client.js';
   import { serverError, POSTS_UPLOAD as SU } from '../../strings.js';
   import { uploadAllowed, uploadedMedia, stampMedia, mediaOf } from './media-link.js';
 
@@ -180,7 +181,7 @@
         name, contentType, bytes, path, persist: uploadPersist, signal: controller.signal,
         onProgress: (done, total) => { upload = { name, done, total }; },
       });
-      const m = uploadedMedia(result);
+      const m = uploadedMedia(result, baseUrl());
       mediaUrl = m.url;
       mediaName = m.name;
       toast(SU.uploaded(name), 'ok');

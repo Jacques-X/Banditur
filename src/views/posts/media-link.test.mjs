@@ -53,3 +53,9 @@ test('mediaOf reads what stampMedia wrote', () => {
   assert.deepEqual(mediaOf(base), { url: '', name: '' });
   assert.deepEqual(mediaOf(null), { url: '', name: '' });
 });
+
+test('a relative upload url is made absolute with the server base URL', () => {
+  assert.equal(uploadedMedia({ url: '/v1/media/m-1/a.webp', filename: 'a.jpg' }, 'https://api.example.org/').url, 'https://api.example.org/v1/media/m-1/a.webp');
+  assert.equal(uploadedMedia({ url: 'https://cdn.example.org/a.webp' }, 'https://api.example.org').url, 'https://cdn.example.org/a.webp');
+  assert.equal(uploadedMedia({ url: '/v1/media/m-1/a.webp' }).url, '', 'no usable base: nothing stored');
+});

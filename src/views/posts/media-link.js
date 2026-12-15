@@ -6,9 +6,15 @@
 /** The upload action is offered only while signed in. */
 export const uploadAllowed = (signedIn) => !!signedIn;
 
-/** The media fields an upload result gives the post: { url, name }. */
-export function uploadedMedia(result) {
-  return { url: String(result?.url || '').trim(), name: String(result?.filename || '').trim() };
+/** The media fields an upload result gives the post: { url, name }. The API returns a full
+ *  https link when PUBLIC_API_URL is set, else a relative `/v1/media/...` path: a relative one
+ *  is made absolute with `base` (the server's base URL), so the stored link works anywhere. */
+export function uploadedMedia(result, base = '') {
+  let url = String(result?.url || '').trim();
+  if (url && !/^https?:\/\//i.test(url)) {
+    try { url = new URL(url, String(base || '').trim()).href; } catch { url = ''; }
+  }
+  return { url, name: String(result?.filename || '').trim() };
 }
 
 /** The media fields a pasted link gives: only http(s) links are kept (like the rest of the app). */
