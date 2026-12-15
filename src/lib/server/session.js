@@ -39,6 +39,37 @@ export async function attemptLogin(request, creds) {
   }
 }
 
+/** Sign-up rules the server confirmed (spec 2.1): checked in the app first, the server decides. */
+export const SIGNUP_RULES = { usernameMin: 3, usernameMax: 40, usernameChars: /^[a-z0-9._-]+$/, passwordMin: 12, passwordMax: 256 };
+
+/** Field problems for a sign-up form → { username?, displayName?, password?, confirm? } ('bad' / 'mismatch'); empty = fine. */
+export function validateSignup({ username, displayName, password, confirm }) {
+  const out = {};
+  const u = String(username ?? '').trim();
+  if (u.length < SIGNUP_RULES.usernameMin || u.length > SIGNUP_RULES.usernameMax || !SIGNUP_RULES.usernameChars.test(u)) out.username = 'bad';
+  if (!String(displayName ?? '').trim()) out.displayName = 'bad';
+  const pw = String(password ?? '');
+  if (pw.length < SIGNUP_RULES.passwordMin || pw.length > SIGNUP_RULES.passwordMax) out.password = 'bad';
+  else if (pw !== String(confirm ?? '')) out.confirm = 'mismatch';
+  return out;
+}
+
+/** Outcomes of a sign-up. The account never gets a key here: it waits for an administrator. */
+export const SIGNUP = { PENDING: 'pending', INVALID: 'invalid', ERROR: 'error' };
+
+/** POST /v1/admin/auth/register → { outcome, fields?, error? }. 202 {status:'pending'} is the only success. */
+export async function attemptRegister(request, { username, displayName, password, device }) {
+  try {
+    await request('POST', '/v1/admin/auth/register', {
+      body: { username: String(username).trim(), displayName: String(displayName).trim(), password, device },
+    });
+    return { outcome: SIGNUP.PENDING };
+  } catch (e) {
+    if (e?.status === 400) return { outcome: SIGNUP.INVALID, fields: e.fields || {}, error: e };
+    return { outcome: SIGNUP.ERROR, error: e };
+  }
+}
+
 /**
  * Restore a stored session. With a token, GET /v1/admin/auth/me; a 401 clears the token.
  * `token` is the stored session token (null → nothing to restore). → { signedIn, user?, cleared? }

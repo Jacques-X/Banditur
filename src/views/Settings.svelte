@@ -18,7 +18,7 @@
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
-  import { server, signIn, signOut, meta } from '../lib/server/session.svelte.js';
+  import { server, signIn, signUp, backToSignIn, signOut, meta } from '../lib/server/session.svelte.js';
   import { baseUrl, setBaseUrl, request } from '../lib/server/client.js';
   import { publishCard, publishTime } from './settings/publish.js';
   import { formFromSite, sitePatch, httpsOk, ogImageOk, SOCIAL_KEYS } from './settings/site.js';
@@ -80,6 +80,15 @@
   function saveUrl() {
     if (setBaseUrl(urlDraft)) toast(SERVER.url_saved, 'ok');
     else toast(SERVER.url_unsafe, 'warn');
+  }
+  let mode = $state('signin');          // 'signin' | 'signup' (Kont ġdid tab)
+  let dname = $state('');
+  let pass2 = $state('');
+  let bad = $state({});                  // problem inputs of the last sign-up try
+  async function doSignUp() {
+    const r = await signUp({ username: uname, displayName: dname, password: pass, confirm: pass2 });
+    bad = r.fields;
+    if (r.ok) { pass = ''; pass2 = ''; mode = 'signin'; }
   }
   async function doSignIn() { await signIn(uname, pass, server.totpPrompt ? code : undefined); }
   async function doSignOut() { await signOut(); uname = ''; pass = ''; code = ''; }
@@ -191,7 +200,7 @@
         <div class="field">
           <span class="label">{SERVER.url_label}</span>
           <div class="field-row">
-            <input class="input" type="text" bind:value={urlDraft} placeholder="http://127.0.0.1:3000" />
+            <input class="input" type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
             <button class="btn" type="button" onclick={saveUrl}>{SERVER.save_url}</button>
           </div>
           <p class="muted small">{SERVER.url_hint}</p>
@@ -264,21 +273,39 @@
         {/if}
       {:else if server.status === 'pending'}
         <div class="notice info" role="status"><span>{SERVER.pending}</span></div>
+        <div class="actions"><button class="btn" type="button" onclick={backToSignIn}>{SERVER.back_signin}</button></div>
       {:else if server.status === 'rejected'}
         <div class="notice danger" role="alert"><span>{SERVER.rejected}</span></div>
       {:else if server.status === 'disabled'}
         <div class="notice danger" role="alert"><span>{SERVER.disabled}</span></div>
       {:else}
         <div class="card form">
+          <div class="seg" role="tablist">
+            <button class="btn" class:active={mode === 'signin'} role="tab" aria-selected={mode === 'signin'} type="button" onclick={() => { mode = 'signin'; server.error = ''; bad = {}; }}>{SERVER.tab_signin}</button>
+            <button class="btn" class:active={mode === 'signup'} role="tab" aria-selected={mode === 'signup'} type="button" onclick={() => { mode = 'signup'; server.error = ''; bad = {}; }}>{SERVER.tab_signup}</button>
+          </div>
           <div class="field">
             <span class="label" id="sv-user">{SERVER.username}</span>
-            <input class="input" type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" />
+            <input class="input" type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" aria-invalid={!!bad.username} />
           </div>
+          {#if mode === 'signup'}
+            <div class="field">
+              <span class="label" id="sv-dname">{SERVER.display_name}</span>
+              <input class="input" type="text" bind:value={dname} autocomplete="name" aria-labelledby="sv-dname" aria-invalid={!!bad.displayName} />
+            </div>
+          {/if}
           <div class="field">
             <span class="label" id="sv-pass">{SERVER.password}</span>
-            <input class="input" type="password" bind:value={pass} autocomplete="current-password" aria-labelledby="sv-pass" />
+            <input class="input" type="password" bind:value={pass} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-labelledby="sv-pass" aria-invalid={!!bad.password} />
           </div>
-          {#if server.totpPrompt}
+          {#if mode === 'signup'}
+            <div class="field">
+              <span class="label" id="sv-pass2">{SERVER.password_confirm}</span>
+              <input class="input" type="password" bind:value={pass2} autocomplete="new-password" aria-labelledby="sv-pass2" aria-invalid={!!bad.confirm} />
+              <p class="muted small">{SERVER.signup_hint}</p>
+            </div>
+          {/if}
+          {#if server.totpPrompt && mode === 'signin'}
             <div class="field">
               <span class="label" id="sv-code">{SERVER.code}</span>
               <input class="input" type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
@@ -287,7 +314,11 @@
           {/if}
           {#if server.error}<div class="notice danger" role="alert"><span>{server.error}</span></div>{/if}
           <div class="actions">
-            <button class="btn primary" type="button" disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</button>
+            {#if mode === 'signup'}
+              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignUp}>{server.busy ? SERVER.signing_up : SERVER.signup}</button>
+            {:else}
+              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</button>
+            {/if}
           </div>
         </div>
       {/if}

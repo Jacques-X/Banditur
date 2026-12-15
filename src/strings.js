@@ -719,7 +719,7 @@ export const OR = {
 export const SERVER = {
   title:        'Server',
   url_label:    'Indirizz tal-API',
-  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: http://127.0.0.1:3000.',
+  url_hint:     'Fejn jinsib is-server tal-Banditur. Default: https://api.stcatherineband.org.mt.',
   save_url:     'Issejvja',
   url_saved:    'L-indirizz issejvja.',
   url_unsafe:   'L-indirizz irid ikun https (http biss fuq dan il-kompjuter).',
@@ -731,6 +731,16 @@ export const SERVER = {
   code:         'Kodċe',
   code_hint:    'Sitt ċifri mill-app tat-two-factor.',
   signin:       'Idħol',
+  tab_signin:   'Idħol',
+  tab_signup:   'Kont ġdid',
+  display_name: 'Isem li jidher',
+  password_confirm: 'Erġa’ kteb il-password',
+  signup:       'Oħloq il-kont',
+  signing_up:   'Qed noħolqu…',
+  signup_hint:  'It-talba tmur għand amministratur. Sakemm jittieħed approva ma tistax tidħol; jekk ma jiġix approvat fi 30 jum, it-talba tiskadi.',
+  signup_rate:  'Wisq talbiet ġodda (massimu 5 f’siegħa). Erġa’ pprova aktar tard.',
+  signup_check: 'Iċċekkja l-kamp(i) immarkati: isem tal-utent 3–40 karattru (ittri żgħar, ċifri, . _ -), password 12–256, u ż-żewġ passwords l-istess.',
+  back_signin:  'Lura għad-dħul',
   signing_in:   'Qed nidħlu…',
   signout:      'Oħroġ',
 
@@ -741,7 +751,7 @@ export const SERVER = {
   status_disabled: 'DIŻATTIVA',
   status_error: 'Żball',
 
-  pending:      'Il-kont tiegħek qed jitwaqqaf approva minn amministratur. L-ewwel darba li jitapprova, tista’ tidħol.',
+  pending:      'Il-kont tiegħek qed jistenna approva minn amministratur (taħt Kontijiet fil-paġna tal-amministrazzjoni). L-ewwel darba li jitapprova, tista’ tidħol.',
   rejected:     'Il-kont tiegħek diġà irrifju. Ikkuntattjana biex tista’ tħelles.',
   disabled:     'Il-kont tiegħek diġà diżattiva. Ikkuntattjana biex jerġa’ jaħdem.',
 
@@ -752,6 +762,9 @@ export const SERVER = {
     account_disabled:    'Il-kont tiegħek diġà diżattiva.',
     locked:              'Wisq tentativi żbaljati. Il-kont ingħalaq ftit. Stenna u erġa’ pprova.',
     unauthorized:        'Isem tal-utent jew password żbaljat.',
+    username_taken:      'Dan l-isem tal-utent diġà ittieħed. Agħżel ieħor.',
+    signup_disabled:     'Il-ħolqien ta’ kontijiet ġodda mhux miftuħ bħalissa.',
+    signup_full:         'Wisq talbiet ġodda qed jistennew. Erġa’ pprova aktar tard.',
     rate_limited:        'Wisq talbiet f’daqqa. Stenna ftit u erġa’ pprova.',
   },
 

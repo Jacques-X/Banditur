@@ -14,11 +14,11 @@ const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
 test('baseUrl: default, override, and blank drops back to the default', () => {
-  assert.equal(baseUrl(), 'http://127.0.0.1:3000');
+  assert.equal(baseUrl(), 'https://api.stcatherineband.org.mt');
   setBaseUrl('http://localhost:4000');
   assert.equal(baseUrl(), 'http://localhost:4000');
   setBaseUrl('   ');
-  assert.equal(baseUrl(), 'http://127.0.0.1:3000', 'blank drops the stored value');
+  assert.equal(baseUrl(), 'https://api.stcatherineband.org.mt', 'blank drops the stored value');
 });
 
 test('token: store, read, clear', () => {
@@ -121,7 +121,7 @@ test('an empty (204) body reads as null, not a crash', async () => {
 test('setBaseUrl refuses plain http to a remote host, accepts https and local http', () => {
   setBaseUrl('');
   assert.equal(setBaseUrl('http://kazin.example.com'), false);
-  assert.equal(baseUrl(), 'http://127.0.0.1:3000', 'nothing saved');
+  assert.equal(baseUrl(), 'https://api.stcatherineband.org.mt', 'nothing saved');
   assert.equal(setBaseUrl('https://kazin.example.com'), true);
   assert.equal(baseUrl(), 'https://kazin.example.com');
   for (const u of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) assert.equal(isSafeBaseUrl(u), true, u);
