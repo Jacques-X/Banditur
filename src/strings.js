@@ -738,7 +738,8 @@ export const SERVER = {
   signup:       'Oħloq il-kont',
   signing_up:   'Qed noħolqu…',
   signup_hint:  'It-talba tmur għand amministratur. Sakemm jittieħed approva ma tistax tidħol; jekk ma jiġix approvat fi 30 jum, it-talba tiskadi.',
-  signup_check: 'Iċċekkja l-kamp(i) immarkati: isem 3–40 karattru, password 12–256, u ż-żewġ passwords l-istess.',
+  signup_rate:  'Wisq talbiet ġodda (massimu 5 f’siegħa). Erġa’ pprova aktar tard.',
+  signup_check: 'Iċċekkja l-kamp(i) immarkati: isem tal-utent 3–40 karattru (ittri żgħar, ċifri, . _ -), password 12–256, u ż-żewġ passwords l-istess.',
   back_signin:  'Lura għad-dħul',
   signing_in:   'Qed nidħlu…',
   signout:      'Oħroġ',
@@ -750,7 +751,7 @@ export const SERVER = {
   status_disabled: 'DIŻATTIVA',
   status_error: 'Żball',
 
-  pending:      'Il-kont tiegħek qed jitwaqqaf approva minn amministratur. L-ewwel darba li jitapprova, tista’ tidħol.',
+  pending:      'Il-kont tiegħek qed jistenna approva minn amministratur (taħt Kontijiet fil-paġna tal-amministrazzjoni). L-ewwel darba li jitapprova, tista’ tidħol.',
   rejected:     'Il-kont tiegħek diġà irrifju. Ikkuntattjana biex tista’ tħelles.',
   disabled:     'Il-kont tiegħek diġà diżattiva. Ikkuntattjana biex jerġa’ jaħdem.',
 

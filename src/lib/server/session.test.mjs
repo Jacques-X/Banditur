@@ -156,6 +156,8 @@ test('validateSignup: username 3–40, name required, password 12–256 and matc
   assert.deepEqual(validateSignup(good), {});
   assert.equal(validateSignup({ ...good, username: 'ab' }).username, 'bad');
   assert.equal(validateSignup({ ...good, username: 'a'.repeat(41) }).username, 'bad');
+  for (const u of ['Maria', 'ma ria', 'mária', 'ma@ria']) assert.equal(validateSignup({ ...good, username: u }).username, 'bad', u);
+  assert.deepEqual(validateSignup({ ...good, username: 'ma.ri_a-1' }), {});
   assert.equal(validateSignup({ ...good, displayName: '  ' }).displayName, 'bad');
   assert.equal(validateSignup({ ...good, password: 'short', confirm: 'short' }).password, 'bad');
   assert.equal(validateSignup({ ...good, confirm: 'y'.repeat(12) }).confirm, 'mismatch');

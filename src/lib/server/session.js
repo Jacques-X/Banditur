@@ -40,13 +40,13 @@ export async function attemptLogin(request, creds) {
 }
 
 /** Sign-up rules the server confirmed (spec 2.1): checked in the app first, the server decides. */
-export const SIGNUP_RULES = { usernameMin: 3, usernameMax: 40, passwordMin: 12, passwordMax: 256 };
+export const SIGNUP_RULES = { usernameMin: 3, usernameMax: 40, usernameChars: /^[a-z0-9._-]+$/, passwordMin: 12, passwordMax: 256 };
 
 /** Field problems for a sign-up form → { username?, displayName?, password?, confirm? } ('bad' / 'mismatch'); empty = fine. */
 export function validateSignup({ username, displayName, password, confirm }) {
   const out = {};
   const u = String(username ?? '').trim();
-  if (u.length < SIGNUP_RULES.usernameMin || u.length > SIGNUP_RULES.usernameMax) out.username = 'bad';
+  if (u.length < SIGNUP_RULES.usernameMin || u.length > SIGNUP_RULES.usernameMax || !SIGNUP_RULES.usernameChars.test(u)) out.username = 'bad';
   if (!String(displayName ?? '').trim()) out.displayName = 'bad';
   const pw = String(password ?? '');
   if (pw.length < SIGNUP_RULES.passwordMin || pw.length > SIGNUP_RULES.passwordMax) out.password = 'bad';

@@ -104,7 +104,8 @@ export async function signUp({ username, displayName, password, confirm }) {
       server.error = '';
       return { ok: true, fields: {} };
     }
-    server.error = res.outcome === SIGNUP.INVALID ? SERVER.signup_check : serverError(res.error);
+    server.error = res.outcome === SIGNUP.INVALID ? SERVER.signup_check
+      : res.error?.code === 'rate_limited' ? SERVER.signup_rate : serverError(res.error);
     return { ok: false, fields: res.fields || {} };
   } finally {
     server.busy = false;
