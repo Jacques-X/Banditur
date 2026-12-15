@@ -780,3 +780,13 @@ export const POSTS_UPLOAD = {
   uploaded:       name => `Il-fajl "${name}" bgħat fis-servar; il-link tiegħu qiegħed fuq il-post.`,
   hint:           'Waqt li missejjħel, il-fajl tal-post jitbgħat lill-media library tas-server (l-immaġni tinbidel fi WebP) u l-indirizz lura jingħatah fuq il-post. Il-link imdabbul jibqa’ dejjem disponibbli.',
 };
+
+// ── Xogħol on the server (views/xoghol/server-store.js, board.svelte.js) ──────────────────────
+// The sentences below cover what the server cannot hold (start dates, step dates, amounts) and the
+// dead session. Errors themselves go through serverError() / friendlyError(), never a new formatter.
+export const XOGHOL_SERVER = {
+  session_expired: 'Il-missejjħel mal-server skadieta. Idħol mill-ġdid fis-Settings → Server.',
+  local_start:     'Il-bidu tal-kompitu ma jissejvax fis-server — jibqa’ fuq dan il-kompjuter biss.',
+  local_step:      'Id-dati tal-punti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
+  local_money:     'L-ammonti ma jissejvux fis-server — jibqgħu fuq dan il-kompjuter biss.',
+};
