@@ -74,7 +74,7 @@ The manual route below still works (a Mac or any clone that may push to `main` a
 2. Bump the version in the five places (see "Version numbers" below) and commit it on `main`.
 3. Tag it **annotated** (the message becomes the release notes shown in Settings **and in the dialog every user sees at launch**: write what changed for the user, one short line per change, in Maltese or English; an empty message shows "no notes"):
    `git tag -a vX.Y.Z -m "<what changed>"`.
-4. `git push origin main vX.Y.Z`. The *Release* workflow starts on the tag: both builds (tests, engine, interface, app or installer, packing), then publish (`release-pack.mjs merge`, `gh release create --draft`, upload, publish). Watch it in the repository's **Actions** tab; do not run `gh release create` by hand.
+4. `git push origin main vX.Y.Z`. The *Release* workflow starts on the tag: both builds (tests, engine, interface, app or installer, packing), then publish (`release-pack.mjs merge`, `gh release create --draft`, upload, publish). Watch it in the repository's **Actions** tab; do not run `gh release create` by hand. Stable releases are published only by the *Release* workflow; a beta is published only by the *Beta release* workflow (the rolling pre-release `beta`, never latest).
 5. When it is green, the release is public. Macs and Windows PCs see it in Settings → Aġġornamenti within 3 hours (a dot on the Settings
    button), or at once with *Iċċekkja issa*.
 
@@ -83,6 +83,23 @@ Release → Run workflow, with an existing tag) to build a tag again, for instan
 
 **If a build job fails**: nothing is published, so fix the cause and push the **next patch** version. Do not move a tag that is already on GitHub.
 **If publish fails**: a **draft** release may be left behind (drafts are invisible to the apps). Delete it (`gh release delete vX.Y.Z --yes`, or in the Releases page) before re-running; keep the tag only if nothing was public, otherwise release the next number.
+
+### Beta release
+
+A beta is a test build for another device, published to the rolling pre-release `beta` and never offered as latest.
+Steps:
+
+1. Bump `package.json` to a beta version such as `2.8.0-beta.1` and commit it. `scripts/bump-version.mjs` refuses a
+   suffix (`VERSION_RE` is `MAJOR.MINOR.PATCH` only), so set the version by hand in the same commit; no tag is made.
+2. Actions → **Beta release** → *Run workflow* on that commit. It runs the same tests, the same Mac and Windows builds
+   and the same Rust tests as *Release*, then uploads the pieces to the `beta` pre-release (`--clobber`, prerelease,
+   `--latest=false`). It never touches `releases/latest` and never creates or moves a version tag.
+3. Check the `beta` pre-release holds the assets: both manifests, `ui.zip`, both engines, both app pieces, and the
+   `engine-files*.json` lists.
+4. Test on the other device with the **Beta** switch on (Settings → Aġġornamenti; README → Updates).
+
+A stable release counts as newer than its betas: `2.8.0` is newer than `2.8.0-beta.1`, so once the stable release
+exists it wins over any beta of the same version.
 
 ### Version numbers
 

@@ -1,0 +1,213 @@
+name: Beta release
+
+# A manual beta (Actions → Beta release → Run workflow). It builds the pieces on the same runners, with the same
+# steps and the same test-rust job as release.yml, so a beta ships exactly what a stable release of the same commit
+# would ship, and publishes them to the rolling pre-release `beta` with --clobber.
+#
+# `beta` is a prerelease and is never "latest": releases/latest keeps the stable release, the ordinary update check
+# never offers a beta, and no version tag is created or moved here (RELEASE.md → "Beta release"; DECISIONS.md 2026-12-17).
+# package.json's version must contain "-beta." (for example 2.8.0-beta.1); the publish job refuses any other version.
+# RELEASE_CHANNEL=beta lets scripts/release-pack.mjs accept the beta version (its tag is `v` + the version).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+jobs:
+  test-js:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
+  build-mac:
+    needs: test-js
+    runs-on: macos-latest  # Apple Silicon; macos-14 is no longer offered
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      # A beta has no tag, so the manifest's notes come from the version, not from an annotated tag's message.
+      - run: git fetch --force --tags origin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: brew install cmake
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      # A manually selected older tag may predate the shared setup action.
+      - name: Check out release setup tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/engine-python/
+            /scripts/setup-engine-python.mjs
+            /scripts/lib/python-env.mjs
+      - uses: ./.workflow-tools/.github/actions/engine-python
+      - run: npm run test:py
+      - run: npm run build:transcribe
+      - run: npm run build
+      - run: npm run tauri -- build --bundles app --config src-tauri/tauri.local.json
+      - name: Pack the pieces and the manifest
+        env:
+          RELEASE_CHANNEL: beta
+        run: node scripts/release-pack.mjs --platform macos-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/
+          if-no-files-found: error
+          compression-level: 0  # the zips are already compressed
+          retention-days: 7
+
+  build-windows:
+    needs: test-js
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # LF endings, as on the Mac: the interface fingerprint (shared ui.zip) hashes the files' bytes.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - run: git fetch --force --tags origin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # cmake and NASM build mozjpeg. The Windows runner has cmake; NASM is installed and put on PATH.
+      - name: NASM
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          cmake --version
+      - run: npm ci
+      - run: npm run build
+      # A manually selected older tag may predate the shared setup action.
+      - name: Check out release setup tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/engine-python/
+            /scripts/setup-engine-python.mjs
+            /scripts/lib/python-env.mjs
+      - uses: ./.workflow-tools/.github/actions/engine-python
+        with:
+          require-cuda: 'true'
+      - run: npm run test:py
+      - run: npm run build:transcribe
+      - run: npm run tauri -- build --bundles nsis --config src-tauri/tauri.local.json
+      - name: Pack the pieces and the manifest
+        env:
+          RELEASE_CHANNEL: beta
+        run: node scripts/release-pack.mjs --platform windows-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # The Rust tests run beside the builds (not in front of the Windows build, where they added about 4 minutes); publish waits for them.
+  test-rust:
+    needs: test-js
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: NASM
+        run: |
+          choco install nasm -y --no-progress
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          cmake --version
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+  publish:
+    needs: [build-mac, build-windows, test-rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      # A beta is published only from a beta version: the app's update check compares versions, and a stable
+      # version in package.json would publish a rolling pre-release that no stable user can tell apart.
+      - name: Check the version is a beta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "package.json version: $VERSION"
+          case "$VERSION" in
+            *-beta.*) ;;
+            *) echo "Not a beta version: package.json must say something like 2.8.0-beta.1."; exit 1 ;;
+          esac
+      # Keeps the Mac pack as built (Macs on 2.4.x read manifest.json), points the Windows manifest at the Mac's
+      # ui.zip (the interface is one asset for both; their fingerprints must agree) and checks every size and checksum.
+      - name: Merge the two packs
+        run: node scripts/release-pack.mjs merge artifacts/release-macos artifacts/release-windows release
+      - name: Publish to the rolling beta pre-release
+        run: |
+          # One rolling pre-release for every beta; its assets are replaced on each publish (--clobber).
+          # It is never "latest", so releases/latest keeps the stable release and the ordinary update check never
+          # offers a beta. No version tag is created or moved here.
+          if ! gh release view beta >/dev/null 2>&1; then
+            gh release create beta --prerelease --latest=false \
+              --title 'Beta (rolling)' \
+              --notes 'Rolling beta channel; assets replaced on each beta publish'
+          fi
+          gh release upload beta release/ui.zip release/engine.zip release/Banditur.app.zip \
+            release/engine-windows-x86_64.zip release/Banditur-setup-windows-x86_64.exe --clobber
+          # The engines' file lists (delta updates; a pack can lack them: the app then takes the whole zip).
+          for f in release/engine-files*.json; do if [ -e "$f" ]; then gh release upload beta "$f" --clobber; fi; done
+          # The manifests last of the files: nothing points at an asset that is not there yet.
+          gh release upload beta release/manifest-windows-x86_64.json release/manifest.json --clobber
+          # Prerelease and not latest again, whatever the upload did to the flags.
+          gh release edit beta --prerelease --latest=false

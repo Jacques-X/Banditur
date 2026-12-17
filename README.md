@@ -109,6 +109,8 @@ per launch (`components/UpdatePrompt.svelte`): the version, **what changed** (th
 (or *Erġa' ibda biex tispiċċa* for a staged app) and *Aktar tard*. Later finds, during the 3-hourly checks, only light the dot. The card says the version (`2.4.0 → 2.4.1`), what changed (the tag's message),
 what will download and how big it is.
 
+**Beta channel**: Settings → Aġġornamenti has a **Beta** switch, off by default. With it on, the app reads the rolling `beta` pre-release instead of the latest stable release. A beta is published only by the manual *Beta release* workflow (`.github/workflows/beta.yml`, version `X.Y.Z-beta.N`); it never becomes latest and creates no version tag. A stable release counts as newer than its betas. The channel is stored in `banditur_update_channel` (RELEASE.md → Beta release; DECISIONS.md 2026-12-17).
+
 **What Aġġorna does**: it downloads only the pieces that changed, each checked by size and SHA-256:
 
 - *Interface* (`ui.zip`, the same file for both platforms) and *engine* (`engine.zip` on the Mac, `engine-windows-x86_64.zip` on Windows): unpacked into `<components>/{ui,engine}/<n>/` and switched on; the

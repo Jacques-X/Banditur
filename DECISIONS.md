@@ -188,6 +188,21 @@ compensate for skipping the allowlist.
 - No Windows/Linux focus — built and tested on macOS (Apple Silicon) first.
 - No public/multi-tenant SaaS — single trusted distribution, not open signup.
 
+## 2026-12-17 — Beta channel: a rolling pre-release, off by default
+
+Decided with Jacques, who approved publishing pre-releases for test builds.
+- **What it is.** A **Beta** switch in Settings → Aġġornamenti, **off by default**; with it on, the app reads the
+  rolling `beta` pre-release instead of `releases/latest`. The stable path is unchanged: a `vX.Y.Z` tag still builds
+  and publishes through `release.yml`, and an app with the switch off never sees a beta. The beta is published by
+  `.github/workflows/beta.yml` (the same builds and runners as *Release*, then `gh release upload beta … --clobber`,
+  `--prerelease --latest=false`); RELEASE.md → "Beta release" has the steps.
+- **Why.** Test builds can be tried on another device without offering them to every user: a prerelease that is never
+  latest is invisible to the ordinary update check, so nothing changes for anyone who does not ask for it.
+- **Trade-off: the `beta` tag is moved on each beta publish.** That is the one exception to "never move a published
+  tag", and it applies only to the rolling pre-release, never to a version tag (`vX.Y.Z` stays fixed).
+- **Trade-off: a beta counts as older than its stable release.** `2.8.0-beta.1` is older than `2.8.0`, so once the
+  stable release exists it wins over the betas of the same version; the update comparison needs no special case.
+
 ## 2026-10-13 — Reel captions are sized up per format
 
 Caption size is a percentage of the frame's shorter side. On a 9:16 reel that

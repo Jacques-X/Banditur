@@ -7,7 +7,7 @@ import { invoke, listen, isTauri, isMock } from './tauri.js';
 import { everyVisible } from './visible.js';
 import { friendlyError, UPD } from '../strings.js';
 import { refreshCapabilities } from './capabilities.svelte.js';
-import { CHECK_EVERY_MS, shouldPrompt, busyReason, nextStep, progressText, resultNotice } from './updates.js';
+import { CHECK_EVERY_MS, shouldPrompt, busyReason, nextStep, progressText, resultNotice, updateChannel } from './updates.js';
 
 export const upd = $state({
   status: null,     // update_status, or null before the first answer / outside the app
@@ -29,7 +29,7 @@ export async function checkUpdates() {
   if (!available() || upd.checking || upd.running) return;
   upd.checking = true;
   try {
-    upd.status = await invoke('update_status');
+    upd.status = await invoke('update_status', { channel: updateChannel(localStorage) });
     if (!shownLast) { shownLast = true; await showLastResult(upd.status); }
     if (shouldPrompt(upd.status, asked)) { asked = upd.status.latest; upd.prompt = true; }
   } catch (e) {
@@ -72,7 +72,7 @@ export async function startUpdate() {
   const latest = upd.status?.latest || '';
   try {
     // A staged app only needs the restart.
-    const outcome = upd.status?.pending ? { restart: true, ui: false } : await invoke('update_install');
+    const outcome = upd.status?.pending ? { restart: true, ui: false } : await invoke('update_install', { channel: updateChannel(localStorage) });
     const step = nextStep(outcome);
     if (step === 'restart') {
       if (!await confirm(UPD.confirm_core, { yes: UPD.confirm_yes, no: UPD.confirm_no, danger: true })) {

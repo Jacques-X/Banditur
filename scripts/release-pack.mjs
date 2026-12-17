@@ -64,10 +64,12 @@ export function findInstaller(root, version) {
   return join(dir, pick[0]);
 }
 
-export async function pack({ root = ROOT, tag, out = join(root, 'release'), platform = platformFromNode(), zip = zipWindows } = {}) {
+export async function pack({ root = ROOT, tag, out = join(root, 'release'), platform = platformFromNode(), beta = process.env.RELEASE_CHANNEL === 'beta', zip = zipWindows } = {}) {
   checkPlatform(platform);
   const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-  checkTag(tag, version);
+  // A beta release's tag is not pushed as a plain version: when nothing says otherwise it is `v` + the version.
+  if (beta && !tag) tag = `v${version}`;
+  checkTag(tag, version, { beta });
   const ASSETS = assetsFor(platform);
   const win = platform !== MAC;
 
@@ -117,7 +119,7 @@ export async function pack({ root = ROOT, tag, out = join(root, 'release'), plat
     console.warn(`::warning::No engine file list (delta updates off for this release): ${e.message}`);
   }
   const manifest = buildManifest({
-    platform, version, tag, coreApi: readCoreApi(root), notes: tagNotes(root, tag),
+    platform, version, tag, coreApi: readCoreApi(root), notes: tagNotes(root, tag), beta,
     fingerprints: await fingerprintAll({ root, platform: win ? 'win32' : 'darwin' }), files, engineFiles,
   });
   writeFileSync(join(out, manifestName(platform)), `${JSON.stringify(manifest, null, 2)}\n`);

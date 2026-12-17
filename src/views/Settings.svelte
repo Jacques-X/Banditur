@@ -17,7 +17,8 @@
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
-  import { buttonState, stateLines, updateState, sizeText, piecesText } from '../lib/updates.js';
+  import { buttonState, stateLines, updateState, sizeText, piecesText, updateChannel, setUpdateChannel } from '../lib/updates.js';
+  import { BETA } from '../strings.js';
   import { server, signIn, signUp, backToSignIn, signOut, meta } from '../lib/server/session.svelte.js';
   import { baseUrl, setBaseUrl, request } from '../lib/server/client.js';
   import { publishCard, publishTime } from './settings/publish.js';
@@ -56,6 +57,12 @@
   const upTone = $derived({ offline: 'warn', unconfigured: 'warn', available: 'info', pending: 'info', current: 'ok' }[upState] || 'info');
   const upSize = $derived(sizeText(upd.status?.bytes));
   let reloading = $state(false);
+  let betaOn = $state(updateChannel(typeof localStorage !== 'undefined' ? localStorage : null) === 'beta');
+  function toggleBeta(on) {
+    betaOn = on;
+    setUpdateChannel(typeof localStorage !== 'undefined' ? localStorage : null, on ? 'beta' : 'stable');
+    untrack(checkUpdates);
+  }
   async function reloadUi() {
     reloading = true;
     try { await invoke('reload_interface'); } catch { reloading = false; }
@@ -323,6 +330,12 @@
         <button class="btn primary" type="button" disabled={upBtn.disabled} onclick={startUpdate}>{upBtn.label}</button>
       </div>
       <div class="card form">
+        <label class="check">
+          <input type="checkbox" checked={betaOn} onchange={(e) => toggleBeta(e.currentTarget.checked)} />
+          <span>{BETA.label}</span>
+        </label>
+        <p class="muted small">{BETA.hint}</p>
+        {#if betaOn}<div class="notice warn" role="status"><span>{BETA.on_note}</span></div>{/if}
         {#if upd.status?.configured}
           <p><strong>{UPD.versions(upd.status.current, upd.status.latest)}</strong></p>
         {/if}

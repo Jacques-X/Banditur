@@ -6,6 +6,19 @@ import { UPD } from '../strings.js';
 /** Re-check GitHub this often while the app is open. */
 export const CHECK_EVERY_MS = 3 * 60 * 60 * 1000;
 
+/** The localStorage key remembering which release channel updates check. */
+export const UPDATE_CHANNEL_KEY = 'banditur_update_channel';
+
+/** The update channel: 'beta' only when the stored value is 'beta', else 'stable'. */
+export function updateChannel(storage) {
+  return storage?.getItem(UPDATE_CHANNEL_KEY) === 'beta' ? 'beta' : 'stable';
+}
+
+/** Remember the channel: 'beta', or 'stable' for anything else. */
+export function setUpdateChannel(storage, value) {
+  storage?.setItem(UPDATE_CHANNEL_KEY, value === 'beta' ? 'beta' : 'stable');
+}
+
 /** Why an update must not start now ('' when it may): work in a tool lane is running. */
 export function busyReason(busy = {}) {
   if (Object.values(busy).some(Boolean)) return UPD.busy_work;

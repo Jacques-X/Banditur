@@ -48,10 +48,18 @@ export function checkAssetSize(name, bytes) {
 
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
+const SEMVER_BETA = /^\d+\.\d+\.\d+-beta\.\d+$/;
 
-/** The tag must be `v` + package.json's version, or the app would offer a release that says another version. */
-export function checkTag(tag, version) {
-  if (!SEMVER.test(String(version))) throw new Error(`package.json version "${version}" is not X.Y.Z.`);
+/**
+ * The tag must be `v` + package.json's version, or the app would offer a release that says another version.
+ * With `beta` the version must be X.Y.Z-beta.N (like `2.8.0-beta.1`) instead of plain X.Y.Z.
+ */
+export function checkTag(tag, version, { beta = false } = {}) {
+  if (beta ? !SEMVER_BETA.test(String(version)) : !SEMVER.test(String(version))) {
+    throw new Error(beta
+      ? `package.json version "${version}" is not X.Y.Z-beta.N (like 2.8.0-beta.1).`
+      : `package.json version "${version}" is not X.Y.Z.`);
+  }
   if (tag !== `v${version}`) {
     throw new Error(`The tag is "${tag || ''}" but package.json says ${version}: expected "v${version}". Bump the version in all five places, or tag the right commit.`);
   }
@@ -70,9 +78,9 @@ export function cleanNotes(text, max = 4000) {
  * ({ bytes, sha256 }, optional) is the engine's file list asset: `pieces.engine.files` points at it (schema stays 1: apps
  * that do not know the field ignore it and download the zip).
  */
-export function buildManifest({ platform = MAC, version, tag, coreApi, notes = '', fingerprints, files, engineFiles }) {
+export function buildManifest({ platform = MAC, version, tag, coreApi, notes = '', fingerprints, files, engineFiles, beta = false }) {
   const assets = assetsFor(platform);
-  checkTag(tag, version);
+  checkTag(tag, version, { beta });
   if (fingerprints?.platform && fingerprints.platform !== platform) {
     throw new Error(`The fingerprints are for ${fingerprints.platform}, the manifest for ${platform}.`);
   }

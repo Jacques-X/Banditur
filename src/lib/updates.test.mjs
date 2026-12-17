@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyReason, needsAttention, updateState, stateLines, buttonState, resultNotice, nextStep, sizeText, piecesText, progressText } from './updates.js';
+import { busyReason, needsAttention, updateState, stateLines, buttonState, resultNotice, nextStep, sizeText, piecesText, progressText, updateChannel, setUpdateChannel, UPDATE_CHANNEL_KEY } from './updates.js';
 import { UPD } from '../strings.js';
 
 const ok = { configured: true, current: '2.4.0', latest: '2.4.0', available: false, pending: false, busy: false, fetchError: null, pieces: {}, bytes: 0 };
@@ -100,4 +100,32 @@ test('noteLines: trims, drops empty lines and list markers', async () => {
   assert.deepEqual(noteLines('Ġdid\n\n- Album: culling\n  * Murtali  \n'), ['Ġdid', 'Album: culling', 'Murtali']);
   assert.deepEqual(noteLines(''), []);
   assert.deepEqual(noteLines(null), []);
+});
+
+function fakeStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+}
+
+test('updateChannel: beta only when the stored value is beta, else stable', () => {
+  assert.equal(updateChannel(fakeStorage()), 'stable', 'nothing stored yet');
+  assert.equal(updateChannel(fakeStorage({ [UPDATE_CHANNEL_KEY]: 'beta' })), 'beta');
+  assert.equal(updateChannel(fakeStorage({ [UPDATE_CHANNEL_KEY]: 'stable' })), 'stable');
+  assert.equal(updateChannel(fakeStorage({ [UPDATE_CHANNEL_KEY]: 'Beta' })), 'stable', 'the stored value must be exactly beta');
+  assert.equal(updateChannel(fakeStorage({ [UPDATE_CHANNEL_KEY]: 'other' })), 'stable');
+});
+
+test('setUpdateChannel stores the channel and updateChannel reads it back', () => {
+  const s = fakeStorage();
+  setUpdateChannel(s, 'beta');
+  assert.equal(s.getItem(UPDATE_CHANNEL_KEY), 'beta');
+  assert.equal(updateChannel(s), 'beta');
+  setUpdateChannel(s, 'stable');
+  assert.equal(s.getItem(UPDATE_CHANNEL_KEY), 'stable');
+  assert.equal(updateChannel(s), 'stable');
+  setUpdateChannel(s, 'nonsense');
+  assert.equal(updateChannel(s), 'stable', 'anything but beta stays stable');
 });
