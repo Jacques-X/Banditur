@@ -21,6 +21,13 @@ test('the tag must be v + the package version', () => {
   assert.throws(() => checkTag('v2.4', '2.4'), /not X\.Y\.Z/);
 });
 
+test('a beta channel takes X.Y.Z-beta.N versions', () => {
+  assert.equal(checkTag('v2.8.0-beta.1', '2.8.0-beta.1', { beta: true }), 'v2.8.0-beta.1');
+  assert.throws(() => checkTag('v2.8.0-beta.1', '2.8.0-beta.1'), /not X\.Y\.Z/);
+  assert.throws(() => checkTag('v2.8.0', '2.8.0', { beta: true }), /2\.8\.0-beta\.1/);
+  assert.throws(() => checkTag('v2.8.0-beta.2', '2.8.0-beta.1', { beta: true }), /expected "v2\.8\.0-beta\.1"/);
+});
+
 test('the manifest has the shape the app reads', () => {
   const m = buildManifest(good());
   assert.deepEqual(Object.keys(m), ['schema', 'version', 'tag', 'coreApi', 'notes', 'pieces']);
