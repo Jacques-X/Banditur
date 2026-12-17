@@ -22,6 +22,7 @@
   import { baseUrl, setBaseUrl, request } from '../lib/server/client.js';
   import { publishCard, publishTime } from './settings/publish.js';
   import AccountCard from './settings/AccountCard.svelte';
+  import ImportCard from './settings/ImportCard.svelte';
 
   let { active } = $props();
   const SECTIONS = [
@@ -189,6 +190,7 @@
         </div>
 
         <AccountCard />
+        <ImportCard />
 
         <div class="h"><h2>{PUBLISH.title}</h2><span class="spacer"></span>
           <button class="btn" type="button" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</button>

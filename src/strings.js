@@ -899,3 +899,18 @@ export const ACCOUNT = {
   check_ok:       (v) => `Is-server lest (verżjoni ${v || '?'}).`,
   check_failed:   'Is-server ma weġibx. Iċċekkja l-indirizz u l-konnessjoni.',
 };
+
+// ── Kopja d-data lokali għas-server (Settings → Server, signed in; views/settings/ImportCard.svelte) ───
+export const IMPORT = {
+  title:       'Kopja d-data lokali għas-server',
+  help:        'Kopja waħda: id-data li hi fuq dan il-kompjuter titkopja fis-server. Id-data lokali ma titbiddilx.',
+  cal_btn:     'Kopja l-kalendarju',
+  boards_btn:  'Kopja l-boards',
+  ask_cal:     'Il-kalendarju lokali (kampanji, avvenimenti, posts u to-dos) jitkopja fis-server. Tkompli?',
+  ask_boards:  'Il-boards lokali (kolonni, kompiti u checklists) jitkopjaw fis-server. Tkompli?',
+  go:          'Ikopja',
+  done:        'Il-kopja saret.',
+  too_many:    'Hemm wisq oġġetti f’kopja waħda. Ikkopja f’partijiet iżgħar.',
+  result:      (r) => `Maħluq: ${r.created} · aġġornat: ${r.updated} · ma nbidilx xejn: ${r.unchanged}`,
+  none:        'Ma hemm xejn x’tikkopja.',
+};
