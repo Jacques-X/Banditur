@@ -9,7 +9,6 @@ import { invoke, fileSrc } from '../../lib/tauri.js';
 import { ls, toast, confirm } from '../../lib/app.svelte.js';
 import { WM, PACKS_SERVER, serverError } from '../../strings.js';
 import { server } from '../../lib/server/session.svelte.js';
-import { ONE_SHOT_MAX_BYTES } from '../../lib/server/uploads.js';
 import { listPacks, uploadPack, packBytes, deletePack } from './server-packs.js';
 
 const KEY = 'banditur_watermark';
@@ -50,19 +49,12 @@ export async function refreshServerPacks() {
 }
 
 /** Pick a zip and upload it as a pack: a FRESH Idempotency-Key per upload (uploadPack's job);
- *  a 409 version conflict names the stored pack's version in Maltese. The server takes a pack
- *  in one request only up to 90 MB (spec 2.8); above that it would need the parts protocol
- *  there, which does not exist yet — the app refuses with a message. */
+ *  a 409 version conflict names the stored pack's version in Maltese. */
 export async function uploadServerPack(path) {
   srvPacks.busy = true;
   try {
     const bytes = await (await fetch(fileSrc(path))).arrayBuffer();
-    const zip = new Blob([bytes], { type: 'application/zip' });
-    if (zip.size > ONE_SHOT_MAX_BYTES) {
-      toast(PACKS_SERVER.pack_too_large, 'warn');
-      return null;
-    }
-    const pack = await uploadPack(zip, 'pack.zip');
+    const pack = await uploadPack(new Blob([bytes], { type: 'application/zip' }), 'pack.zip');
     toast(PACKS_SERVER.uploaded(pack?.name ?? ''), 'ok');
     await refreshServerPacks();
     return pack;

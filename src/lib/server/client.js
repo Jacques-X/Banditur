@@ -117,8 +117,7 @@ async function readJson(res) {
 /**
  * request(method, path, {body, query, idempotencyKey, signal, fetchImpl, sleepFn, idempotent})
  * → parsed JSON, or throws ApiError. `fetchImpl` / `sleepFn` are injectable for the tests;
- * `idempotent` (or an explicit `idempotencyKey`) sends an Idempotency-Key uuid on a POST, and
- * the same key as `requestId` in a plain-object JSON body that has none.
+ * `idempotent` (or an explicit `idempotencyKey`) sends an Idempotency-Key uuid on a POST.
  */
 export async function request(method, path, opts = {}) {
   const { body, query, idempotencyKey, signal, fetchImpl, sleepFn = sleep, idempotent = false } = opts;
@@ -129,21 +128,13 @@ export async function request(method, path, opts = {}) {
   const headers = {};
   const t = token();
   if (t) headers.Authorization = `Bearer ${t}`;
+  let payload;
+  if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+
   let key = idempotencyKey || null;
   if (methodUp === 'POST' && (idempotent || key)) {
     if (!key) key = uuid();
     headers['Idempotency-Key'] = key;
-  }
-  let payload;
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    // An idempotent POST carries the key in the body too (requestId), so a replay of the
-    // request returns the record the key created; a body that already has one is left alone.
-    if (key && body !== null && typeof body === 'object' && !Array.isArray(body) && body.requestId === undefined) {
-      payload = JSON.stringify({ ...body, requestId: key });
-    } else {
-      payload = JSON.stringify(body);
-    }
   }
 
   const send = () => doFetch(buildUrl(path, query), { method: methodUp, headers, body: payload, signal });

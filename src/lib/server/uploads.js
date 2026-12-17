@@ -1,12 +1,10 @@
 // Resumable chunked uploads to the kazin server media library (Uploads tag:
 // /v1/admin/media/uploads). Plain JS, injectable fetch, no runes, so the node tests
-// can drive it with a mocked fetch. Flow: start (fresh Idempotency-Key and requestId,
+// can drive it with a mocked fetch. Flow: read limits → start (fresh Idempotency-Key,
 // the uploadId is stored so an interrupted upload resumes through the state endpoint)
-// → send the parts (numbered from 0) → complete → abort on cancel (nothing stays stored).
-// Small non-video files (≤ ONE_SHOT_MAX_BYTES) skip the parts protocol and go up in one
-// multipart request to /v1/admin/media (uploadOneShot). Images come back as a media item
-// (public `url`); video/PDF/zip come back as a stored file (`downloadUrl`).
-// See README → Technical reference and DECISIONS.md.
+// → send the parts → complete → abort on cancel (nothing stays stored). Images come
+// back as a media item (public `url`); video/PDF/zip come back as a stored file
+// (`downloadUrl`). See README → Technical reference and DECISIONS.md.
 
 import { request, baseUrl, token, ApiError, reportUnauthorized } from './client.js';
 
@@ -28,26 +26,23 @@ export const kindOf = (contentType) => UPLOAD_CONTENT_KINDS[String(contentType |
 // The whole file is read into memory and hashed in one piece, so the app refuses larger files until the upload streams.
 export const MAX_IN_MEMORY_BYTES = 512 * 1024 * 1024;
 
-// The server takes a single multipart request up to this size (spec 2.8 "In one go"); videos and
-// anything bigger go through the resumable parts protocol ("In parts").
-export const ONE_SHOT_MAX_BYTES = 90 * 1024 * 1024;
-
 /** True when a file exceeds MAX_IN_MEMORY_BYTES. */
 export const uploadTooLarge = (size) => size > MAX_IN_MEMORY_BYTES;
 
 /** The server's defaults (apps/api reads MEDIA_MAX_BYTES, UPLOAD_CHUNK_BYTES, …). */
 export const DEFAULT_LIMITS = {
   chunkSize: 50 * 1024 * 1024,
-  imageMaxBytes: 10 * 1024 * 1024,
+  imageOneShotMaxBytes: 10 * 1024 * 1024,
+  imageMaxBytes: 90 * 1024 * 1024,
   videoMaxBytes: 2 * 1024 * 1024 * 1024,
-  fileMaxBytes: 200 * 1024 * 1024,   // PDFs and watermark packs
+  fileMaxBytes: 200 * 1024 * 1024,
+  ttlHours: 24,
 };
 
-/** Number of parts a size needs at a chunk size, and the exact size part `n` (0-based,
- *  the last is totalParts - 1) must have. */
+/** Number of parts a size needs at a chunk size, and the exact size part `n` (1-based) must have. */
 export const totalParts = (size, chunkSize) => Math.ceil(size / chunkSize);
 export const partSize = (n, size, chunkSize) =>
-  n < totalParts(size, chunkSize) - 1 ? chunkSize : size - (totalParts(size, chunkSize) - 1) * chunkSize;
+  n < totalParts(size, chunkSize) ? chunkSize : size - (totalParts(size, chunkSize) - 1) * chunkSize;
 
 /** Lowercase hex sha256 of the whole file (the server requires it on start). */
 export async function sha256Hex(bytes) {
@@ -67,8 +62,7 @@ async function asApiError(res) {
   return new ApiError(res.status, err.code, err.message, err.fields, retryAfter);
 }
 
-/** GET the upload limits. Best-effort: a failure falls back to DEFAULT_LIMITS. uploadFile does
- *  not call this — it checks sizes against DEFAULT_LIMITS directly. */
+/** GET the upload limits. Best-effort: a failure falls back to DEFAULT_LIMITS. */
 export async function readLimits(opts = {}) {
   try {
     const res = await request('GET', '/v1/admin/media/uploads/limits', opts);
@@ -78,19 +72,10 @@ export async function readLimits(opts = {}) {
   }
 }
 
-/** A fresh uuid string (crypto.randomUUID when available, the manual fallback otherwise). */
-function newRequestId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
-/** POST /v1/admin/media/uploads — announce a file. A fresh Idempotency-Key and requestId per call. */
+/** POST /v1/admin/media/uploads — announce a file. A fresh Idempotency-Key per call. */
 export async function startUpload({ filename, contentType, size, sha256 }, opts = {}) {
   return request('POST', '/v1/admin/media/uploads', {
-    body: { filename, contentType, size, sha256, requestId: newRequestId() }, idempotent: true, ...opts,
+    body: { filename, contentType, size, sha256 }, idempotent: true, ...opts,
   });
 }
 
@@ -128,38 +113,6 @@ export async function abortUpload(uploadId, opts = {}) {
 }
 
 /**
- * POST /v1/admin/media in ONE multipart request (spec 2.8 "In one go"): no start/parts/complete.
- * The multipart boundary is set by fetch, never by hand. A non-2xx answer throws an ApiError.
- * → the same result shape as the chunked uploadFile ({ uploadId: '', kind, url, id, filename,
- *   contentType, bytes, width, height }), taking the media record from `response.media` when present.
- */
-export async function uploadOneShot({ name, contentType, bytes, fetchImpl, signal }) {
-  const doFetch = fetchImpl || globalThis.fetch;
-  if (typeof doFetch !== 'function') throw new ApiError(0, 'network', 'fetch mhux disponibbli');
-  const fd = new FormData();
-  fd.append('file', new Blob([bytes], { type: contentType }), name);
-  const headers = {};
-  const t = token();
-  if (t) headers.Authorization = `Bearer ${t}`;
-  const res = await doFetch(urlFor('/v1/admin/media'), { method: 'POST', headers, body: fd, signal });
-  if (!res.ok) reportUnauthorized(res.status, '/v1/admin/media');
-  if (!res.ok) throw await asApiError(res);
-  const data = await res.json().catch(() => null);
-  const media = data?.media ?? data ?? {};
-  return {
-    uploadId: '',
-    kind: kindOf(contentType),
-    url: media?.url ?? '',
-    id: media?.id ?? '',
-    filename: name,
-    contentType,
-    bytes: bytes.byteLength,
-    width: media?.width ?? null,
-    height: media?.height ?? null,
-  };
-}
-
-/**
  * The whole upload, resumable:
  *   uploadFile({ name, contentType, bytes, path = '', onProgress, signal, fetchImpl, persist })
  * `persist` is { load(), save(state), clear() } (or null); the stored state lets an interrupted
@@ -178,17 +131,11 @@ export async function uploadFile({ name, contentType, bytes, path = '', onProgre
   if (uploadTooLarge(size)) throw new ApiError(413, 'too_large', 'too large', { size: 'too_large', max: MAX_IN_MEMORY_BYTES });
   if (size < 1) throw new ApiError(400, 'bad_request', 'fajl vojt', { size: 'empty' });
 
-  const max = DEFAULT_LIMITS[`${kind}MaxBytes`] ?? DEFAULT_LIMITS.fileMaxBytes;
+  const limits = await readLimits({ fetchImpl, signal });
+  const max = limits[`${kind}MaxBytes`] ?? DEFAULT_LIMITS[`${kind}MaxBytes`];
   if (size > max) throw new ApiError(413, 'too_large', 'too large', { size: 'too_large', max });
 
   const sha256 = await sha256Hex(bytes);
-
-  // Spec 2.8: a non-video file up to ONE_SHOT_MAX_BYTES goes up in one multipart request
-  // (images are already capped at DEFAULT_LIMITS.imageMaxBytes); videos and anything bigger
-  // keep the resumable parts protocol below.
-  if (kind !== 'video' && size <= ONE_SHOT_MAX_BYTES) {
-    return uploadOneShot({ name: filename, contentType, bytes, fetchImpl, signal });
-  }
 
   // A stored state resumes only when it describes this exact file.
   let state = persist?.load?.() ?? null;
@@ -228,11 +175,11 @@ export async function uploadFile({ name, contentType, bytes, path = '', onProgre
   onProgress?.(done, size);
 
   try {
-    for (let n = 0; n < parts; n++) {
+    for (let n = 1; n <= parts; n++) {
       if (signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
       if (state.sent.includes(n)) continue;
       const ps = partSize(n, size, chunkSize);
-      await sendPart(uploadId, n, bytes.subarray(n * chunkSize, n * chunkSize + ps), { fetchImpl, signal });
+      await sendPart(uploadId, n, bytes.subarray((n - 1) * chunkSize, (n - 1) * chunkSize + ps), { fetchImpl, signal });
       state.sent.push(n);
       persist?.save?.({ ...state });
       done += ps;
