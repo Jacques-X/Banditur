@@ -13,7 +13,7 @@
   import { keys, isWindows } from '../lib/platform.js';
   import { caps, awdjoOk, refreshCapabilities } from '../lib/capabilities.svelte.js';
   import { deviceLabel } from '../lib/capabilities.js';
-  import { UPD, MD, AW, SERVER, PUBLISH, PACKS_SERVER, serverError } from '../strings.js';
+  import { UPD, MD, AW, SERVER, PUBLISH, SITE, PACKS_SERVER, serverError } from '../strings.js';
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
@@ -22,6 +22,7 @@
   import { server, signIn, signUp, backToSignIn, signOut, meta } from '../lib/server/session.svelte.js';
   import { baseUrl, setBaseUrl, request } from '../lib/server/client.js';
   import { publishCard, publishTime } from './settings/publish.js';
+  import { formFromSite, sitePatch, httpsOk, ogImageOk, SOCIAL_KEYS } from './settings/site.js';
 
   let { active } = $props();
   const SECTIONS = [
@@ -83,12 +84,7 @@
   let pass = $state('');
   let code = $state('');
   $effect(() => { if (active && app.settingsSection === 'server') untrack(meta); });
-  async function saveUrl() {
-    // Sign out on the old URL first (signOut sends the logout to the URL still stored).
-    if (urlDraft.trim() !== baseUrl() && server.signedIn) {
-      await signOut();
-      uname = ''; pass = ''; code = '';
-    }
+  function saveUrl() {
     if (setBaseUrl(urlDraft)) toast(SERVER.url_saved, 'ok');
     else toast(SERVER.url_unsafe, 'warn');
   }
@@ -115,6 +111,37 @@
     publishBusy = false;
   }
   $effect(() => { if (active && app.settingsSection === 'server' && server.signedIn && !publish) untrack(refreshPublish); });
+
+  // ── Site settings (signed in): partial PUT with revision; a 409 reloads and lets the user re-apply ──
+  let site = $state(null);
+  let siteForm = $state(null);
+  let siteBusy = false;
+  async function loadSite() {
+    try { const s = await request('GET', '/v1/admin/site-settings'); site = s; siteForm = formFromSite(s); }
+    catch (e) { site = null; siteForm = null; toast(serverError(e), 'error'); }
+  }
+  async function saveSite() {
+    if (!site || siteBusy) return;
+    if (SOCIAL_KEYS.some((k) => siteForm.social[k] && !httpsOk(siteForm.social[k]))) return toast(SITE.social_bad, 'warn');
+    if (!ogImageOk(siteForm.defaultOgImage)) return toast(SITE.og_bad, 'warn');
+    const patch = sitePatch(siteForm, site);
+    if (!Object.keys(patch).length) return toast(SITE.no_change, 'info');
+    siteBusy = true;
+    try {
+      const res = await request('PUT', '/v1/admin/site-settings', { body: { ...patch, revision: site.revision } });
+      site = res; siteForm = formFromSite(res);
+      toast(SITE.saved, 'ok');
+    } catch (e) {
+      if (e.status === 409 && e.code === 'conflict') {
+        await loadSite(); // reload from the server; the user re-applies the changes
+        toast(SITE.stale, 'warn');
+      } else {
+        toast(serverError(e), 'error');
+      }
+    }
+    siteBusy = false;
+  }
+  $effect(() => { if (active && app.settingsSection === 'server' && server.signedIn && !site) untrack(loadSite); });
 
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
 </script>
@@ -213,6 +240,44 @@
           <div class="notice info" role="status"><span>{PUBLISH.checking}</span></div>
         {/if}
 
+        <div class="h"><h2>{SITE.title}</h2></div>
+        {#if site && siteForm}
+          <div class="card form">
+            <div class="field">
+              <span class="label" id="st-mt">{SITE.name_mt}</span>
+              <input class="input" type="text" bind:value={siteForm.siteTitleMt} aria-labelledby="st-mt" maxlength="120" />
+            </div>
+            <div class="field">
+              <span class="label" id="st-en">{SITE.name_en}</span>
+              <input class="input" type="text" bind:value={siteForm.siteTitleEn} aria-labelledby="st-en" maxlength="120" />
+            </div>
+            <div class="field">
+              <span class="label" id="st-email">{SITE.email}</span>
+              <input class="input" type="text" bind:value={siteForm.contactEmail} aria-labelledby="st-email" maxlength="254" autocomplete="email" />
+            </div>
+            <div class="field">
+              <span class="label" id="st-phone">{SITE.phone}</span>
+              <input class="input" type="text" bind:value={siteForm.contactPhone} aria-labelledby="st-phone" maxlength="40" />
+            </div>
+            <div class="field">
+              <span class="label">{SITE.social_label}</span>
+              {#each SOCIAL_KEYS as k (k)}
+                <div class="field">
+                  <span class="label" id={`soc-${k}`}>{SITE[k]}</span>
+                  <input class="input" type="url" placeholder="https://…" bind:value={siteForm.social[k]} aria-labelledby={`soc-${k}`} maxlength="300" />
+                </div>
+              {/each}
+            </div>
+            <div class="field">
+              <span class="label" id="st-og">{SITE.og_image}</span>
+              <input class="input" type="text" bind:value={siteForm.defaultOgImage} aria-labelledby="st-og" maxlength="500" />
+              <p class="muted small">{SITE.og_hint}</p>
+            </div>
+            <div class="actions">
+              <button class="btn primary" type="button" disabled={siteBusy} onclick={saveSite}>{SITE.save}</button>
+            </div>
+          </div>
+        {/if}
       {:else if server.status === 'pending'}
         <div class="notice info" role="status"><span>{SERVER.pending}</span></div>
         <div class="actions"><button class="btn" type="button" onclick={backToSignIn}>{SERVER.back_signin}</button></div>

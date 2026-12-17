@@ -3,7 +3,7 @@
 // Settings reads `server`; App.svelte calls restore() and meta() at start-up. Every failure
 // degrades gracefully (a Maltese message in `server.error`, never a crash).
 
-import { request, token, setToken, setOnUnauthorized } from './client.js';
+import { request, token, setToken } from './client.js';
 import { attemptLogin, attemptRegister, validateSignup, SIGNUP, restoreState, signOutState, needsUpdate as semverNeedsUpdate, OUTCOME } from './session.js';
 import { app, toast } from '../app.svelte.js';
 import { getVersion } from '../tauri.js';
@@ -73,16 +73,6 @@ function applyOutcome(res) {
       break;
   }
 }
-
-// A 401 outside the auth routes: the session is gone; clear it locally (the server logout
-// is best-effort here, the request itself already failed).
-setOnUnauthorized(() => {
-  if (!server.signedIn) return;
-  setToken(null);
-  clearSignIn();
-  server.status = 'error';
-  server.error = SERVER.session_expired;
-});
 
 /** Sign in. `totp` is the 6-digit code when the account has two-factor on. */
 export async function signIn(username, password, totp) {

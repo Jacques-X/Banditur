@@ -49,21 +49,6 @@ export function setToken(t) {
   else store()?.removeItem(SESSION_KEY);
 }
 
-/** Set by the app (session.svelte.js) so a 401 can sign out and open Settings → Server. */
-let onUnauthorized = null;
-
-export function setOnUnauthorized(fn) {
-  onUnauthorized = typeof fn === 'function' ? fn : null;
-}
-
-/** A 401 outside the auth routes means the session is gone: tell the app (once per failed call). */
-export function reportUnauthorized(status, path) {
-  if (Number(status) !== 401) return;
-  const p = String(path ?? '');
-  if (p.startsWith('/v1/admin/auth/')) return;
-  if (onUnauthorized) onUnauthorized();
-}
-
 /** One API failure. `message` is the server's raw text; read it through friendlyError() or
  *  serverError(code, message) so the user sees a Maltese sentence. */
 export class ApiError extends Error {
@@ -150,7 +135,6 @@ export async function request(method, path, opts = {}) {
     data = await readJson(res);
   }
 
-  if (!res.ok) reportUnauthorized(res.status, path);
   if (!res.ok) {
     const err = (data && data.error) || {};
     throw new ApiError(res.status, err.code, err.message, err.fields, retryAfterSeconds(res));
