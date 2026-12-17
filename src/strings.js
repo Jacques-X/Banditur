@@ -914,3 +914,10 @@ export const IMPORT = {
   result:      (r) => `Maħluq: ${r.created} · aġġornat: ${r.updated} · ma nbidilx xejn: ${r.unchanged}`,
   none:        'Ma hemm xejn x’tikkopja.',
 };
+
+// ── Kanal beta (Settings → Aġġornamenti; off by default) ───
+export const BETA = {
+  label:    'Irċievi beta-s (għal testijiet)',
+  hint:     'Meta jkun imxegħel, l-app tfittex l-aġġornamenti tal-beta (il-pre-release). Meta jintfi, tara biss il-verżjonijiet stabbli.',
+  on_note:  'Il-kanal beta hu imxegħel. Ara biss għal testijiet: ma jkunx hemm verżjoni stabbli aħjar minnha.',
+};
