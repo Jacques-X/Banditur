@@ -184,7 +184,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else {
       const i = args.indexOf('--platform');
       const platform = i >= 0 ? args.splice(i, 2)[1] : platformFromNode();
-      const tag = process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME || args[0];
+      // A beta run has no tag to take: GITHUB_REF_NAME is the branch name of the manual run, so the tag is always
+      // `v` + package.json's version, whatever a RELEASE_TAG-less fallback or an argument would say.
+      const tag = process.env.RELEASE_CHANNEL === 'beta'
+        ? `v${JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version}`
+        : (process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME || args[0]);
       const m = await pack({ tag, platform });
       console.log(`Packed ${m.tag} (${platform}) into release/:`);
       for (const [piece, p] of Object.entries(m.pieces)) console.log(`  ${p.asset.padEnd(40)} ${String(p.bytes).padStart(11)} bytes  ${piece}  ${p.sha256.slice(0, 12)}`);
