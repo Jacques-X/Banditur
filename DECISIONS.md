@@ -188,6 +188,13 @@ compensate for skipping the allowlist.
 - No Windows/Linux focus — built and tested on macOS (Apple Silicon) first.
 - No public/multi-tenant SaaS — single trusted distribution, not open signup.
 
+## 2026-12-17 — Home is removed; Kalendarju opens first
+
+The Home screen (its overdue-post list, active jobs and the next-14-days list) is gone from the app, with its sidebar row, its ⌘K entry and the 0 / ⌘0 shortcut. The app starts on Kalendarju. Decided with Jacques, who asked for Kalendarju to be the home screen.
+
+- **Why.** Kalendarju is where Jacques starts every day, and a second start screen repeated what it already shows.
+- **Trade-off.** The overdue-post and active-jobs summaries are no longer shown on start-up; they remain in their own screens.
+
 ## 2026-12-17 — Beta channel: a rolling pre-release, off by default
 
 Decided with Jacques, who approved publishing pre-releases for test builds.

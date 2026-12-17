@@ -84,13 +84,16 @@ export async function load(profileId, { quiet = false, force = false } = {}) {
 
 // Signing in or out swaps the data: reload once the page has been opened at least once
 // (before that, the page's own effect loads on open). A 401 anywhere signs out, which lands here.
+// A module-level $effect needs a root: outside a component Svelte throws effect_orphan on import.
 let seenSignedIn = null;
-$effect(() => {
-  const now = server.signedIn;
-  if (seenSignedIn === null) { seenSignedIn = now; return; }
-  if (now === seenSignedIn) return;
-  seenSignedIn = now;
-  if (board.profileId) load(board.profileId, { force: true });
+$effect.root(() => {
+  $effect(() => {
+    const now = server.signedIn;
+    if (seenSignedIn === null) { seenSignedIn = now; return; }
+    if (now === seenSignedIn) return;
+    seenSignedIn = now;
+    if (board.profileId) load(board.profileId, { force: true });
+  });
 });
 
 const refresh = () => load(board.profileId, { quiet: true });
