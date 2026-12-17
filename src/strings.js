@@ -874,3 +874,28 @@ export const PUBLISH = {
   display_only: 'Stat biss: dan is-screen ma jibni l-websjt mill-app.',
 };
 
+
+// ── Kont fuq is-server (Settings → Server, signed in; views/settings/AccountCard.svelte) ───
+export const ACCOUNT = {
+  password_title: 'Biddel il-password',
+  current:        'Password attwali',
+  next:           'Password ġdida (12 karattri jew aktar)',
+  confirm:        'Erġa’ ikteb il-password ġdida',
+  password_save:  'Ibdel il-password',
+  password_saved: 'Il-password inbdlet.',
+  password_wrong: 'Il-password attwali mhijiex korretta.',
+  bad_current:    'Ikteb il-password attwali.',
+  bad_next:       'Il-password ġdida trid tkun bejn 12 u 256 karattru, u differenti mill-attwali.',
+  bad_confirm:    'Il-passwords ma jaqblux.',
+  devices_title:  'Apparati miftuħa',
+  devices_empty:  'Ebda apparat ma jidher.',
+  refresh:        'Aġġorna',
+  revoke:         'Irtira',
+  revoke_confirm: (name) => `Irtira l-aċċess ta’ ${name}?`,
+  revoked:        'L-aċċess inxeħet.',
+  last_used:      (t) => `l-aħħar użu: ${t}`,
+  server_title:   'Kontroll tas-server',
+  check:          'Ittestja',
+  check_ok:       (v) => `Is-server lest (verżjoni ${v || '?'}).`,
+  check_failed:   'Is-server ma weġibx. Iċċekkja l-indirizz u l-konnessjoni.',
+};
