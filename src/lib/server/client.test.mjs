@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { request, ApiError, baseUrl, setBaseUrl, isSafeBaseUrl, token, setToken } from './client.js';
+import { request, ApiError, baseUrl, setBaseUrl, isSafeBaseUrl, token, setToken, setOnUnauthorized } from './client.js';
 
 // A fake localStorage so baseUrl()/token() work under node:test.
 const map = new Map();
@@ -135,4 +135,15 @@ test('409 request_in_progress without Retry-After waits 1 s before the retry', a
   let slept = 0;
   await request('POST', '/v1/x', { body: {}, idempotent: true, fetchImpl, sleepFn: (ms) => { slept += ms; return Promise.resolve(); } });
   assert.equal(slept, 1000);
+});
+
+test('a 401 reports through setOnUnauthorized, except on the auth routes', async () => {
+  let calls = 0;
+  setOnUnauthorized(() => calls++);
+  const fetchImpl = async () => json({ error: { code: 'unauthorized', message: 'expired' } }, 401);
+  await assert.rejects(request('GET', '/v1/admin/boards', { fetchImpl }), () => true);
+  assert.equal(calls, 1, 'a failed non-auth call reports once');
+  await assert.rejects(request('POST', '/v1/admin/auth/login', { body: {}, fetchImpl }), () => true);
+  assert.equal(calls, 1, 'the auth route never reports');
+  setOnUnauthorized(null);
 });

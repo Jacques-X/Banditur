@@ -743,6 +743,7 @@ export const SERVER = {
   back_signin:  'Lura għad-dħul',
   signing_in:   'Qed nidħlu…',
   signout:      'Oħroġ',
+  session_expired: 'Is-sessjoni skadiet. Idħol mill-ġdid.',
 
   signed_in_as: (name) => `Missejjħel bħala ${name}`,
   status_signed_in: 'Missejjħel',
@@ -792,6 +793,7 @@ export const POSTS_UPLOAD = {
   sending:        pct => `Qed ibgħat fis-servar… ${pct}%`,
   cancel:         'Ikkanċella',
   uploaded:       name => `Il-fajl "${name}" bgħat fis-servar; il-link tiegħu qiegħed fuq il-post.`,
+  too_large:      'Il-fajl kbir wisq għall-upload mill-app (max 512 MB).',
   hint:           'Waqt li missejjħel, il-fajl tal-post jitbgħat lill-media library tas-server (l-immaġni tinbidel fi WebP) u l-indirizz lura jingħatah fuq il-post. Il-link imdabbul jibqa’ dejjem disponibbli.',
 };
 

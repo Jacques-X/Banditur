@@ -76,7 +76,12 @@
   let pass = $state('');
   let code = $state('');
   $effect(() => { if (active && app.settingsSection === 'server') untrack(meta); });
-  function saveUrl() {
+  async function saveUrl() {
+    // Sign out on the old URL first (signOut sends the logout to the URL still stored).
+    if (urlDraft.trim() !== baseUrl() && server.signedIn) {
+      await signOut();
+      uname = ''; pass = ''; code = '';
+    }
     if (setBaseUrl(urlDraft)) toast(SERVER.url_saved, 'ok');
     else toast(SERVER.url_unsafe, 'warn');
   }
