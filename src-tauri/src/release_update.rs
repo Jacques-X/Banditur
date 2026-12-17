@@ -100,6 +100,18 @@ pub(crate) struct Manifest {
     core_api: u32,
     notes: String,
     pieces: Pieces,
+    /// The release the assets actually live on: a beta manifest's tag is `vX.Y.Z-beta.N` but its assets are on
+    /// the rolling `beta` pre-release. Set by `fetch_manifest`; empty means the tag itself.
+    #[serde(skip)]
+    download_tag: String,
+}
+
+impl Manifest {
+    /// Asset URL for this manifest: the rolling release's assets when fetched on the beta channel, the tag's
+    /// otherwise.
+    pub(crate) fn asset_url(&self, asset: &str) -> String {
+        models::asset_url(REPO, if self.download_tag.is_empty() { &self.tag } else { &self.download_tag }, asset)
+    }
 }
 
 /// `pieces.json`: the version and the fingerprints of what is installed on this Mac. Empty = unknown.
@@ -632,7 +644,10 @@ fn fetch_manifest(channel: &str) -> Result<Manifest, String> {
     };
     let mut body = String::new();
     resp.into_reader().take(1 << 20).read_to_string(&mut body).map_err(|_| OFFLINE.to_string())?;
-    parse_manifest(&body)
+    let mut m = parse_manifest(&body)?;
+    // Beta assets live on the rolling `beta` pre-release, not on the version tag's own release.
+    m.download_tag = if channel == "beta" { "beta".to_string() } else { m.tag.clone() };
+    Ok(m)
 }
 
 // ── Status ────────────────────────────────────────────────────────────────────
@@ -714,7 +729,7 @@ fn emit_progress(app: &AppHandle, piece: &str, pct: f64) {
 
 /// Download one asset into `downloads/` and check its size and checksum.
 fn fetch_piece(app: &AppHandle, m: &Manifest, piece: &str, info: &PieceInfo, downloads: &Path) -> Result<PathBuf, String> {
-    let url = models::asset_url(REPO, &m.tag, &info.asset);
+    let url = m.asset_url(&info.asset);
     let part = downloads.join(format!("{}.part", info.asset));
     let mut last = -1.0;
     emit_progress(app, piece, 0.0);
@@ -739,7 +754,7 @@ fn prepare_delta(m: &Manifest, base: &Path) -> Result<(engine_delta::List, engin
     let old = crate::components::engine_dir(base, &installed).ok_or("no installed engine to start from")?;
     let part = base.join("engine-files.part");
     let result = (|| -> Result<(engine_delta::List, engine_delta::Plan), String> {
-        models::curl_download(&models::asset_url(REPO, &m.tag, &info.asset), &part, info.bytes, &mut |_| {})?;
+        models::curl_download(&m.asset_url(&info.asset), &part, info.bytes, &mut |_| {})?;
         models::verify_file(&part, info.bytes, &info.sha256)?;
         let list = engine_delta::parse_list(&std::fs::read_to_string(&part).map_err(|e| e.to_string())?)?;
         let plan = engine_delta::plan(&list, &old);
@@ -775,7 +790,7 @@ fn delta_estimate(m: &Manifest, base: &Path) -> Option<u64> {
 fn install_engine_delta(app: &AppHandle, base: &Path, m: &Manifest) -> Result<(), String> {
     let (list, plan, old) = prepare_delta(m, base)?;
     let total = engine_delta::fetch_bytes(&list, &plan).max(1);
-    let url = models::asset_url(REPO, &m.tag, &m.pieces.engine.asset);
+    let url = m.asset_url(&m.pieces.engine.asset);
     emit_progress(app, "engine", 0.0);
     let last = std::cell::Cell::new(-1.0);
     let result = install_with(base, "engine", None, &|partial| {
@@ -1557,6 +1572,29 @@ mod tests {
     }
 
     #[test]
+    fn a_beta_manifests_assets_download_from_the_rolling_beta_release() {
+        let mut m = parse_manifest(&manifest_json("3.0.0-beta.1")).unwrap();
+        assert_eq!(m.tag, "v3.0.0-beta.1");
+        // Parsed manifests have no download_tag: their assets are on their own tag.
+        assert_eq!(
+            m.asset_url("ui.zip"),
+            "https://github.com/Jacques-X/Banditur/releases/download/v3.0.0-beta.1/ui.zip",
+            "the stable path is unchanged"
+        );
+        // Fetched on the beta channel, fetch_manifest sets download_tag to the rolling release.
+        m.download_tag = "beta".to_string();
+        assert_eq!(
+            m.asset_url("ui.zip"),
+            "https://github.com/Jacques-X/Banditur/releases/download/beta/ui.zip",
+            "beta assets live on the rolling release, not the version tag"
+        );
+        assert_eq!(
+            m.asset_url("engine.zip"),
+            "https://github.com/Jacques-X/Banditur/releases/download/beta/engine.zip"
+        );
+    }
+
+    #[test]
     fn a_windows_manifest_parses_with_its_own_asset_names() {
         let text = manifest_json("2.5.0")
             .replace("Banditur.app.zip", "Banditur-setup-windows-x86_64.exe")
@@ -1566,7 +1604,7 @@ mod tests {
         assert_eq!(m.pieces.engine.asset, "engine-windows-x86_64.zip");
         assert_eq!(m.pieces.ui.asset, "ui.zip");
         assert_eq!(
-            models::asset_url(REPO, &m.tag, &m.pieces.core.asset),
+            m.asset_url(&m.pieces.core.asset),
             "https://github.com/Jacques-X/Banditur/releases/download/v2.5.0/Banditur-setup-windows-x86_64.exe"
         );
     }
