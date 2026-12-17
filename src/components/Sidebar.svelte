@@ -45,9 +45,6 @@
     </button>
 
     <nav class="list">
-      <button type="button" class="row" aria-current={app.view === 'home' ? 'page' : undefined} title="Home ({keys('⌘0')})" onclick={() => openTool(null)}>
-        <Icon name="home" size={16} /><span class="lbl">Home</span>
-      </button>
       {#each TOP as t (t.id)}
         <button type="button" class="row" aria-current={itemActive(t, app) ? 'page' : undefined} title={tip(t)} onclick={() => openPage(t)}>
           <Icon name={t.icon} size={16} /><span class="lbl">{t.label}</span>

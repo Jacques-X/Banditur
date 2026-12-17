@@ -19,7 +19,7 @@ export { ls };
 
 const initialProfiles = seedProfiles(globalThis.localStorage);
 
-export const VIEWS = ['home', 'kalendarju', 'xoghol', 'brand', 'studio', 'settings'];
+export const VIEWS = ['kalendarju', 'xoghol', 'brand', 'studio', 'settings'];
 export const TOOLS = [
   { id: 'traskrittura', label: 'Traskrittura', desc: 'Subtitles minn video', icon: 'captions', key: '3' },
   { id: 'murtali', label: 'Murtali', desc: 'Murtali → Reel', icon: 'video' },
@@ -38,7 +38,7 @@ const savedTool = { marka: 'ritratti', raw: 'ritratti' }[ls.get('banditur_tool',
 const savedVideoPart = isVideoPart(ls.get('banditur_video_part', '')) ? ls.get('banditur_video_part', '') : 'traskrittura';
 
 export const app = $state({
-  view: 'home',                  // the app always opens on the Home screen
+  view: 'kalendarju',            // the app always opens on Kalendarju
   tool: restoreTool(savedTool, TOOLS.map(t => t.id), savedVideoPart),   // the screen open in Studio (a VIDEO_PARTS id, never 'video'); null = no tool open
   videoPart: savedVideoPart,     // the Video tab's last part
   sidebar: ls.get('banditur_sidebar', '1') === '1',   // the sidebar is shown (⌘B hides it completely)
@@ -67,7 +67,7 @@ export function openTool(id) {
   // "Last used" never lands on Awdjo when the engine cannot run it (the Awdjo tab itself still opens, with its message).
   const screen = id === 'video' ? screenFor(resolveTool(id, app.videoPart), caps.value) : resolveTool(id, app.videoPart);
   app.tool = screen;
-  app.view = screen ? 'studio' : 'home';
+  app.view = screen ? 'studio' : 'kalendarju';
   if (isVideoPart(screen) && !(screen === 'awdjo' && !awdjoOk())) { app.videoPart = screen; ls.set('banditur_video_part', screen); }
   if (screen) ls.set('banditur_tool', screen);
 }

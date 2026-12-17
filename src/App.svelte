@@ -21,10 +21,9 @@
   import { refreshCapabilities } from './lib/capabilities.svelte.js';
   import { settleCapabilities } from './lib/app.svelte.js';
 
-  // Home is the first screen, so it is part of the main bundle. Every other screen is
+  // Kalendarju is the first screen, so it is loaded at once. Every other screen is
   // its own chunk (FullCalendar and the subtitle editor are the big ones), loaded the
   // first time it is opened; the two main planning screens are fetched ahead when idle.
-  import Home from './views/Home.svelte';
   const SCREENS = [
     { key: 'kalendarju', load: () => import('./views/Kalendarju.svelte') },
     { key: 'xoghol', load: () => import('./views/Xoghol.svelte') },
@@ -44,7 +43,7 @@
   // a running job, a half-written post or an open subtitle edit survive
   // switching tabs. `loaded` holds the code (also for screens only fetched ahead);
   // `seen` marks the screens that have been opened and are therefore mounted.
-  const key = $derived(app.view === 'studio' ? (app.tool ? `tool:${app.tool}` : 'home') : app.view);
+  const key = $derived(app.view === 'studio' ? (app.tool ? `tool:${app.tool}` : 'kalendarju') : app.view);
   let seen = $state({});
   let loaded = $state.raw({});
   let failed = $state.raw({});
@@ -144,13 +143,13 @@
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
       if (tool) { e.preventDefault(); openTool(tool.id); return; }
-      const top = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' }[e.key];
-      if (top) { e.preventDefault(); if (top === 'home') openTool(null); else go(top); return; }
+      const top = { 1: 'kalendarju', 2: 'xoghol' }[e.key];
+      if (top) { e.preventDefault(); go(top); return; }
     }
     if (typing || mod || e.altKey) return;
     // Plain number keys switch tabs — but not inside Studio tools, where the editor uses them.
     if (app.view === 'studio' && app.tool) return;
-    const views = { 0: 'home', 1: 'kalendarju', 2: 'xoghol' };
+    const views = { 1: 'kalendarju', 2: 'xoghol' };
     if (views[e.key]) go(views[e.key]);
   }
 </script>
@@ -169,7 +168,6 @@
     <div class="dragstrip" data-tauri-drag-region={drag} aria-hidden="true"></div>
 <main class="views">
   {#if ready}
-    {#if seen.home}<section class="view" hidden={key !== 'home'}><Home /></section>{/if}
     {#each SCREENS as screen (screen.key)}
       {#if seen[screen.key]}
         {@const Screen = loaded[screen.key]}

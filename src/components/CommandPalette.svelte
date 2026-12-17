@@ -29,7 +29,6 @@
   // Built once when the box opens: the data does not change while it is open.
   const items = (() => {
     const out = [
-      { title: 'Home', hint: 'Screen', icon: 'home', key: '0', rank: 0, run: run(() => openTool(null)) },
       { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
       { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
       { title: 'To-do', hint: 'Kalendarju', icon: 'calendar', keywords: 'kompiti tasks', rank: 0, run: run(() => openTodo()) },

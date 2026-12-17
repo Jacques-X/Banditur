@@ -7,11 +7,11 @@
   // local per-profile guide below stays exactly as it was. Server mapping: views/brand/server-brand.js.
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
-  import { app, ls, toast } from '../lib/app.svelte.js';
+  import { app, ls, toast, confirm } from '../lib/app.svelte.js';
   import { openUrl } from '../lib/tauri.js';
   import { store, cal, load } from './kalendarju/calendar.svelte.js';
   import { SERVER_MARKER } from './kalendarju/server-store.js';
-  import { storageKey, parse, clean, newId, driveLink, isDriveFolder, thumbnailUrl, rgbOf, readableOn, sizeLabel, ratioOf, campaignColours } from './brand/brand.js';
+  import { storageKey, parse, clean, newId, driveLink, isDriveFolder, thumbnailUrl, rgbOf, readableOn, sizeLabel, ratioOf, campaignColours, defaults } from './brand/brand.js';
   import { server } from '../lib/server/session.svelte.js';
   import { request } from '../lib/server/client.js';
   import { defaultProfileId } from '../lib/server/profiles.js';
@@ -65,6 +65,26 @@
   });
 
   const edit = () => { draft = $state.snapshot(g); };
+  // The server's guide holds colours, fonts, logos and one notes text: the built-in starter fills those,
+  // and its sizes, do's, don'ts and tone go into the notes text.
+  function starterGuide() {
+    const d = defaults();
+    return {
+      ...srv,
+      colours: d.colours.map((c) => ({ id: c.id, name: c.name, hex: c.hex, use: c.use, role: '' })),
+      fonts: d.fonts.map((f) => ({ id: f.id, name: f.name, family: f.name, weights: f.weights, use: f.use, role: '' })),
+      logos: [],
+      notes: [
+        d.tone.voice, d.tone.rules,
+        `Daqsijiet: ${d.sizes.map((x) => `${x.name} ${x.w}×${x.h}`).join(', ')}`,
+        `Ħu: ${d.dos.join(' ')}`, `Tiġix: ${d.donts.join(' ')}`,
+      ].join('\n\n'),
+    };
+  }
+  async function useStarter() {
+    if (!(await confirm('Din tħejji l-gwida tal-bidu fuq is-server? Dak li hemm issa fuq is-server (kuluri, fonts, logos u noti) jinbidel.', { danger: true }))) return;
+    saveServer(starterGuide());
+  }
   const cancel = () => { draft = null; };
   async function reloadServerGuide() {
     try { srv = fromGuide(await request('GET', '/v1/admin/brand-guide', { query: { profile_id: defaultProfileId() } })); } catch { /* the banner keeps the last error */ }
@@ -121,6 +141,7 @@
         <button class="btn" type="button" onclick={cancel}>Ikkanċella</button>
         <button class="btn primary" type="button" onclick={save}>Issejvja</button>
       {:else}
+        {#if serverMode}<button class="btn" type="button" onclick={useStarter}>Ħejji l-gwida tal-bidu</button>{/if}
         <button class="btn" type="button" onclick={edit}><Icon name="pen" size={14} /> Biddel</button>
       {/if}
     </div>
