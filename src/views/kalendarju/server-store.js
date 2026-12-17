@@ -4,10 +4,11 @@
 //
 // Mapping (local row shape ↔ server DTO; tested in server-store.test.mjs):
 //  events  ↔ /events   start/end wall strings ↔ startDate/endDate + startTime/endTime (all-day end
-//                          is exclusive locally, inclusive on the server); repeat ↔ recurrence.
-//                          Not expressible locally, so dropped on read: status, color, poster,
-//                          recurrence byWeekday/byMonthDay/count, exceptions. Cancelled events are
-//                          left out of the list (no local status).
+//                          is exclusive locally, inclusive on the server); allDay ↔ allDay;
+//                          repeat ↔ recurrence. The body always carries status 'confirmed' (the app
+//                          keeps no status); color and exceptions have no local field, so they are
+//                          left out of the body and dropped on read, with poster (the server has
+//                          none). Cancelled events are left out of the list.
 //  campaigns ↔ /campaigns  from/to ↔ startDate/endDate, notes ↔ description, goal/target have no
 //                          server field (they read as '' / 0 while signed in). Cancelled campaigns
 //                          are left out of the list.
@@ -16,9 +17,11 @@
 //                          Not expressible: owner, due, category, notes, media_url/media_name,
 //                          post_id, and platforms beyond the first (a server post has one channel).
 //                          Posts without a scheduledDate are left out of the list (a slot needs a day).
-//  todos   ↔ /todos    due ↔ dueDate, notes ↔ notes, campaign/event ↔ campaignId/eventId.
-//                          Not expressible: the slot link and owner (a task for a post stays general
-//                          while signed in). priority and doneAt are ignored on read.
+//  todos   ↔ /todos    due ↔ dueDate, notes ↔ notes, done ↔ done, campaign/event ↔ campaignId/
+//                          eventId; priority goes as 'normal' (the app keeps none) and doneAt is
+//                          never sent (the server sets it). Not expressible: the slot link and owner
+//                          (a task for a post stays general while signed in); priority and doneAt are
+//                          ignored on read.
 //
 // Saves are validated first with the shared rules (cleanEvent / cleanCampaign / cleanSlot /
 // cleanTodo), so a bad body answers the same Maltese 400 as the local store. A PATCH carries the
@@ -42,6 +45,10 @@ const wall = (start, minutes) => {
   const t = Date.parse(`${start}:00Z`) + minutes * 60000;
   return new Date(t).toISOString().slice(0, 16);
 };
+// The server refuses an end before the start, so a mapped day is never earlier than the start day.
+const notBefore = (day, start) => (day < start ? start : day);
+const EVENT_STATUS = ['confirmed', 'tentative', 'cancelled'];
+const TODO_PRIORITY = ['low', 'normal', 'high'];
 
 export const CHANNEL_OF = { fb: 'facebook', ig: 'instagram', tt: 'tiktok', web: 'website' };
 export const CHANNEL_FROM = { facebook: 'fb', instagram: 'ig', tiktok: 'tt', website: 'web' }; // youtube/x/other have no local platform
@@ -54,11 +61,13 @@ export function eventToServer(row) {
     location: String(row.location ?? '').trim(),
     allDay,
     startDate: String(row.start ?? '').slice(0, 10),
+    // The app keeps no status: every event goes as confirmed (tentative/cancelled are read-only).
+    status: 'confirmed',
   };
-  if (allDay) out.endDate = dayBefore(String(row.end ?? out.startDate)); // local end is exclusive
+  if (allDay) out.endDate = notBefore(dayBefore(String(row.end ?? out.startDate)), out.startDate); // local end is exclusive
   else {
     out.startTime = String(row.start ?? '').slice(11, 16);
-    out.endDate = String(row.end ?? out.startDate).slice(0, 10);
+    out.endDate = notBefore(String(row.end ?? out.startDate).slice(0, 10), out.startDate);
     out.endTime = String(row.end ?? '').slice(11, 16);
   }
   if (row.campaign) out.campaignId = row.campaign;
@@ -67,7 +76,7 @@ export function eventToServer(row) {
     if (row.repeat.until) r.until = row.repeat.until;
     out.recurrence = r;
   } else out.recurrence = null;
-  return out;
+  return out; // color, poster and exceptions have no local field, so they stay out of the body
 }
 
 /** Server DTO → local row. Times missing on the server get a defensive shape (30-minute block,
