@@ -36,7 +36,6 @@ export const DEFAULT_LIMITS = {
   imageMaxBytes: 90 * 1024 * 1024,
   videoMaxBytes: 2 * 1024 * 1024 * 1024,
   fileMaxBytes: 200 * 1024 * 1024,
-  packMultipartMaxBytes: 90 * 1024 * 1024,
   ttlHours: 24,
 };
 
