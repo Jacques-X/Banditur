@@ -5,7 +5,7 @@
 // `Idempotency-Key` uuid, honour `Idempotent-Replay` and retry once on 409 `request_in_progress`
 // after the `Retry-After` hint. See README → Technical reference and DECISIONS.md.
 
-const DEFAULT_URL = 'https://api.stcatherineband.org.mt';
+const DEFAULT_URL = 'http://127.0.0.1:3000';
 const URL_KEY = 'banditur_server_url';
 const SESSION_KEY = 'banditur_server_session';
 

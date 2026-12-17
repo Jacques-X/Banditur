@@ -107,9 +107,8 @@
     // Tell the app this interface drew (otherwise it falls back to the previous one next launch).
     if (isTauri) invoke('interface_ready').catch(() => {});
     runHealth();
-    // Server: nothing is sent while signed out (no token → no request). A stored token is restored,
-    // and only a signed-in app reads the server meta (the needs-update notice).
-    restore().then((r) => { if (r?.signedIn) meta().catch(() => {}); }).catch(() => {});
+    restore().catch(() => {}); // server session: restore a stored token, or stay signed-out
+    meta().catch(() => {});    // server meta: show the needs-update notice when the app is too old
     guardClose(
       () => Object.values(app.busy).some(Boolean),
       () => confirm(CONFIRM.quit_busy, { yes: 'Agħlaq xorta', no: 'Ibqa hawn', danger: true }),
