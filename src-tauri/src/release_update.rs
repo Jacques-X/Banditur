@@ -28,6 +28,7 @@ use tauri::{AppHandle, Emitter};
 
 const REPO: &str = "Jacques-X/Banditur";
 const LATEST_DOWNLOAD: &str = "https://github.com/Jacques-X/Banditur/releases/latest/download";
+const BETA_DOWNLOAD: &str = "https://github.com/Jacques-X/Banditur/releases/download/beta";
 const SUPPORTED_SCHEMA: u32 = 1;
 /// The running app's version (Cargo.toml, kept equal to tauri.conf.json and package.json).
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -160,10 +161,68 @@ pub(crate) fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
     parts.next().is_none().then_some((a, b, c))
 }
 
-/// `latest` is a real, higher version than `current`. A version that does not parse is never newer.
+/// Like `parse_version` but keeping the pre-release suffix: "2.8.0" → ((2, 8, 0), ""),
+/// "2.8.0-beta.1" → ((2, 8, 0), "beta.1"). Unparseable → None.
+pub(crate) fn parse_version_full(s: &str) -> Option<((u32, u32, u32), String)> {
+    let core = s.trim().trim_start_matches('v');
+    let (numbers, suffix) = match core.find(['-', '+']) {
+        Some(i) => (&core[..i], &core[i + 1..]),
+        None => (core, ""),
+    };
+    let mut it = numbers.split('.');
+    let a = it.next()?.parse().ok()?;
+    let b = it.next()?.parse().ok()?;
+    let c = it.next()?.parse().ok()?;
+    it.next().is_none().then_some(((a, b, c), suffix.to_string()))
+}
+
+/// Two texts compared naturally: runs of digits compare as numbers ("beta.10" after "beta.9"),
+/// the other characters as themselves.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (mut i, mut j) = (0, 0);
+    loop {
+        if i >= x.len() && j >= y.len() { return std::cmp::Ordering::Equal; }
+        if i >= x.len() { return std::cmp::Ordering::Less; }
+        if j >= y.len() { return std::cmp::Ordering::Greater; }
+        if x[i].is_ascii_digit() && y[j].is_ascii_digit() {
+            let mut na = 0u64;
+            while i < x.len() && x[i].is_ascii_digit() { na = na.saturating_mul(10) + u64::from(x[i] as u32 - u32::from('0')); i += 1; }
+            let mut nb = 0u64;
+            while j < y.len() && y[j].is_ascii_digit() { nb = nb.saturating_mul(10) + u64::from(y[j] as u32 - u32::from('0')); j += 1; }
+            match na.cmp(&nb) {
+                std::cmp::Ordering::Equal => {}
+                other => return other,
+            }
+        } else {
+            match x[i].cmp(&y[j]) {
+                std::cmp::Ordering::Equal => { i += 1; j += 1; }
+                other => return other,
+            }
+        }
+    }
+}
+
+/// The order of two parsed versions: the numbers first; then no suffix beats the same numbers with
+/// one, and two suffixes compare naturally.
+fn version_cmp(a: ((u32, u32, u32), String), b: ((u32, u32, u32), String)) -> std::cmp::Ordering {
+    match a.0.cmp(&b.0) {
+        std::cmp::Ordering::Equal => match (a.1.is_empty(), b.1.is_empty()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            (false, false) => natural_cmp(&a.1, &b.1),
+        },
+        other => other,
+    }
+}
+
+/// `latest` is a real, higher version than `current` (suffix-aware: 2.8.0 beats 2.8.0-beta.1,
+/// 2.8.0-beta.2 beats 2.8.0-beta.1, and 2.8.1-beta.1 beats 2.8.0). A version that does not parse
+/// is never newer.
 pub(crate) fn version_newer(latest: &str, current: &str) -> bool {
-    match (parse_version(latest), parse_version(current)) {
-        (Some(l), Some(c)) => l > c,
+    match (parse_version_full(latest), parse_version_full(current)) {
+        (Some(l), Some(c)) => version_cmp(l, c) == std::cmp::Ordering::Greater,
         (Some(_), None) => true,
         _ => false,
     }
@@ -284,10 +343,12 @@ pub(crate) fn bundle_from_exe(exe: &Path) -> Option<PathBuf> {
         .map(|p| p.to_path_buf())
 }
 
-/// The manifest of the latest release for `platform` (a platform id): the Mac's name is the one Macs on 2.4.x read.
-pub(crate) fn manifest_url(platform: &str) -> String {
+/// The manifest for `platform` (a platform id) on a channel: "beta" reads the rolling pre-release,
+/// any other value the latest release (the Mac's name is the one Macs on 2.4.x read).
+pub(crate) fn manifest_url(platform: &str, channel: &str) -> String {
     let name = if platform == "windows-x86_64" { "manifest-windows-x86_64.json" } else { "manifest.json" };
-    format!("{LATEST_DOWNLOAD}/{name}")
+    let base = if channel == "beta" { BETA_DOWNLOAD } else { LATEST_DOWNLOAD };
+    format!("{base}/{name}")
 }
 
 /// Can this exe replace itself? Mac: it runs from a `.app`. Windows: it is not a build of a development checkout
@@ -561,9 +622,9 @@ fn stage_installer(base: &Path, part: &Path, info: &PieceInfo) -> Result<(), Str
 
 // ── The manifest ──────────────────────────────────────────────────────────────
 
-fn fetch_manifest() -> Result<Manifest, String> {
+fn fetch_manifest(channel: &str) -> Result<Manifest, String> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
-    let resp = match agent.get(&manifest_url(crate::platform::platform_id())).set("User-Agent", "Banditur").call() {
+    let resp = match agent.get(&manifest_url(crate::platform::platform_id(), channel)).set("User-Agent", "Banditur").call() {
         Ok(r) => r,
         Err(ureq::Error::Status(404, _)) => return Err(NO_RELEASE.to_string()),
         Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub wieġeb {code}.")),
@@ -576,7 +637,7 @@ fn fetch_manifest() -> Result<Manifest, String> {
 
 // ── Status ────────────────────────────────────────────────────────────────────
 
-fn status_blocking(base: &Path, configured: bool) -> Status {
+fn status_blocking(base: &Path, configured: bool, channel: &str) -> Status {
     let mut s = Status {
         configured,
         current: APP_VERSION.to_string(),
@@ -591,7 +652,7 @@ fn status_blocking(base: &Path, configured: bool) -> Status {
     let next = read_recorded(&base.join(PIECES_NEXT));
     s.current = effective_current(APP_VERSION, &rec.version);
     s.pending = is_pending(&next, staged_ok(base), APP_VERSION);
-    match fetch_manifest() {
+    match fetch_manifest(channel) {
         Ok(m) => {
             s.latest = Some(m.version.clone());
             s.notes = m.notes.clone();
@@ -618,10 +679,11 @@ fn status_blocking(base: &Path, configured: bool) -> Status {
 }
 
 #[tauri::command]
-pub(crate) async fn update_status(app: AppHandle) -> Result<Status, String> {
+pub(crate) async fn update_status(app: AppHandle, channel: Option<String>) -> Result<Status, String> {
     let base = base_of(&app)?;
     let configured = std::env::current_exe().map(|e| installed_location(&e, cfg!(windows))).unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || status_blocking(&base, configured))
+    let channel = channel.unwrap_or_else(|| "stable".to_string());
+    tauri::async_runtime::spawn_blocking(move || status_blocking(&base, configured, channel.as_str()))
         .await
         .map_err(|e| e.to_string())
 }
@@ -738,14 +800,14 @@ fn install_engine_delta(app: &AppHandle, base: &Path, m: &Manifest) -> Result<()
     result
 }
 
-fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
+fn install_blocking(app: &AppHandle, base: &Path, channel: &str) -> Result<Outcome, String> {
     let _guard = InstallGuard::take()?;
     let rec = read_recorded(&base.join(PIECES));
     let next = read_recorded(&base.join(PIECES_NEXT));
     if is_pending(&next, staged_ok(base), APP_VERSION) {
         return Ok(Outcome { restart: true, ui: false });
     }
-    let m = fetch_manifest()?;
+    let m = fetch_manifest(channel)?;
     let installed = crate::components::read_installed(base);
     let engine_there = crate::components::engine_dir(base, &installed).is_some();
     let current = effective_current(APP_VERSION, &rec.version);
@@ -812,9 +874,10 @@ fn install_blocking(app: &AppHandle, base: &Path) -> Result<Outcome, String> {
 /// Download and install the pieces that changed. Progress arrives as `update://progress` `{ piece, pct }`.
 /// → `{ restart, ui }`: when `restart`, the new app is staged and `update_restart` must follow.
 #[tauri::command]
-pub(crate) async fn update_install(app: AppHandle) -> Result<Outcome, String> {
+pub(crate) async fn update_install(app: AppHandle, channel: Option<String>) -> Result<Outcome, String> {
     let base = base_of(&app)?;
-    tauri::async_runtime::spawn_blocking(move || install_blocking(&app, &base))
+    let channel = channel.unwrap_or_else(|| "stable".to_string());
+    tauri::async_runtime::spawn_blocking(move || install_blocking(&app, &base, channel.as_str()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1121,6 +1184,20 @@ mod tests {
     }
 
     #[test]
+    fn versions_order_keeps_the_prerelease_suffix() {
+        assert!(version_newer("2.8.0", "2.8.0-beta.1"), "no suffix beats the same numbers with one");
+        assert!(!version_newer("2.8.0-beta.1", "2.8.0"));
+        assert!(version_newer("2.8.1-beta.1", "2.8.0"), "a higher number wins over a suffix");
+        assert!(version_newer("2.8.0-beta.2", "2.8.0-beta.1"), "a later suffix, by natural digit compare");
+        assert!(!version_newer("2.8.0-beta.1", "2.8.0-beta.2"));
+        assert!(!version_newer("2.8.0", "2.8.0"), "equal versions are not newer");
+        assert!(!version_newer("2.8.0-beta.1", "2.8.0-beta.1"), "equal suffixes");
+        assert_eq!(parse_version_full("2.8.0-beta.1"), Some(((2, 8, 0), "beta.1".to_string())));
+        assert_eq!(parse_version_full("2.8.0"), Some(((2, 8, 0), "".to_string())));
+        assert_eq!(parse_version_full("junk"), None);
+    }
+
+    #[test]
     fn the_version_given_to_the_helper_is_digits_and_dots() {
         assert_eq!(sanitize_version("2.4.0"), "2.4.0");
         assert_eq!(sanitize_version("2.4.0\"; rm -rf /"), "2.4.0");
@@ -1345,7 +1422,7 @@ mod tests {
     #[test]
     fn nothing_happens_when_the_app_cannot_replace_itself() {
         let base = scratch("unconfigured");
-        let s = status_blocking(&base, false);
+        let s = status_blocking(&base, false, "stable");
         assert!(!s.configured && !s.available && s.latest.is_none());
         assert_eq!(s.current, APP_VERSION);
         let _ = std::fs::remove_dir_all(&base);
@@ -1452,15 +1529,31 @@ mod tests {
     #[test]
     fn each_platform_reads_its_own_manifest() {
         assert_eq!(
-            manifest_url("macos-aarch64"),
+            manifest_url("macos-aarch64", "stable"),
             "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest.json",
             "the URL Macs on 2.4.x use"
         );
         assert_eq!(
-            manifest_url("windows-x86_64"),
+            manifest_url("windows-x86_64", "stable"),
             "https://github.com/Jacques-X/Banditur/releases/latest/download/manifest-windows-x86_64.json"
         );
-        assert_eq!(manifest_url("linux-x86_64"), manifest_url("macos-aarch64"), "a dev machine reads the Mac's");
+        assert_eq!(
+            manifest_url("linux-x86_64", "stable"),
+            manifest_url("macos-aarch64", "stable"),
+            "a dev machine reads the Mac's"
+        );
+    }
+
+    #[test]
+    fn the_beta_channel_reads_the_rolling_beta_release() {
+        assert!(manifest_url("macos-aarch64", "beta").contains("/releases/download/beta/"));
+        assert!(manifest_url("macos-aarch64", "stable").contains("/releases/latest/download/"));
+        assert!(manifest_url("windows-x86_64", "beta").contains("/releases/download/beta/"));
+        assert_eq!(
+            manifest_url("macos-aarch64", "beta"),
+            "https://github.com/Jacques-X/Banditur/releases/download/beta/manifest.json"
+        );
+        assert_eq!(manifest_url("windows-x86_64", "beta").rsplit_once('/').unwrap().1, "manifest-windows-x86_64.json");
     }
 
     #[test]
