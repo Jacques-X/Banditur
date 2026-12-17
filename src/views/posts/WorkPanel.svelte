@@ -13,7 +13,7 @@
   import { namesFromCsv, nameLines, packJson, templatesFromPack, starterManifest, drawStarterOverlay } from '../../postmaker/production.js';
   import { onMount } from 'svelte';
   import { server } from '../../lib/server/session.svelte.js';
-  import { uploadFile } from '../../lib/server/uploads.js';
+  import { uploadFile, uploadTooLarge } from '../../lib/server/uploads.js';
   import { baseUrl } from '../../lib/server/client.js';
   import { serverError, POSTS_UPLOAD as SU } from '../../strings.js';
   import { uploadAllowed, uploadedMedia, stampMedia, mediaOf } from './media-link.js';
@@ -201,6 +201,7 @@
     if (!path || Array.isArray(path)) return;
     await allowFolder(path);
     const blob = await (await fetch(fileSrc(path))).blob();
+    if (uploadTooLarge(blob.size)) { toast(SU.too_large, 'warn'); return; }
     await runUpload(baseName(path), blob.type || 'image/jpeg', new Uint8Array(await blob.arrayBuffer()), path);
   });
   const cancelUpload = () => { uploadCancel?.abort(); };
@@ -214,6 +215,7 @@
     try {
       await allowFolder(state.path);
       const blob = await (await fetch(fileSrc(state.path))).blob();
+      if (uploadTooLarge(blob.size)) { uploadPersist.clear(); toast(SU.too_large, 'warn'); return; }
       await runUpload(state.filename, state.contentType, new Uint8Array(await blob.arrayBuffer()), state.path);
     } catch (err) {
       uploadPersist.clear();

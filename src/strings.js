@@ -743,6 +743,7 @@ export const SERVER = {
   back_signin:  'Lura għad-dħul',
   signing_in:   'Qed nidħlu…',
   signout:      'Oħroġ',
+  session_expired: 'Is-sessjoni skadiet. Idħol mill-ġdid.',
 
   signed_in_as: (name) => `Missejjħel bħala ${name}`,
   status_signed_in: 'Missejjħel',
@@ -792,6 +793,7 @@ export const POSTS_UPLOAD = {
   sending:        pct => `Qed ibgħat fis-servar… ${pct}%`,
   cancel:         'Ikkanċella',
   uploaded:       name => `Il-fajl "${name}" bgħat fis-servar; il-link tiegħu qiegħed fuq il-post.`,
+  too_large:      'Il-fajl kbir wisq għall-upload mill-app (max 512 MB).',
   hint:           'Waqt li missejjħel, il-fajl tal-post jitbgħat lill-media library tas-server (l-immaġni tinbidel fi WebP) u l-indirizz lura jingħatah fuq il-post. Il-link imdabbul jibqa’ dejjem disponibbli.',
 };
 
@@ -872,26 +874,3 @@ export const PUBLISH = {
   display_only: 'Stat biss: dan is-screen ma jibni l-websjt mill-app.',
 };
 
-// ── Settings tal-websjt pubbliku (Settings → Server, missejjħel; views/settings/site.js) ───
-export const SITE = {
-  title:        'Settings tal-websjt',
-  name_mt:      'Titlu (Malti)',
-  name_en:      'Titlu (Ingliż)',
-  email:        'Email tal-kuntatt',
-  phone:        'Telefown',
-  social_label: 'Soċjali (links https biss)',
-  facebook:     'Facebook',
-  instagram:    'Instagram',
-  youtube:      'YouTube',
-  tiktok:      'TikTok',
-  x:           'X',
-  og_image:     'OG image default',
-  og_hint:      'URL tal-media library (/v1/media/…) jew https. Ħalli voċta = xejn.',
-  save:         'Issejvja',
-  saved:        'Is-settings tal-websjt issejvjaw.',
-  no_change:    'Ma nbidlet l-ebda ħaġa.',
-  stale:        'Is-settings nbidlu minn ħaddieħor. ġew aġġornati hawn — erġa’ applika l-bidliet tiegħek.',
-  social_bad:   'Il-links tas-soċjali jridu jkunu https:// (bla user jew password).',
-  og_bad:       'L-OG image default jrid ikun URL tal-media library (/v1/media/…) jew https.',
-  load_failed:  'Ma stajtxinqraw is-settings tal-websjt.',
-};

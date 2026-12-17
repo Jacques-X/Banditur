@@ -69,7 +69,7 @@ touched screens at `?mock`.
 Desktop frontend (Svelte 5)
   |-- Tauri IPC --> Rust tools --> Python transcription/render sidecar
   |-- localStorage / app-data folder (Kalendarju, Xogħol, profiles, projects)
-  |-- own kazin server (signed in; Settings → Server) --> /v1/admin/* (calendar, boards, brand guide, watermark packs, media uploads, publish status, site settings); signed out these routes are never called
+  |-- own kazin server (signed in; Settings → Server) --> /v1/admin/* (calendar, boards, brand guide, watermark packs, media uploads, publish status); signed out these routes are never called
   |-- GitHub Releases --> in-app update downloads the changed pieces (interface, engine, app / installer)
   '-- GitHub Releases (models-v1 Mac, models-v2 Windows) --> models downloaded on demand (Maltese Whisper, Awdjo)
 
@@ -111,7 +111,7 @@ Module-by-module detail: README → Technical reference → Frontend modules / N
 - **Frontend**: Svelte 5 runes. Logic that can be pure lives in `.js` beside the view and has a `*.test.mjs`.
   Saved data is read through `ls.list()` / `ls.object()` (`lib/app.svelte.js`) so a wrong-shaped value cannot break
   start-up. The app's only server connection is `lib/server/` (staff sign-in to the own kazin API, Settings → Server, and every
-  signed-in surface: calendar, boards, brand guide, watermark packs, media uploads, publish status, site settings); there is no
+  signed-in surface: calendar, boards, brand guide, watermark packs, media uploads, publish status); there is no
   other `api()` and no API keys. Errors reach the user through `friendlyError()` / `serverError()`.
   Xogħol and Kalendarju answer server-shaped requests locally (`local-store.js`) when signed out and through their server
   store (`kalendarju/server-store.js`, `xoghol/server-store.js`) when signed in; the local documents stay untouched while signed in.

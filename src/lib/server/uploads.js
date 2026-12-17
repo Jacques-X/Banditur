@@ -6,7 +6,7 @@
 // back as a media item (public `url`); video/PDF/zip come back as a stored file
 // (`downloadUrl`). See README → Technical reference and DECISIONS.md.
 
-import { request, baseUrl, token, ApiError } from './client.js';
+import { request, baseUrl, token, ApiError, reportUnauthorized } from './client.js';
 
 /** The types a chunked upload accepts and the kind each one is (mirror of the server's schema). */
 export const UPLOAD_CONTENT_KINDS = {
@@ -22,6 +22,12 @@ export const UPLOAD_CONTENT_KINDS = {
 };
 
 export const kindOf = (contentType) => UPLOAD_CONTENT_KINDS[String(contentType || '')] || null;
+
+// The whole file is read into memory and hashed in one piece, so the app refuses larger files until the upload streams.
+export const MAX_IN_MEMORY_BYTES = 512 * 1024 * 1024;
+
+/** True when a file exceeds MAX_IN_MEMORY_BYTES. */
+export const uploadTooLarge = (size) => size > MAX_IN_MEMORY_BYTES;
 
 /** The server's defaults (apps/api reads MEDIA_MAX_BYTES, UPLOAD_CHUNK_BYTES, …). */
 export const DEFAULT_LIMITS = {
@@ -91,6 +97,7 @@ export async function sendPart(uploadId, n, bytes, opts = {}) {
   if (t) headers.Authorization = `Bearer ${t}`;
   const res = await doFetch(urlFor(`/v1/admin/media/uploads/${encodeURIComponent(uploadId)}/parts/${n}`),
     { method: 'PUT', headers, body: bytes, signal });
+  if (!res.ok) reportUnauthorized(res.status, '/v1/admin/media/uploads');
   if (!res.ok) throw await asApiError(res);
   return res.json().catch(() => null);
 }
@@ -121,6 +128,7 @@ export async function uploadFile({ name, contentType, bytes, path = '', onProgre
   const kind = kindOf(contentType);
   if (!kind) throw new ApiError(400, 'bad_request', `contentType mhux accettat: ${contentType}`, { contentType: 'unsupported' });
   const size = bytes.byteLength;
+  if (uploadTooLarge(size)) throw new ApiError(413, 'too_large', 'too large', { size: 'too_large', max: MAX_IN_MEMORY_BYTES });
   if (size < 1) throw new ApiError(400, 'bad_request', 'fajl vojt', { size: 'empty' });
 
   const limits = await readLimits({ fetchImpl, signal });
