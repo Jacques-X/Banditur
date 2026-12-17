@@ -57,11 +57,21 @@ test('query params are appended', async () => {
   assert.match(seenUrl, /\/v1\/admin\/users\?status=active$/);
 });
 
-test('an idempotent POST sends an Idempotency-Key uuid', async () => {
+test('an idempotent POST sends an Idempotency-Key uuid and the same key as requestId in the body', async () => {
   let headers = null;
-  const fetchImpl = async (url, opts) => { headers = opts.headers; return json({ ok: true }); };
+  let sentBody = null;
+  const fetchImpl = async (url, opts) => { headers = opts.headers; sentBody = JSON.parse(opts.body); return json({ ok: true }); };
   await request('POST', '/v1/admin/events', { body: { a: 1 }, idempotent: true, fetchImpl });
   assert.match(headers['Idempotency-Key'], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(sentBody.requestId, headers['Idempotency-Key'], 'the body carries the same key as requestId');
+  assert.equal(sentBody.a, 1, 'the rest of the body is untouched');
+});
+
+test('a body that already has a requestId keeps it', async () => {
+  let sentBody = null;
+  const fetchImpl = async (url, opts) => { sentBody = JSON.parse(opts.body); return json({ ok: true }); };
+  await request('POST', '/v1/admin/events', { body: { requestId: 'keep-me', a: 1 }, idempotent: true, fetchImpl });
+  assert.equal(sentBody.requestId, 'keep-me');
 });
 
 test('an explicit idempotencyKey is used as-is', async () => {

@@ -853,6 +853,7 @@ export const PACKS_SERVER = {
   downloaded:   (name) => `Il-pack "${name}" inżel.`,
   deleted:      (name) => `Il-pack "${name}" tħassar mas-server.`,
   version_conflict: (name, version) => `Il-pack "${name}" diġà mas-server b’veżjoni ${version}. Sendej zip b’veżjoni aktar minn ${version}.`,
+  pack_too_large: 'Il-pack jaqbel sa 90 MB biss fl-app (is-server għadu ma jilqax aktar).',
   load_failed:  'Ma stajtx niġbed il-lista tal-packs mas-server.',
   meta:         (version, files, bytes) => `Verżjoni ${version} · ${files} files · ${packBytesLabel(bytes)}`,
   empty:        'L-ebda pack mas-server għadu.',

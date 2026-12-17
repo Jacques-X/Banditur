@@ -131,13 +131,17 @@ test('createBoard() creates the board and its default columns', async () => {
   assert.equal(columns.length, DEFAULT_COLUMNS.length);
   assert.deepEqual(columns.map((c) => c.title), DEFAULT_COLUMNS);
   assert.ok(calls[0].headers['Idempotency-Key']); // the create honours the idempotency key
-  assert.deepEqual(calls[0].body, { title: 'Videos' });
+  const { requestId, ...rest } = calls[0].body;
+  assert.deepEqual(rest, { title: 'Videos' });
+  assert.equal(typeof requestId, 'string', 'the body carries the requestId too');
 });
 
 test('createCard() posts columnId, title and the due date; the start date is dropped', async () => {
   const calls = mockFetch({ 'POST /v1/admin/boards/b1/cards': [reply(201, cardDto({ dueDate: '2026-02-03' }))] });
   const row = await createServerStore().createCard('b1', 'c1', 'Kompitu', { start_date: '2026-02-01', due_date: '2026-02-03' });
-  assert.deepEqual(calls[0].body, { columnId: 'c1', title: 'Kompitu', dueDate: '2026-02-03' });
+  const { requestId, ...rest } = calls[0].body;
+  assert.deepEqual(rest, { columnId: 'c1', title: 'Kompitu', dueDate: '2026-02-03' });
+  assert.equal(typeof requestId, 'string', 'the body carries the requestId too');
   assert.ok(calls[0].headers['Idempotency-Key']);
   assert.equal(row.due_date, '2026-02-03');
   assert.equal(row.start_date, null); // not expressible: stays local on screen only
@@ -146,7 +150,9 @@ test('createCard() posts columnId, title and the due date; the start date is dro
 test('createColumn() posts the title; the position defaults to last', async () => {
   const calls = mockFetch({ 'POST /v1/admin/boards/b1/columns': [reply(201, columnDto({ title: 'Għaddej', position: 1 }))] });
   const row = await createServerStore().createColumn('b1', 'Għaddej');
-  assert.deepEqual(calls[0].body, { title: 'Għaddej' });
+  const { requestId, ...rest } = calls[0].body;
+  assert.deepEqual(rest, { title: 'Għaddej' });
+  assert.equal(typeof requestId, 'string', 'the body carries the requestId too');
   assert.equal(row.title, 'Għaddej');
   assert.equal(row.position, 1);
 });
@@ -189,7 +195,9 @@ test('tickItem() patches the item with done; ticking never conflicts', async () 
 test('addStep() posts the item text at the end', async () => {
   const calls = mockFetch({ 'POST /v1/admin/boards/cards/k1/checklist': [reply(201, itemDto({ id: 'i9', text: 'Punt ġdid', position: 1 }))] });
   const row = await createServerStore().addStep('k1', 'Punt ġdid');
-  assert.deepEqual(calls[0].body, { text: 'Punt ġdid' });
+  const { requestId, ...rest } = calls[0].body;
+  assert.deepEqual(rest, { text: 'Punt ġdid' });
+  assert.equal(typeof requestId, 'string', 'the body carries the requestId too');
   assert.equal(row.id, 'i9');
 });
 
@@ -210,7 +218,9 @@ test('syncChecklist() removes what is gone, renames and reorders the rest', asyn
     'POST /v1/admin/boards/cards/k1/checklist',
   ]);
   assert.deepEqual(calls[1].body, { text: 'Mibdul' });
-  assert.deepEqual(calls[2].body, { text: 'Ġdid', done: false, position: 1 });
+  const { requestId, ...rest } = calls[2].body;
+  assert.deepEqual(rest, { text: 'Ġdid', done: false, position: 1 });
+  assert.equal(typeof requestId, 'string', 'the POST body carries the requestId too');
 });
 
 // ── the edit dialog save ─────────────────────────────────────────────────────
