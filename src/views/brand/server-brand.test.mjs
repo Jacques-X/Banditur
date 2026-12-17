@@ -22,10 +22,10 @@ test('weights text ↔ weights list (whole hundreds, unique, at most 9)', () => 
 
 test('fromGuide maps the server answer to the view model', () => {
   const g = fromGuide(answer());
-  assert.equal(g.colors.length, 1);
-  assert.equal(g.colors[0].hex, '#830026');
-  assert.equal(g.colors[0].use, 'Titli');
-  assert.equal(g.colors[0].role, 'primary');
+  assert.equal(g.colours.length, 1);
+  assert.equal(g.colours[0].hex, '#830026');
+  assert.equal(g.colours[0].use, 'Titli');
+  assert.equal(g.colours[0].role, 'primary');
   assert.equal(g.fonts[0].weights, '700, 400');
   assert.equal(g.fonts[0].family, 'Inter');
   assert.equal(g.logos[0].mediaId, '11111111-1111-4111-8111-111111111111');
@@ -34,19 +34,19 @@ test('fromGuide maps the server answer to the view model', () => {
   assert.equal(g.notes, 'Ton u captions.');
   assert.equal(g.revision, 3);
   assert.equal(g.updatedAt, '2026-12-15T10:00:00.000Z');
-  assert.ok(g.colors[0].id && g.fonts[0].id && g.logos[0].id, 'stable ids for keyed lists');
+  assert.ok(g.colours[0].id && g.fonts[0].id && g.logos[0].id, 'stable ids for keyed lists');
 });
 
 test('fromGuide tolerates damaged or empty answers', () => {
   const g = fromGuide(null);
-  assert.deepEqual(g.colors, []);
+  assert.deepEqual(g.colours, []);
   assert.deepEqual(g.fonts, []);
   assert.deepEqual(g.logos, []);
   assert.equal(g.notes, '');
   assert.equal(g.revision, 0);
   const bad = fromGuide({ colors: [{ name: 'x', hex: 'nope', role: 'weird' }], logos: 'junk' });
-  assert.equal(bad.colors[0].hex, '#888888');
-  assert.equal(bad.colors[0].role, 'other', 'an unknown role falls back');
+  assert.equal(bad.colours[0].hex, '#888888');
+  assert.equal(bad.colours[0].role, 'other', 'an unknown role falls back');
   assert.deepEqual(bad.logos, []);
 });
 
@@ -63,7 +63,7 @@ test('toPutBody builds the PUT body with the revision and the profile', () => {
 
 test('toPutBody drops entries that cannot be sent and counts them', () => {
   const vm = fromGuide(answer());
-  vm.colors.push({ id: 'x', name: '', hex: 'nope', use: '' });
+  vm.colours.push({ id: 'x', name: '', hex: 'nope', use: '' });
   vm.fonts.push({ id: 'y', name: '', family: '', weights: '' });
   vm.logos.push({ id: 'z', label: 'bla mediaId', mediaId: '', variant: 'other', note: '' });
   const { body, dropped } = toPutBody(vm, 0);

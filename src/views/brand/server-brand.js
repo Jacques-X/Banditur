@@ -37,7 +37,7 @@ export function fromGuide(res) {
   const list = (v) => (Array.isArray(v) ? v : []);
   const text = (v) => String(v ?? '');
   return {
-    colors: list(g.colors).map((c, i) => ({ id: `sc${i}`, name: text(c?.name), hex: normHex(c?.hex) || '#888888', use: text(c?.notes), role: roleOf(c?.role, COLOR_ROLES) })),
+    colours: list(g.colors).map((c, i) => ({ id: `sc${i}`, name: text(c?.name), hex: normHex(c?.hex) || '#888888', use: text(c?.notes), role: roleOf(c?.role, COLOR_ROLES) })),
     fonts: list(g.fonts).map((f, i) => ({ id: `sf${i}`, name: text(f?.name), family: text(f?.family), weights: weightsToText(f?.weights), use: text(f?.notes), role: roleOf(f?.role, FONT_ROLES) })),
     logos: list(g.logos).map((l, i) => ({ id: `sl${i}`, label: text(l?.label), mediaId: text(l?.mediaId), variant: roleOf(l?.variant, LOGO_VARIANTS), note: text(l?.notes) })),
     notes: text(g.notes),
@@ -56,7 +56,7 @@ export function toPutBody(vm, revision) {
   const colors = [];
   const fonts = [];
   const logos = [];
-  for (const c of Array.isArray(v.colors) ? v.colors : []) {
+  for (const c of Array.isArray(v.colours) ? v.colours : []) {
     const hex = normHex(c?.hex);
     const name = t(c?.name, 60);
     if (!hex || !name) { dropped++; continue; }
