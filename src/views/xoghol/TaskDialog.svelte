@@ -5,7 +5,18 @@
   import { tick } from 'svelte';
   import { modKey, keys } from '../../lib/platform.js';
   import Modal from '../../components/Modal.svelte';
-  import Icon from '../../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import XIcon from '@lucide/svelte/icons/x';
+  import CalendarIcon from '@lucide/svelte/icons/calendar';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import TrashIcon from '@lucide/svelte/icons/trash-2';
   import { confirm } from '../../lib/app.svelte.js';
   import { board, saveTask, deleteTask, undoable } from './board.svelte.js';
   import { LABELS, TASK_LIMITS, taskFields, sortedColumns, cardsIn, positionAt, itemId, eurosToCents, centsToInput, moneyText } from './model.js';
@@ -125,150 +136,127 @@
   }
 </script>
 
-<Modal title="Kompitu" width={580} onclose={close}>
+<Modal sc title="Kompitu" width={580} onclose={close}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="form" onkeydown={keydown}>
-    {#if conflict}
-      <div class="notice warn" role="alert">
-        <div class="grow">Xi ħadd ieħor biddel dan il-kompitu waqt li kont qed teditja.
-          <div class="acts">
-            <button class="btn sm" type="button" onclick={takeTheirs}>Ara l-verżjoni tagħhom</button>
-            <button class="btn sm" type="button" onclick={() => save(conflict.revision)}>Issejvja tiegħi xorta</button>
-          </div>
-        </div>
-      </div>
-    {/if}
-    {#if error}<div class="notice danger" role="alert">{error}</div>{/if}
+  <div onkeydown={keydown}>
+    <Field.Group class="gap-4">
+      {#if conflict}
+        <Alert.Root role="alert">
+          <Alert.Description class="grid gap-2">Xi ħadd ieħor biddel dan il-kompitu waqt li kont qed teditja.
+            <div class="flex gap-2">
+              <Button variant="outline" size="sm" onclick={takeTheirs}>Ara l-verżjoni tagħhom</Button>
+              <Button variant="outline" size="sm" onclick={() => save(conflict.revision)}>Issejvja tiegħi xorta</Button>
+            </div>
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+      {#if error}<Alert.Root variant="destructive" role="alert"><Alert.Description>{error}</Alert.Description></Alert.Root>{/if}
 
-    <label class="field">
-      <span class="label">Titlu</span>
-      <input class="input" bind:value={draft.title} maxlength={TASK_LIMITS.title} use:focusLater />
-    </label>
+      <Field.Field>
+        <Field.Label for="xg-title">Titlu</Field.Label>
+        <Input id="xg-title" bind:value={draft.title} maxlength={TASK_LIMITS.title} {@attach focusLater} />
+      </Field.Field>
 
-    <div class="row">
-      <div class="field">
-        <span class="label" id="xg-label">Kulur</span>
-        <div class="swatches" role="group" aria-labelledby="xg-label">
-          <button type="button" class="sw none" aria-pressed={!draft.label} title="Xejn" aria-label="Xejn" onclick={() => (draft.label = '')}><Icon name="x" size={12} /></button>
-          {#each LABELS as l (l.id)}
-            <button type="button" class="sw" style="--c: {l.color}" aria-pressed={draft.label === l.id} title={l.name} aria-label={l.name} onclick={() => (draft.label = l.id)}></button>
-          {/each}
-        </div>
-      </div>
-      <label class="field">
-        <span class="label">{groups.length > 1 ? 'Board · Kolonna' : 'Kolonna'}</span>
-        <select class="select" bind:value={draft.column_id}>
-          {#each groups as g (g.board.id)}
-            {#each g.columns as c (c.id)}
-              <option value={c.id}>{groups.length > 1 ? `${g.board.title} · ${c.title}` : c.title}</option>
+      <div class="grid items-start gap-4 sm:grid-cols-[auto_1fr]">
+        <Field.Field class="w-auto">
+          <Field.Label id="xg-label">Kulur</Field.Label>
+          <ToggleGroup.Root type="single" spacing={1.5} class="h-8" aria-labelledby="xg-label" value={draft.label || 'none'} onValueChange={(v) => { if (v) draft.label = v === 'none' ? '' : v; }}>
+            <ToggleGroup.Item value="none" class="swatch border" title="Xejn" aria-label="Xejn"><XIcon /></ToggleGroup.Item>
+            {#each LABELS as l (l.id)}
+              <ToggleGroup.Item value={l.id} class="swatch" style="background: {l.color}" title={l.name} aria-label={l.name}></ToggleGroup.Item>
             {/each}
-          {/each}
-        </select>
-      </label>
-    </div>
+          </ToggleGroup.Root>
+        </Field.Field>
+        <Field.Field>
+          <Field.Label for="xg-col">{groups.length > 1 ? 'Board · Kolonna' : 'Kolonna'}</Field.Label>
+          <NativeSelect.Root id="xg-col" class="w-full" bind:value={draft.column_id}>
+            {#each groups as g (g.board.id)}
+              {#each g.columns as c (c.id)}
+                <NativeSelect.Option value={c.id}>{groups.length > 1 ? `${g.board.title} · ${c.title}` : c.title}</NativeSelect.Option>
+              {/each}
+            {/each}
+          </NativeSelect.Root>
+        </Field.Field>
+      </div>
 
-    <div class="row dates">
-      {#each [['start_date', 'Mill', 'Neħħi d-data tal-bidu'], ['due_date', 'Sa meta', 'Neħħi d-data']] as [key, text, clear]}
-        <label class="field">
-          <span class="label">{text}</span>
-          <span class="field-row">
-            <input class="input" type="date" bind:value={draft[key]} max={key === 'start_date' ? draft.due_date || undefined : undefined}
-                   min={key === 'due_date' ? draft.start_date || undefined : undefined} />
-            {#if draft[key]}<button class="btn ghost icon" type="button" aria-label={clear} title={clear} onclick={() => (draft[key] = '')}><Icon name="x" size={14} /></button>{/if}
-          </span>
-        </label>
-      {/each}
-    </div>
-
-    <div class="row money">
-      {#each [['budget', 'Budget (€)'], ['spent', 'Intefaq s’issa (€)']] as [key, text]}
-        <label class="field">
-          <span class="label">{text}</span>
-          <input class="input" inputmode="decimal" placeholder="0" bind:value={draft[key]} maxlength="12" />
-        </label>
-      {/each}
-      {#if stepsBudget > 0}
-        <p class="hint2" class:over={eurosToCents(draft.budget) != null && stepsBudget > eurosToCents(draft.budget) * 1}>
-          Steps: {moneyText(stepsBudget)} budgeted{eurosToCents(draft.budget) ? ` of ${moneyText(eurosToCents(draft.budget))}` : ''}, {moneyText(stepsSpent)} spent
-        </p>
-      {/if}
-      {#if eurosToCents(draft.budget) != null && eurosToCents(draft.spent) != null && eurosToCents(draft.spent) > eurosToCents(draft.budget)}
-        <p class="over">Spent is more than the budget.</p>
-      {/if}
-    </div>
-
-    <div class="field">
-      <span class="label">Checklist {#if itemCount}<span class="muted small">· {doneCount}/{itemCount}</span>{/if}</span>
-      <ul class="list" bind:this={listEl}>
-        {#each draft.checklist as item, i (item.id)}
-          <li>
-            <input type="checkbox" bind:checked={item.done} aria-label="Lest" />
-            <input class="input item" class:done={item.done} data-item={item.id} bind:value={item.text}
-                   maxlength={TASK_LIMITS.itemText} onkeydown={e => itemKey(e, i)} aria-label="Punt {i + 1}" />
-            <button class="btn ghost icon" type="button" aria-label="Ibdel id-dati ta’ dan il-punt" title="Dates and budget (shown in the Gantt)"
-                    aria-pressed={!!(item.start_date || item.due_date || item.budget || item.spent || datesOpen[item.id])}
-                    onclick={() => (datesOpen[item.id] = !datesOpen[item.id])}><Icon name="calendar" size={14} /></button>
-            <button class="btn ghost icon" type="button" aria-label="Neħħi l-punt" title="Neħħi" onclick={() => draft.checklist.splice(i, 1)}><Icon name="x" size={14} /></button>
-          </li>
-          {#if item.start_date || item.due_date || item.budget || item.spent || datesOpen[item.id]}
-            <li class="stepdates">
-              <input class="input" type="date" aria-label="Bidu tal-punt" bind:value={item.start_date} max={item.due_date || undefined} />
-              <span class="muted">→</span>
-              <input class="input" type="date" aria-label="Tmiem tal-punt" bind:value={item.due_date} min={item.start_date || undefined} />
-              <input class="input amount" inputmode="decimal" placeholder="Budget €" aria-label="Step budget" bind:value={item.budget} maxlength="12" />
-              <input class="input amount" inputmode="decimal" placeholder="Spent €" aria-label="Step spent" bind:value={item.spent} maxlength="12" />
-            </li>
-          {/if}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {#each [['start_date', 'Mill', 'Neħħi d-data tal-bidu'], ['due_date', 'Sa meta', 'Neħħi d-data']] as [key, text, clear]}
+          <Field.Field>
+            <Field.Label for="xg-{key}">{text}</Field.Label>
+            <div class="flex gap-1">
+              <Input id="xg-{key}" type="date" bind:value={draft[key]} max={key === 'start_date' ? draft.due_date || undefined : undefined}
+                min={key === 'due_date' ? draft.start_date || undefined : undefined} />
+              {#if draft[key]}<Button variant="ghost" size="icon" aria-label={clear} title={clear} onclick={() => (draft[key] = '')}><XIcon /></Button>{/if}
+            </div>
+          </Field.Field>
         {/each}
-        <li class="add">
-          <Icon name="plus" size={14} />
-          <input class="input item" placeholder="Żid punt (Enter)" bind:value={newItem} maxlength={TASK_LIMITS.itemText}
-                 onkeydown={e => { if (e.key === 'Enter' && !modKey(e)) { e.preventDefault(); addItem(); } }} />
-        </li>
-      </ul>
-    </div>
+      </div>
 
-    <label class="field">
-      <span class="label">Noti</span>
-      <textarea class="textarea" rows="6" bind:value={draft.notes} maxlength={TASK_LIMITS.notes} placeholder="Dettalji, numri, kuntatti…"></textarea>
-    </label>
+      <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+        {#each [['budget', 'Budget (€)'], ['spent', 'Intefaq s’issa (€)']] as [key, text]}
+          <Field.Field>
+            <Field.Label for="xg-{key}">{text}</Field.Label>
+            <Input id="xg-{key}" inputmode="decimal" placeholder="0" bind:value={draft[key]} maxlength="12" />
+          </Field.Field>
+        {/each}
+        {#if stepsBudget > 0}
+          <p class="text-muted-foreground col-span-full text-xs" class:text-destructive={eurosToCents(draft.budget) != null && stepsBudget > eurosToCents(draft.budget) * 1}>
+            Steps: {moneyText(stepsBudget)} budgeted{eurosToCents(draft.budget) ? ` of ${moneyText(eurosToCents(draft.budget))}` : ''}, {moneyText(stepsSpent)} spent
+          </p>
+        {/if}
+        {#if eurosToCents(draft.budget) != null && eurosToCents(draft.spent) != null && eurosToCents(draft.spent) > eurosToCents(draft.budget)}
+          <p class="text-destructive col-span-full text-xs font-medium">Spent is more than the budget.</p>
+        {/if}
+      </div>
+
+      <Field.Field>
+        <Field.Label>Checklist {#if itemCount}<span class="text-muted-foreground font-normal">· {doneCount}/{itemCount}</span>{/if}</Field.Label>
+        <ul class="grid gap-1" bind:this={listEl}>
+          {#each draft.checklist as item, i (item.id)}
+            <li class="flex items-center gap-2">
+              <Checkbox bind:checked={item.done} aria-label="Lest" />
+              <Input class="flex-1 {item.done ? 'text-muted-foreground line-through' : ''}" data-item={item.id} bind:value={item.text}
+                maxlength={TASK_LIMITS.itemText} onkeydown={(e) => itemKey(e, i)} aria-label="Punt {i + 1}" />
+              <Button variant="ghost" size="icon-sm" class="aria-pressed:text-primary" aria-label="Ibdel id-dati ta’ dan il-punt" title="Dates and budget (shown in the Gantt)"
+                aria-pressed={!!(item.start_date || item.due_date || item.budget || item.spent || datesOpen[item.id])}
+                onclick={() => (datesOpen[item.id] = !datesOpen[item.id])}><CalendarIcon /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label="Neħħi l-punt" title="Neħħi" onclick={() => draft.checklist.splice(i, 1)}><XIcon /></Button>
+            </li>
+            {#if item.start_date || item.due_date || item.budget || item.spent || datesOpen[item.id]}
+              <li class="flex flex-wrap items-center gap-2 pl-6">
+                <Input class="w-36" type="date" aria-label="Bidu tal-punt" bind:value={item.start_date} max={item.due_date || undefined} />
+                <span class="text-muted-foreground">→</span>
+                <Input class="w-36" type="date" aria-label="Tmiem tal-punt" bind:value={item.due_date} min={item.start_date || undefined} />
+                <Input class="w-24" inputmode="decimal" placeholder="Budget €" aria-label="Step budget" bind:value={item.budget} maxlength="12" />
+                <Input class="w-24" inputmode="decimal" placeholder="Spent €" aria-label="Step spent" bind:value={item.spent} maxlength="12" />
+              </li>
+            {/if}
+          {/each}
+          <li class="flex items-center gap-2">
+            <PlusIcon class="text-muted-foreground size-4" />
+            <Input class="flex-1" placeholder="Żid punt (Enter)" aria-label="Punt ġdid" bind:value={newItem} maxlength={TASK_LIMITS.itemText}
+              onkeydown={(e) => { if (e.key === 'Enter' && !modKey(e)) { e.preventDefault(); addItem(); } }} />
+          </li>
+        </ul>
+      </Field.Field>
+
+      <Field.Field>
+        <Field.Label for="xg-notes">Noti</Field.Label>
+        <Textarea id="xg-notes" rows={6} bind:value={draft.notes} maxlength={TASK_LIMITS.notes} placeholder="Dettalji, numri, kuntatti…" />
+      </Field.Field>
+    </Field.Group>
   </div>
 
   {#snippet footer()}
-    <button class="link danger del" type="button" onclick={remove}><Icon name="trash" size={14} /> Ħassar</button>
-    <span class="spacer"></span>
-    <button class="btn" type="button" onclick={close}>Ikkanċella</button>
-    <button class="btn primary" type="button" disabled={saving || !draft.title.trim()} onclick={() => save()}>
-      {saving ? 'Qed jissejvja…' : 'Issejvja'} <span class="hint">{keys('⌘↵')}</span>
-    </button>
+    <Button variant="ghost" class="text-destructive mr-auto" onclick={remove}><TrashIcon data-icon="inline-start" />Ħassar</Button>
+    <Button variant="outline" onclick={close}>Ikkanċella</Button>
+    <Button disabled={saving || !draft.title.trim()} onclick={() => save()}>
+      {saving ? 'Qed jissejvja…' : 'Issejvja'} <span class="text-xs opacity-70">{keys('⌘↵')}</span>
+    </Button>
   {/snippet}
 </Modal>
 
 <style>
-  .form { display: flex; flex-direction: column; gap: 16px; }
-  .row { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
-  .row.dates, .row.money { grid-template-columns: 1fr 1fr; }
-  .hint2 { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: var(--lg-muted); }
-  .hint2.over { color: var(--danger-fg); font-weight: 600; }
-  .over { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; font-weight: 600; color: var(--danger-fg); }
-  .swatches { display: flex; gap: 6px; height: 34px; align-items: center; }
-  .sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--c); padding: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
-  .sw.none { background: var(--bg-sunken); color: var(--lg-muted); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line-strong); }
-  .sw[aria-pressed="true"] { border-color: var(--lg-card); box-shadow: 0 0 0 2px var(--fg); }
-  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .list li { display: flex; align-items: center; gap: 8px; }
-  .list li > input[type="checkbox"] { accent-color: var(--lg-accent); width: 15px; height: 15px; flex-shrink: 0; }
-  .list .add { color: var(--lg-muted); padding-left: 1px; }
-  .list .stepdates { padding-left: 23px; }
-  .stepdates { flex-wrap: wrap; }
-  .stepdates .input { height: 28px; max-width: 150px; }
-  .stepdates .amount { max-width: 96px; }
-  .list button[aria-pressed="true"] { color: var(--lg-accent); }
-  .item { flex: 1; height: 30px; border-color: transparent; background: transparent; padding: 0 8px; }
-  .item:hover { border-color: var(--line); }
-  .item.done { text-decoration: line-through; color: var(--lg-muted); }
-  .grow { flex: 1; }
-  .acts { display: flex; gap: 8px; margin-top: 8px; }
-  .del { display: inline-flex; align-items: center; gap: 6px; }
-  @media (max-width: 620px) { .row, .row.dates, .row.money { grid-template-columns: 1fr; } }
+  :global([data-sc] .swatch) { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 999px !important; }
+  :global([data-sc] .swatch[data-state='on']) { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
 </style>

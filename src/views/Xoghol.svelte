@@ -4,7 +4,21 @@
   // (or Alt+arrows) to move it. The Gantt view shows the same cards on a
   // calendar (xoghol/GanttView.svelte). Kept on this computer (xoghol/local-store.js).
   import { untrack, tick } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import PenIcon from '@lucide/svelte/icons/pencil';
+  import TrashIcon from '@lucide/svelte/icons/trash-2';
   import { app, ls } from '../lib/app.svelte.js';
   import {
     board, load, addTask, moveTask, toggleItem, addColumn, deleteColumn, isTemp,
@@ -27,7 +41,6 @@
   let newBoard = $state(null);  // '' while the "+ Board" box is open
   let firstBoard = $state('');  // the empty-state name field
   let renamingBoard = $state(null);
-  let boardMenu = $state(false);
   let boardEl = $state();
   let tabsEl = $state();
   const MODE_KEY = 'banditur_xoghol_view';
@@ -212,7 +225,6 @@
     newBoard = null;
   }
   async function startRenameBoard() {
-    boardMenu = false;
     if (!current || isTemp(current.id)) return;
     renamingBoard = current.id;
     renameText = current.title;
@@ -224,7 +236,6 @@
     renamingBoard = null;
   }
   async function removeBoard() {
-    boardMenu = false;
     if (!current) return;
     const n = board.tasks.filter(t => colIds.has(t.column_id)).length;
     const what = n ? ` (${n === 1 ? 'b’kompitu wieħed' : `bil-${n} kompiti`})` : '';
@@ -238,170 +249,168 @@
     selectBoard(next.id);
     tick().then(() => tabsEl?.querySelector(`[data-board="${next.id}"]`)?.focus());
   }
-  function outside(e) { if (boardMenu && !e.target.closest('.bmenu-wrap')) boardMenu = false; }
 
   const visible = col => cardsIn(board.tasks, col.id).filter(t => !drag || t.id !== drag.task.id);
 </script>
 
-<svelte:window onclick={outside} />
-
-<div class="xg">
-  <div class="page-head head">
-    <h1>Pjana</h1>
-    {#if board.loaded && current}<span class="muted">{openCount === 1 ? '1 kompitu miftuħ' : `${openCount} kompiti miftuħa`}</span>{/if}
+<div class="xg bg-background text-foreground" data-sc>
+  <div class="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
+    <h1 class="text-xl font-semibold tracking-tight">Pjana</h1>
+    {#if board.loaded && current}<span class="text-muted-foreground text-sm">{openCount === 1 ? '1 kompitu miftuħ' : `${openCount} kompiti miftuħa`}</span>{/if}
     {#if money.count}
-      <span class="budget" class:over={money.left < 0} title="Total tal-kompiti b’ammont f’dan il-board ({money.count})">
+      <Badge variant={money.left < 0 ? 'destructive' : 'secondary'} title="Total tal-kompiti b’ammont f’dan il-board ({money.count})">
         Budget {moneyText(money.budget)} · Spent {moneyText(money.spent)} · {money.left < 0 ? 'Over' : 'Left'} {moneyText(Math.abs(money.left))}
-      </span>
+      </Badge>
     {/if}
-    <span class="spacer"></span>
+    <span class="flex-1"></span>
     {#if boards.length}
-      <div class="seg" role="group" aria-label="Veduta">
-        <button type="button" aria-pressed={mode === 'board'} onclick={() => setMode('board')}>Board</button>
-        <button type="button" aria-pressed={mode === 'gantt'} onclick={() => setMode('gantt')}>Gantt</button>
-      </div>
+      <ToggleGroup.Root type="single" variant="outline" aria-label="Veduta" value={mode} onValueChange={(v) => { if (v) setMode(v); }}>
+        <ToggleGroup.Item value="board">Board</ToggleGroup.Item>
+        <ToggleGroup.Item value="gantt">Gantt</ToggleGroup.Item>
+      </ToggleGroup.Root>
     {/if}
   </div>
 
   {#if board.loaded && boards.length}
-    <div class="boards" role="tablist" aria-label="Boards" bind:this={tabsEl}>
+    <div class="flex flex-wrap items-center gap-1 px-6 pb-3" role="tablist" aria-label="Boards" bind:this={tabsEl}>
       {#each boards as b, i (b.id)}
         {#if renamingBoard === b.id}
-          <input class="input tabrename" bind:value={renameText} maxlength={TASK_LIMITS.column} aria-label="Isem il-board"
-                 onblur={submitRenameBoard}
-                 onkeydown={e => { if (e.key === 'Enter') submitRenameBoard(); if (e.key === 'Escape') { e.stopPropagation(); renamingBoard = null; } }} />
+          <Input class="tabrename w-44" bind:value={renameText} maxlength={TASK_LIMITS.column} aria-label="Isem il-board"
+            onblur={submitRenameBoard}
+            onkeydown={(e) => { if (e.key === 'Enter') submitRenameBoard(); if (e.key === 'Escape') { e.stopPropagation(); renamingBoard = null; } }} />
         {:else}
-          <button type="button" role="tab" class="btab" data-board={b.id} aria-selected={b.id === board.boardId}
-                  tabindex={b.id === board.boardId ? 0 : -1}
-                  onclick={() => selectBoard(b.id)} ondblclick={() => { selectBoard(b.id); startRenameBoard(); }}
-                  onkeydown={e => tabKey(e, i)}>{b.title}<span class="bcount">{openIn(b)}</span></button>
+          <Button variant={b.id === board.boardId ? 'secondary' : 'ghost'} class="max-w-56" role="tab" data-board={b.id} aria-selected={b.id === board.boardId}
+            tabindex={b.id === board.boardId ? 0 : -1}
+            onclick={() => selectBoard(b.id)} ondblclick={() => { selectBoard(b.id); startRenameBoard(); }}
+            onkeydown={(e) => tabKey(e, i)}><span class="truncate">{b.title}</span><span class="text-muted-foreground text-xs">{openIn(b)}</span></Button>
         {/if}
         {#if b.id === board.boardId && renamingBoard !== b.id}
-          <span class="bmenu-wrap">
-            <button class="btn ghost icon sm" type="button" aria-label="Għażliet tal-board" title="Għażliet tal-board"
-                    aria-haspopup="menu" aria-expanded={boardMenu} disabled={isTemp(b.id)} onclick={() => (boardMenu = !boardMenu)}><Icon name="chevron" size={13} /></button>
-            {#if boardMenu}
-              <div class="bmenu" role="menu" tabindex="-1" onkeydown={e => { if (e.key === 'Escape') { e.stopPropagation(); boardMenu = false; } }}>
-                <button role="menuitem" type="button" onclick={startRenameBoard}><Icon name="pen" size={14} /> Ibdel l-isem</button>
-                <button role="menuitem" type="button" disabled={i === 0} onclick={() => { boardMenu = false; shift('board', b.id, -1); }}><Icon name="chevronLeft" size={14} /> Ċaqlaq lejn ix-xellug</button>
-                <button role="menuitem" type="button" disabled={i === boards.length - 1} onclick={() => { boardMenu = false; shift('board', b.id, 1); }}><Icon name="chevronRight" size={14} /> Ċaqlaq lejn il-lemin</button>
-                <button role="menuitem" type="button" class="danger" onclick={removeBoard}><Icon name="trash" size={14} /> Ħassar il-board</button>
-              </div>
-            {/if}
-          </span>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger disabled={isTemp(b.id)}>
+              {#snippet child({ props })}
+                <Button {...props} variant="ghost" size="icon-sm" aria-label="Għażliet tal-board" title="Għażliet tal-board"><ChevronDownIcon /></Button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <!-- Focus stays where the action put it (the rename box), not back on the trigger. -->
+            <DropdownMenu.Content align="start" class="w-56" portalProps={{ to: '#sc-portal' }} onCloseAutoFocus={(e) => e.preventDefault()}>
+              <DropdownMenu.Item onSelect={startRenameBoard}><PenIcon />Ibdel l-isem</DropdownMenu.Item>
+              <DropdownMenu.Item disabled={i === 0} onSelect={() => shift('board', b.id, -1)}><ChevronLeftIcon />Ċaqlaq lejn ix-xellug</DropdownMenu.Item>
+              <DropdownMenu.Item disabled={i === boards.length - 1} onSelect={() => shift('board', b.id, 1)}><ChevronRightIcon />Ċaqlaq lejn il-lemin</DropdownMenu.Item>
+              <DropdownMenu.Separator />
+              <DropdownMenu.Item variant="destructive" onSelect={removeBoard}><TrashIcon />Ħassar il-board</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
         {/if}
       {/each}
       {#if boards.length < TASK_LIMITS.boards}
         {#if newBoard !== null}
-          <input class="input newboard" placeholder="Isem il-board" bind:value={newBoard} maxlength={TASK_LIMITS.column}
-                 onblur={submitBoard}
-                 onkeydown={e => { if (e.key === 'Enter') submitBoard(); if (e.key === 'Escape') { e.stopPropagation(); newBoard = null; } }} />
+          <Input class="newboard w-44" placeholder="Isem il-board" bind:value={newBoard} maxlength={TASK_LIMITS.column}
+            onblur={submitBoard}
+            onkeydown={(e) => { if (e.key === 'Enter') submitBoard(); if (e.key === 'Escape') { e.stopPropagation(); newBoard = null; } }} />
         {:else}
-          <button class="addtab" type="button" aria-label="Board ġdid" title="Board ġdid" onclick={startBoard}><Icon name="plus" size={13} /></button>
+          <Button variant="outline" size="icon-sm" class="border-dashed" aria-label="Board ġdid" title="Board ġdid" onclick={startBoard}><PlusIcon /></Button>
         {/if}
       {/if}
     </div>
   {/if}
 
   {#if board.error && !board.loaded}
-    <div class="pad">
-      <div class="notice danger" role="alert">
-        <div>{board.error}</div>
-        <button class="link" type="button" onclick={() => load(app.profileId)}>Erġa’ pprova</button>
-      </div>
+    <div class="px-6">
+      <Alert.Root variant="destructive"><Alert.Description class="flex items-center gap-3"><span>{board.error}</span><Button variant="link" class="h-auto px-0" onclick={() => load(app.profileId)}>Erġa’ pprova</Button></Alert.Description></Alert.Root>
     </div>
   {:else if !board.loaded}
-    <div class="empty"><p class="muted">Qed jitgħabba…</p></div>
+    <Empty.Root><Empty.Header><Empty.Description>Qed jitgħabba…</Empty.Description></Empty.Header></Empty.Root>
   {:else if !boards.length}
-    <div class="first">
-      <div class="card firstcard">
-        <h2>L-ewwel board</h2>
-        <p class="muted">Agħmel board għal kull tip ta’ xogħol — per eżempju <strong>Videos</strong> jew <strong>Elementi</strong>.
-          Kull board jibda b’kolonni Biex isir, Għaddej u Lest, u jinqasam ma’ kulħadd fuq dan il-profil.</p>
-        <form class="field-row" onsubmit={e => { e.preventDefault(); if (firstBoard.trim()) { addBoard(firstBoard); firstBoard = ''; } }}>
-          <input class="input" placeholder="Isem il-board" bind:value={firstBoard} maxlength={TASK_LIMITS.column} aria-label="Isem il-board" />
-          <button class="btn primary" type="submit" disabled={!firstBoard.trim()}>Oħloq</button>
-        </form>
-      </div>
+    <div class="grid flex-1 place-items-start justify-center p-6 pt-12">
+      <Card.Root class="w-[460px] max-w-full">
+        <Card.Header>
+          <Card.Title>L-ewwel board</Card.Title>
+          <Card.Description>Agħmel board għal kull tip ta’ xogħol — per eżempju <strong>Videos</strong> jew <strong>Elementi</strong>.
+            Kull board jibda b’kolonni Biex isir, Għaddej u Lest, u jinqasam ma’ kulħadd fuq dan il-profil.</Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); if (firstBoard.trim()) { addBoard(firstBoard); firstBoard = ''; } }}>
+            <Input placeholder="Isem il-board" bind:value={firstBoard} maxlength={TASK_LIMITS.column} aria-label="Isem il-board" />
+            <Button type="submit" disabled={!firstBoard.trim()}>Oħloq</Button>
+          </form>
+        </Card.Content>
+      </Card.Root>
     </div>
   {:else if current && isTemp(current.id)}
-    <div class="empty"><p class="muted">Qed jinħoloq il-board…</p></div>
+    <Empty.Root><Empty.Header><Empty.Description>Qed jinħoloq il-board…</Empty.Description></Empty.Header></Empty.Root>
   {:else if mode === 'gantt'}
-    <GanttView {columns} {lastId} {today} title={current?.title} onopen={t => (editing = t)} />
-    <p class="foot muted small">Kaxkar il-bar biex iċċaqlaq · it-truf biex tibdel id-dati</p>
+    <GanttView {columns} {lastId} {today} title={current?.title} onopen={(t) => (editing = t)} />
+    <p class="text-muted-foreground shrink-0 px-6 pb-3 text-xs">Kaxkar il-bar biex iċċaqlaq · it-truf biex tibdel id-dati</p>
   {:else}
-    <div class="board" bind:this={boardEl}>
+    <div class="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden px-6 pt-1 pb-4" bind:this={boardEl}>
       {#each columns as col (col.id)}
         {@const list = visible(col)}
         {@const total = cardsIn(board.tasks, col.id).length}
-        <section class="col" data-col={col.id} aria-label={col.title} class:target={drag?.colId === col.id}>
-          <header>
+        <section class="group/col bg-muted/60 flex max-h-full w-[292px] shrink-0 flex-col rounded-xl border {drag?.colId === col.id ? 'border-ring' : ''}" data-col={col.id} aria-label={col.title}>
+          <header class="flex min-h-11 items-center gap-1.5 py-2 pr-2 pl-3">
             {#if renaming === col.id}
-              <input class="input rename" bind:value={renameText} maxlength={TASK_LIMITS.column} aria-label="Isem il-kolonna"
-                     onblur={submitRename}
-                     onkeydown={e => { if (e.key === 'Enter') submitRename(); if (e.key === 'Escape') { e.stopPropagation(); renaming = null; } }} />
+              <Input class="rename bg-background flex-1" bind:value={renameText} maxlength={TASK_LIMITS.column} aria-label="Isem il-kolonna"
+                onblur={submitRename}
+                onkeydown={(e) => { if (e.key === 'Enter') submitRename(); if (e.key === 'Escape') { e.stopPropagation(); renaming = null; } }} />
             {:else}
-              <button class="ctitle" type="button" title="Ibdel l-isem" onclick={() => startRename(col)}>{col.title}</button>
-              <span class="count">{total}</span>
-              <span class="spacer"></span>
-              <span class="tools">
-                <button class="btn ghost icon sm" type="button" aria-label="Ċaqlaq lejn ix-xellug" title="Ċaqlaq lejn ix-xellug"
-                        disabled={col.id === columns[0].id} onclick={() => shift('column', col.id, -1)}><Icon name="chevronLeft" size={14} /></button>
-                <button class="btn ghost icon sm" type="button" aria-label="Ċaqlaq lejn il-lemin" title="Ċaqlaq lejn il-lemin"
-                        disabled={col.id === lastId} onclick={() => shift('column', col.id, 1)}><Icon name="chevronRight" size={14} /></button>
-                <button class="btn ghost icon sm" type="button" aria-label="Ħassar il-kolonna"
-                        title={total ? 'Ċaqlaq jew ħassar il-kompiti l-ewwel' : columns.length < 2 ? 'Board irid ikollu mill-inqas kolonna waħda' : 'Ħassar il-kolonna'}
-                        disabled={!!total || columns.length < 2} onclick={() => removeColumn(col)}><Icon name="trash" size={14} /></button>
+              <Button variant="ghost" size="sm" class="-ml-2 min-w-0 cursor-text font-semibold" title="Ibdel l-isem" onclick={() => startRename(col)}><span class="truncate">{col.title}</span></Button>
+              <span class="text-muted-foreground text-xs">{total}</span>
+              <span class="flex-1"></span>
+              <span class="flex opacity-0 transition-opacity group-focus-within/col:opacity-100 group-hover/col:opacity-100">
+                <Button variant="ghost" size="icon-xs" aria-label="Ċaqlaq lejn ix-xellug" title="Ċaqlaq lejn ix-xellug" disabled={col.id === columns[0].id} onclick={() => shift('column', col.id, -1)}><ChevronLeftIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label="Ċaqlaq lejn il-lemin" title="Ċaqlaq lejn il-lemin" disabled={col.id === lastId} onclick={() => shift('column', col.id, 1)}><ChevronRightIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label="Ħassar il-kolonna"
+                  title={total ? 'Ċaqlaq jew ħassar il-kompiti l-ewwel' : columns.length < 2 ? 'Board irid ikollu mill-inqas kolonna waħda' : 'Ħassar il-kolonna'}
+                  disabled={!!total || columns.length < 2} onclick={() => removeColumn(col)}><TrashIcon /></Button>
               </span>
             {/if}
           </header>
 
-          <div class="cards">
+          <div class="cards flex min-h-6 flex-1 flex-col gap-2 overflow-y-auto px-2 pt-0.5 pb-2">
             {#each list as task, i (task.id)}
-              {#if drag?.colId === col.id && drag.index === i}<div class="drop" style="height: {drag.h}px"></div>{/if}
+              {#if drag?.colId === col.id && drag.index === i}<div class="border-primary bg-primary/10 shrink-0 rounded-xl border-2 border-dashed" style="height: {drag.h}px"></div>{/if}
               <TaskCard {task} {today} finished={col.id === lastId && columns.length > 1} temp={isTemp(task.id)}
-                        ondown={down} onopen={open} ontoggle={toggleItem} onkey={cardKey} />
+                ondown={down} onopen={open} ontoggle={toggleItem} onkey={cardKey} />
             {/each}
-            {#if drag?.colId === col.id && drag.index >= list.length}<div class="drop" style="height: {drag.h}px"></div>{/if}
+            {#if drag?.colId === col.id && drag.index >= list.length}<div class="border-primary bg-primary/10 shrink-0 rounded-xl border-2 border-dashed" style="height: {drag.h}px"></div>{/if}
             {#if !list.length && !(drag?.colId === col.id) && adding !== col.id}
-              {#if col.id === lastId && columns.length > 1}<p class="dropHint">Kaxkar hawn il-kompiti lesti</p>
-              {:else}<p class="none">M’hemm xejn hawn.</p>{/if}
+              {#if col.id === lastId && columns.length > 1}<p class="text-muted-foreground rounded-lg border border-dashed px-2.5 py-3.5 text-center text-xs">Kaxkar hawn il-kompiti lesti</p>
+              {:else}<p class="text-muted-foreground px-1 text-xs">M’hemm xejn hawn.</p>{/if}
             {/if}
           </div>
 
           {#if adding === col.id}
-            <div class="quick">
-              <textarea class="textarea" rows="2" placeholder="X’hemm bżonn isir? (Enter)" bind:value={addText}
-                        maxlength={TASK_LIMITS.title} onkeydown={addKey}></textarea>
-              <div class="field-row">
-                <button class="btn primary sm" type="button" onclick={() => submitAdd(true)}>Żid</button>
-                <button class="btn ghost sm" type="button" onclick={() => (adding = null)}>Agħlaq</button>
+            <div class="quick flex flex-col gap-2 px-2 pb-2">
+              <Textarea class="bg-background" rows={2} placeholder="X’hemm bżonn isir? (Enter)" bind:value={addText} maxlength={TASK_LIMITS.title} onkeydown={addKey} />
+              <div class="flex gap-2">
+                <Button size="sm" onclick={() => submitAdd(true)}>Żid</Button>
+                <Button variant="ghost" size="sm" onclick={() => (adding = null)}>Agħlaq</Button>
               </div>
             </div>
           {:else}
-            <button class="addbtn" type="button" disabled={isTemp(col.id)} onclick={() => startAdd(col.id)}><Icon name="plus" size={14} /> Żid kompitu</button>
+            <Button variant="ghost" size="sm" class="text-muted-foreground mx-2 mb-2 justify-start" disabled={isTemp(col.id)} onclick={() => startAdd(col.id)}><PlusIcon data-icon="inline-start" />Żid kompitu</Button>
           {/if}
         </section>
       {/each}
 
       {#if columns.length < TASK_LIMITS.columns}
-        <div class="newcol">
+        <div class="newcol shrink-0">
           {#if newColumn !== null}
-            <input class="input" placeholder="Isem il-kolonna" bind:value={newColumn} maxlength={TASK_LIMITS.column}
-                   onblur={submitColumn}
-                   onkeydown={e => { if (e.key === 'Enter') submitColumn(); if (e.key === 'Escape') { e.stopPropagation(); newColumn = null; } }} />
+            <Input class="w-56" placeholder="Isem il-kolonna" bind:value={newColumn} maxlength={TASK_LIMITS.column}
+              onblur={submitColumn}
+              onkeydown={(e) => { if (e.key === 'Enter') submitColumn(); if (e.key === 'Escape') { e.stopPropagation(); newColumn = null; } }} />
           {:else}
-            <button class="addbtn colbtn" type="button" onclick={startColumn}><Icon name="plus" size={14} /> Kolonna</button>
+            <Button variant="outline" class="border-dashed" onclick={startColumn}><PlusIcon data-icon="inline-start" />Kolonna</Button>
           {/if}
         </div>
       {/if}
     </div>
-    <p class="foot muted small">Ikklikkja biex teditja · kaxkar biex iċċaqlaq · ⌥ + vleġeġ bit-tastiera</p>
+    <p class="text-muted-foreground shrink-0 px-6 pb-3 text-xs">Ikklikkja biex teditja · kaxkar biex iċċaqlaq · ⌥ + vleġeġ bit-tastiera</p>
   {/if}
 </div>
 
 {#if drag}
-  <div class="drag-ghost" style="left: {drag.x - drag.offX}px; top: {drag.y - drag.offY}px; width: {drag.w}px">
+  <div class="drag-ghost" data-sc style="left: {drag.x - drag.offX}px; top: {drag.y - drag.offY}px; width: {drag.w}px">
     <TaskCard task={drag.task} {today} />
   </div>
 {/if}
@@ -412,71 +421,6 @@
 
 <style>
   .xg { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .head { padding: 18px 24px 12px; }
-  .budget { font-size: 12px; font-weight: 600; color: var(--fg-2); background: var(--bg-sunken); border-radius: 6px; padding: 3px 8px; }
-  .budget.over { background: var(--danger-bg); color: var(--danger-fg); }
-  .pad { padding: 0 24px; }
-  .boards { display: flex; align-items: center; gap: 2px; padding: 0 24px 10px; flex-wrap: wrap; }
-  .btab {
-    border: 0; background: transparent; color: var(--fg-2); padding: 6px 11px; border-radius: 7px;
-    font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .btab:hover { background: var(--hover); color: var(--fg); }
-  .btab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-fg); }
-  .tabrename, .newboard { height: 30px; width: 180px; font-weight: 600; }
-  .addtab { display: inline-flex; align-items: center; gap: 5px; border: 1px dashed var(--line-strong); background: transparent; color: var(--lg-muted); padding: 5px 10px; border-radius: 7px; margin-left: 6px; font-weight: 600; }
-  .addtab:hover { color: var(--fg); background: var(--hover); }
-  .bmenu-wrap { position: relative; display: flex; flex: none; margin-right: 4px; }
-  .bmenu-wrap > .btn { width: 24px; height: 24px; min-width: 24px; }
-  .bmenu {
-    position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 210px;
-    background: var(--lg-card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop);
-    padding: 5px; display: flex; flex-direction: column;
-  }
-  .bmenu button { display: flex; align-items: center; gap: 9px; border: 0; background: none; color: var(--fg); padding: 8px 10px; border-radius: 7px; text-align: left; }
-  .bmenu button:hover:not(:disabled) { background: var(--accent-soft); }
-  .bmenu button:disabled { opacity: .45; }
-  .bmenu .danger { color: var(--danger-fg); }
-  .first { flex: 1; display: grid; place-items: start center; padding: 48px 24px; }
-  .firstcard { max-width: 460px; padding: 22px 24px; display: flex; flex-direction: column; gap: 10px; }
-  .firstcard h2 { margin: 0; }
-  .firstcard p { margin: 0 0 4px; line-height: 1.5; }
-  .firstcard .input { flex: 1; }
-  .empty { flex: 1; }
-  .board {
-    flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 14px;
-    padding: 4px 24px 24px; overflow-x: auto; overflow-y: hidden;
-  }
-  .col {
-    flex: 0 0 292px; max-height: 100%; display: flex; flex-direction: column;
-    background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 12px;
-    transition: border-color .12s;
-  }
-  .col.target { border-color: var(--accent-soft-2); }
-  .col header { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px 12px; min-height: 44px; }
-  .ctitle { border: 0; background: none; padding: 2px 4px; margin-left: -4px; border-radius: 5px; font-weight: 700; font-size: 13.5px; color: var(--fg); text-align: left; cursor: text; }
-  .ctitle:hover { background: var(--hover); }
-  .count { font-size: 12px; color: var(--lg-muted); font-weight: 600; }
-  .tools { display: flex; opacity: 0; transition: opacity .12s; }
-  .col header:hover .tools, .col header:focus-within .tools { opacity: 1; }
-  .tools .btn { width: 26px; height: 26px; }
-  .rename { height: 30px; flex: 1; font-weight: 600; }
-  .cards { flex: 1; min-height: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 8px; }
-  .drop { flex-shrink: 0; border-radius: 10px; border: 2px dashed var(--lg-accent); background: var(--accent-soft); opacity: .7; }
-  .none { margin: 2px 4px 6px; font-size: 12px; color: var(--lg-muted); }
-  .quick { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; }
-  .quick .textarea { font-size: 13px; }
-  .addbtn {
-    display: flex; align-items: center; gap: 6px; margin: 0 8px 8px; padding: 7px 8px; border: 0; border-radius: 8px;
-    background: transparent; color: var(--lg-muted); font-weight: 600; text-align: left;
-  }
-  .addbtn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
-  .newcol { flex: 0 0 auto; }
-  .newcol .addbtn { margin: 0; height: 44px; padding: 0 14px; background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 12px; }
-  .newcol .input { height: 44px; width: 220px; }
-  .dropHint { margin: 2px 0 6px; padding: 14px 10px; font-size: 12px; text-align: center; color: var(--lg-muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
-  .foot { margin: 0; padding: 0 24px 12px; flex-shrink: 0; }
-  .bcount { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--lg-muted); }
   .drag-ghost { position: fixed; z-index: 90; pointer-events: none; transform: rotate(2deg); filter: drop-shadow(0 10px 22px rgba(16, 24, 40, .22)); }
   :global(body.xg-dragging), :global(body.xg-dragging *) { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 </style>

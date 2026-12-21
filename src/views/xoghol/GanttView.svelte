@@ -5,7 +5,12 @@
   // without dates gives the card a week from that day. Exports PNG or PDF.
   // The maths lives in gantt-model.js; the export in gantt-export.js.
   import { tick, untrack } from 'svelte';
-  import Icon from '../../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Toggle } from '$lib/components/ui/toggle/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import DownloadIcon from '@lucide/svelte/icons/download';
   import { ls, toast } from '../../lib/app.svelte.js';
   import { invoke, saveDialog, baseName } from '../../lib/tauri.js';
   import { board, setDates, setStepDates, addTask, addStep, isTemp } from './board.svelte.js';
@@ -165,28 +170,24 @@
   }
 </script>
 
-<div class="gbar">
-  <div class="seg" role="group" aria-label="Skala">
-    {#each Object.values(SCALES) as s (s.id)}
-      <button type="button" aria-pressed={scale === s.id} onclick={() => setScale(s.id)}>{s.name}</button>
-    {/each}
-  </div>
-  <button class="btn sm" type="button" onclick={toToday}>Illum</button>
-  <span class="spacer"></span>
+<div class="flex flex-wrap items-center gap-2 px-6 pb-3">
+  <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label="Skala" value={scale} onValueChange={(v) => { if (v) setScale(v); }}>
+    {#each Object.values(SCALES) as s (s.id)}<ToggleGroup.Item value={s.id}>{s.name}</ToggleGroup.Item>{/each}
+  </ToggleGroup.Root>
+  <Button variant="outline" size="sm" onclick={toToday}>Illum</Button>
+  <span class="flex-1"></span>
   {#if stepCount}
-    <button class="btn sm" type="button" aria-pressed={showSteps} onclick={toggleSteps} title="Show or hide the dated steps under each card">
-      Steps ({stepCount})
-    </button>
+    <Toggle variant="outline" size="sm" pressed={showSteps} onPressedChange={toggleSteps} title="Show or hide the dated steps under each card">Steps ({stepCount})</Toggle>
   {/if}
   {#if rows.undated}
-    <span class="muted small">{rows.undated === 1 ? '1 kompitu' : `${rows.undated} kompiti`} bla dati — ikklikkja r-ringiela biex tpoġġih</span>
+    <span class="text-muted-foreground text-xs">{rows.undated === 1 ? '1 kompitu' : `${rows.undated} kompiti`} bla dati — ikklikkja r-ringiela biex tpoġġih</span>
   {/if}
-  <button class="btn sm" type="button" disabled={busy || !rows.dated} onclick={() => exportAs('png')}><Icon name="download" size={14} /> PNG</button>
-  <button class="btn sm" type="button" disabled={busy || !rows.dated} onclick={() => exportAs('pdf')}><Icon name="download" size={14} /> PDF</button>
+  <Button variant="outline" size="sm" disabled={busy || !rows.dated} onclick={() => exportAs('png')}><DownloadIcon data-icon="inline-start" />PNG</Button>
+  <Button variant="outline" size="sm" disabled={busy || !rows.dated} onclick={() => exportAs('pdf')}><DownloadIcon data-icon="inline-start" />PDF</Button>
 </div>
 
 {#if !columns.length}
-  <div class="none"><p class="muted">M’hemm l-ebda kolonna f’dan il-board.</p></div>
+  <div class="none"><p class="text-muted-foreground text-sm">M’hemm l-ebda kolonna f’dan il-board.</p></div>
 {:else}
   <div class="gantt" bind:this={scroller} bind:clientWidth={viewW}>
     <div class="sheet" style="width: {LABEL + width}px; --label: {LABEL}px">
@@ -211,10 +212,10 @@
           {@const gt = budgetTotals(g.tasks)}
           <div class="group"><span class="ghead">{g.column.title} <em>{g.tasks.length}</em>{#if gt.count} <em class="gm" class:over={gt.left < 0}>{moneyText(gt.spent)} / {moneyText(gt.budget)}</em>{/if}
             {#if addingCol === g.column.id}
-              <input class="input addbox" placeholder="Isem il-kompitu (Enter)" bind:value={addText} maxlength="200" use:focusNode
+              <Input class="addbox" placeholder="Isem il-kompitu (Enter)" bind:value={addText} maxlength="200" {@attach focusNode}
                      onkeydown={e => submitAdd(e, 'card', g.column.id)} onblur={() => { if (!addText.trim()) addingCol = null; }} />
             {:else}
-              <button class="addbtn" type="button" onclick={() => openCard(g.column.id)}><Icon name="plus" size={12} /> Kompitu</button>
+              <button class="addbtn" type="button" onclick={() => openCard(g.column.id)}><PlusIcon class="size-3" /> Kompitu</button>
             {/if}
           </span></div>
           {#each g.tasks as task (task.id)}
@@ -229,7 +230,7 @@
                 {#if color}<i style="background: {color}"></i>{/if}<span>{task.title}</span>
                 {#if money}<b class="amt" class:over={money.tone === 'over'} title={money.text}>{money.text}</b>{/if}
               </button>
-              <button class="stepadd" type="button" title="Add a step" aria-label="Add a step to “{task.title}”" disabled={isTemp(task.id)} onclick={() => openStep(task)}><Icon name="plus" size={12} /></button>
+              <button class="stepadd" type="button" title="Add a step" aria-label="Add a step to “{task.title}”" disabled={isTemp(task.id)} onclick={() => openStep(task)}><PlusIcon class="size-3" /></button>
               <div class="track" style="width: {width}px">
                 {#if bar}
                   {@const info = datesInfo(t.start_date, t.due_date, today, finished)}
@@ -280,14 +281,14 @@
             {#if addingStep === task.id}
               <div class="row sub adding">
                 <div class="label"><span>↳</span>
-                  <input class="input addbox" placeholder="New step (Enter)" bind:value={addText} maxlength="200" use:focusNode
+                  <Input class="addbox" placeholder="New step (Enter)" bind:value={addText} maxlength="200" {@attach focusNode}
                          onkeydown={e => submitAdd(e, 'step', task.id, task)} onblur={() => { if (!addText.trim()) addingStep = null; }} />
                 </div>
                 <div class="track" style="width: {width}px"></div>
               </div>
             {/if}
           {/each}
-          {#if !g.tasks.length}<div class="row sub empty"><span class="emptylabel">L-ebda kompitu hawn.</span><span class="emptyfill"></span></div>{/if}
+          {#if !g.tasks.length}<div class="row sub gempty"><span class="emptylabel">L-ebda kompitu hawn.</span><span class="emptyfill"></span></div>{/if}
         {/each}
       </div>
     </div>
@@ -295,57 +296,55 @@
 {/if}
 
 <style>
-  .gbar { display: flex; align-items: center; gap: 8px; padding: 0 24px 10px; flex-wrap: wrap; }
-  .gbar .seg > button { padding: 4px 12px; }
   .none { flex: 1; padding: 24px; }
   .gantt {
     --gantt-bar: #7A7064;
     flex: 1; min-height: 0; overflow: auto; margin: 0 24px 24px;
-    border: 1px solid var(--line-soft); border-radius: 12px; background: var(--lg-card);
+    border: 1px solid var(--border); border-radius: 12px; background: var(--card);
   }
   .sheet { position: relative; min-height: 100%; }
-  .axis { position: sticky; top: 0; z-index: 5; display: flex; height: 46px; background: var(--lg-card); border-bottom: 1px solid var(--line); }
+  .axis { position: sticky; top: 0; z-index: 5; display: flex; height: 46px; background: var(--card); border-bottom: 1px solid var(--border); }
   .corner {
-    position: sticky; left: 0; z-index: 6; flex: none; width: var(--label); background: var(--lg-card);
-    border-right: 1px solid var(--line); display: flex; align-items: flex-end; padding: 0 12px 7px;
-    font-size: 11px; font-weight: 700; color: var(--lg-muted); text-transform: uppercase; letter-spacing: .04em;
+    position: sticky; left: 0; z-index: 6; flex: none; width: var(--label); background: var(--card);
+    border-right: 1px solid var(--border); display: flex; align-items: flex-end; padding: 0 12px 7px;
+    font-size: 11px; font-weight: 700; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: .04em;
   }
   .scale { position: relative; flex: none; }
   .month {
     position: absolute; top: 0; height: 24px; line-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 600;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--border); color: var(--foreground);
   }
-  .day { position: absolute; top: 26px; padding-left: 4px; font-size: 11px; color: var(--lg-muted); }
+  .day { position: absolute; top: 26px; padding-left: 4px; font-size: 11px; color: var(--muted-foreground); }
   .tmark {
     position: absolute; top: 26px; transform: translateX(-50%); font-size: 10px; font-weight: 700;
-    background: var(--danger); color: #fff; border-radius: 4px; padding: 1px 5px;
+    background: var(--destructive); color: #fff; border-radius: 4px; padding: 1px 5px;
   }
   .body { position: relative; }
   .grid { position: absolute; top: 0; bottom: 0; left: var(--label); pointer-events: none; z-index: 0; }
-  .weekend { position: absolute; top: 0; bottom: 0; background: var(--bg-sunken); opacity: .7; }
-  .line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-soft); }
-  .month-line { background: var(--line); }
-  .today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger); opacity: .8; }
+  .weekend { position: absolute; top: 0; bottom: 0; background: var(--muted); opacity: .7; }
+  .line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .month-line { background: var(--border); }
+  .today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--destructive); opacity: .8; }
 
   .group {
     position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; height: 30px;
-    background: color-mix(in srgb, var(--bg-sunken) 85%, transparent); border-bottom: 1px solid var(--line-soft);
+    background: color-mix(in srgb, var(--muted) 85%, transparent); border-bottom: 1px solid var(--border);
   }
   .group span {
     position: sticky; left: 0; padding-left: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .04em; color: var(--fg-2); white-space: nowrap;
+    letter-spacing: .04em; color: var(--muted-foreground); white-space: nowrap;
   }
-  .group em { margin-left: 6px; font-style: normal; color: var(--lg-muted); font-weight: 600; }
-  .row { position: relative; display: flex; height: 36px; border-bottom: 1px solid var(--line-soft); }
+  .group em { margin-left: 6px; font-style: normal; color: var(--muted-foreground); font-weight: 600; }
+  .row { position: relative; display: flex; height: 36px; border-bottom: 1px solid var(--border); }
   .label {
     position: sticky; left: 0; z-index: 3; flex: none; width: var(--label); display: flex; align-items: center; gap: 8px;
-    border: 0; border-right: 1px solid var(--line); background: var(--lg-card); color: var(--fg); padding: 0 12px;
+    border: 0; border-right: 1px solid var(--border); background: var(--card); color: var(--foreground); padding: 0 12px;
     text-align: left; font-size: 13px; min-width: 0;
   }
   .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .label i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
-  .label:hover { background: var(--hover); }
-  .row.finished .label span { color: var(--lg-muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+  .label:hover { background: var(--accent); }
+  .row.finished .label span { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: var(--ring); }
   .track { position: relative; flex: none; z-index: 1; }
   .row.active { z-index: 4; }
   .bar {
@@ -353,44 +352,44 @@
     border-radius: 6px; background: var(--c); color: #fff; font-size: 11.5px; font-weight: 600; cursor: grab;
     box-shadow: 0 1px 2px rgba(16, 24, 40, .18); touch-action: none; min-width: 6px;
   }
-  .bar:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+  .bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .bar.dragging { cursor: grabbing; box-shadow: 0 6px 16px rgba(16, 24, 40, .25); z-index: 2; }
   .row.finished .bar { opacity: .45; }
   .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 0 2px; pointer-events: none; }
   .bar.narrow .txt { visibility: hidden; }
   .h { flex: none; align-self: stretch; width: 7px; cursor: ew-resize; border-radius: 6px; }
   .bar:hover .h { background: rgba(255, 255, 255, .28); }
-  .after { position: absolute; top: 0; height: 36px; line-height: 36px; font-size: 12px; color: var(--lg-muted); white-space: nowrap; pointer-events: none; }
+  .after { position: absolute; top: 0; height: 36px; line-height: 36px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; pointer-events: none; }
   .group { justify-content: flex-start; }
   .ghead { display: inline-flex; align-items: center; gap: 6px; }
-  .addbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--line-strong); background: var(--lg-card); color: var(--fg-2); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; }
-  .addbtn:hover { background: var(--hover); }
-  .addbox { height: 24px; width: 220px; font-size: 12px; }
+  .addbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--ring); background: var(--card); color: var(--muted-foreground); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; }
+  .addbtn:hover { background: var(--accent); }
+  .row :global(.addbox), .ghead :global(.addbox) { height: 24px; width: 220px; font-size: 12px; }
   .row.adding .label { gap: 4px; }
-  .row.adding .addbox { flex: 1; width: auto; }
-  .stepadd { position: absolute; left: calc(var(--label) - 26px); top: 9px; z-index: 4; width: 18px; height: 18px; display: none; place-items: center; border: 0; border-radius: 4px; background: var(--bg-sunken); color: var(--fg-2); padding: 0; }
+  .row.adding :global(.addbox) { flex: 1; width: auto; }
+  .stepadd { position: absolute; left: calc(var(--label) - 26px); top: 9px; z-index: 4; width: 18px; height: 18px; display: none; place-items: center; border: 0; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); padding: 0; }
   .row:hover .stepadd, .stepadd:focus-visible { display: grid; }
   .row:not(.sub):hover .amt { visibility: hidden; }
-  .amt { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; color: var(--lg-muted); }
-  .amt.over, .gm.over { color: var(--danger-fg); }
-  .gm { color: var(--fg-2); }
-  .row.sub { height: 26px; background: color-mix(in srgb, var(--bg-sunken) 35%, transparent); }
-  .row.sub .label { font-size: 12px; color: var(--fg-2); padding-left: 24px; background: var(--lg-card); }
-  .struck { text-decoration: line-through; color: var(--lg-muted); }
+  .amt { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; color: var(--muted-foreground); }
+  .amt.over, .gm.over { color: var(--destructive); }
+  .gm { color: var(--muted-foreground); }
+  .row.sub { height: 26px; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+  .row.sub .label { font-size: 12px; color: var(--muted-foreground); padding-left: 24px; background: var(--card); }
+  .struck { text-decoration: line-through; color: var(--muted-foreground); }
   .bar.step { top: 7px; height: 12px; border-radius: 4px; opacity: .8; background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 4px, transparent 4px 8px); }
   .bar.step.done { opacity: .4; background-image: none; }
   .row.sub .after { height: 26px; line-height: 26px; font-size: 11.5px; }
   .tip {
     position: absolute; top: -2px; transform: translateY(-100%); z-index: 4; white-space: nowrap; pointer-events: none;
-    background: var(--fg); color: var(--lg-card); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
+    background: var(--foreground); color: var(--card); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
   }
   .row:first-of-type .tip { transform: none; top: 31px; }
-  .row.empty { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); position: relative; z-index: 2; background: var(--lg-card); }
-  .emptylabel { position: sticky; left: 0; z-index: 3; padding-left: 24px; line-height: 26px; font-size: 12px; color: var(--lg-muted); background: var(--lg-card); border-right: 1px solid var(--line); }
-  .emptyfill { background: var(--lg-card); }
-  .chip { position: absolute; top: 7px; height: 22px; z-index: 2; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 6px; background: var(--lg-card); color: var(--fg-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-  .chip:hover:not(:disabled) { border-color: var(--lg-accent); color: var(--accent-fg); background: var(--accent-soft); }
+  .row.gempty { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); position: relative; z-index: 2; background: var(--card); }
+  .emptylabel { position: sticky; left: 0; z-index: 3; padding-left: 24px; line-height: 26px; font-size: 12px; color: var(--muted-foreground); background: var(--card); border-right: 1px solid var(--border); }
+  .emptyfill { background: var(--card); }
+  .chip { position: absolute; top: 7px; height: 22px; z-index: 2; padding: 0 10px; border: 1px dashed var(--ring); border-radius: 6px; background: var(--card); color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .chip:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
   .place { position: absolute; inset: 0; border: 0; background: transparent; cursor: copy; }
-  .place:hover { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--accent-soft) 8px 10px); }
+  .place:hover { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--primary) 10%, transparent) 8px 10px); }
   :global(body.xg-dragging) .bar { cursor: grabbing; }
 </style>
