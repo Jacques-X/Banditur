@@ -18,7 +18,11 @@
   import { handoffTx } from './views/traskrittura/handoff.svelte.js';
   import { CONFIRM } from './strings.js';
   import { modKey, isMac, keys } from './lib/platform.js';
-  import Icon from './components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Spinner } from '$lib/components/ui/spinner/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
   const drag = isMac() ? '' : undefined;
   import { refreshCapabilities } from './lib/capabilities.svelte.js';
   import { settleCapabilities } from './lib/app.svelte.js';
@@ -159,8 +163,13 @@
 
 {#if app.palette}<CommandPalette onclose={() => (app.palette = false)} />{/if}
 {#if dragging}
-  <div class="dropzone" aria-hidden="true">
-    <div class="dz card"><strong>Waqqa' hawn</strong><span class="muted">Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Album</span></div>
+  <div class="dropzone" data-sc aria-hidden="true">
+    <Card.Root class="items-center text-center">
+      <Card.Header class="justify-items-center">
+        <Card.Title>Waqqa' hawn</Card.Title>
+        <Card.Description>Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Album</Card.Description>
+      </Card.Header>
+    </Card.Root>
   </div>
 {/if}
 <Provider bind:open={app.sidebar} onOpenChange={(v) => ls.set('banditur_sidebar', v ? '1' : '0')} class="shell min-h-0 flex-1">
@@ -168,8 +177,8 @@
   <div class="content">
     {#if !app.sidebar}
       <!-- Sidebar hidden: a 52 px band above the page holds the button (right of the traffic lights on a Mac), so no title sits under them. -->
-      <div class="band" class:mac={isMac()} data-tauri-drag-region={drag}>
-        <button class="reveal" type="button" title="Uri l-sidebar ({keys('⌘B')})" aria-label="Uri l-sidebar" onclick={toggleSidebar}><Icon name="panel" size={17} /></button>
+      <div class="band" class:mac={isMac()} data-tauri-drag-region={drag} data-sc>
+        <Button variant="ghost" size="icon-sm" title="Uri l-sidebar ({keys('⌘B')})" aria-label="Uri l-sidebar" onclick={toggleSidebar}><PanelLeftIcon /></Button>
       </div>
     {/if}
     <div class="dragstrip" data-tauri-drag-region={drag} aria-hidden="true"></div>
@@ -182,12 +191,14 @@
           {#if Screen}
             <Screen active={key === screen.key} />
           {:else if failed[screen.key]}
-            <div class="empty">
-              <p>Din l-iskrin ma setgħetx titgħabba.</p>
-              <button class="btn" type="button" onclick={() => retry(screen.key)}>Erġa' pprova</button>
+            <div class="flex flex-1" data-sc>
+              <Empty.Root>
+                <Empty.Header><Empty.Title>Din l-iskrin ma setgħetx titgħabba.</Empty.Title></Empty.Header>
+                <Empty.Content><Button variant="outline" onclick={() => retry(screen.key)}>Erġa' pprova</Button></Empty.Content>
+              </Empty.Root>
             </div>
           {:else}
-            <div class="empty"><span class="muted">Qed jitgħabba…</span></div>
+            <div class="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm" data-sc><Spinner /> Qed jitgħabba…</div>
           {/if}
         </section>
       {/if}
@@ -206,11 +217,8 @@
   .dragstrip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 5; }
   .band { flex-shrink: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; background: var(--background); }
   .band.mac { padding-left: 78px; }
-  .reveal { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--lg-muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
-  .reveal:hover { background: var(--track); color: var(--fg); }
   :global(:root[data-os="macos"]) .dragstrip { display: block; }
-  .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--lg-accent); pointer-events: none; }
-  .dz { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 20px 28px; }
+  .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--background) 70%, transparent); border: 2px dashed var(--primary); pointer-events: none; }
   .views { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--background); }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 </style>

@@ -152,7 +152,7 @@
 </script>
 
 {#if mode === 'list'}
-  <Modal sc title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
+  <Modal title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
     <div class="flex flex-col gap-4">
     {#if server.signedIn}
       <div class="flex flex-wrap gap-2">
@@ -221,7 +221,7 @@
     </div>
   </Modal>
 {:else if mode === 'add'}
-  <Modal sc title="Żid watermark" width={500} onclose={() => (mode = 'list')}>
+  <Modal title="Żid watermark" width={500} onclose={() => (mode = 'list')}>
     <Field.Group>
       <Field.Field>
         <Field.Label for="wa-pack">Pack</Field.Label>
@@ -244,7 +244,7 @@
     {/snippet}
   </Modal>
 {:else}
-  <Modal sc title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
+  <Modal title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
     <Field.Group>
       <Field.Description>Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="font-mono">Ganni-portrait.png</span> u <span class="font-mono">Ganni-landscape.png</span>). Kull PNG irid ikollu sfond trasparenti u proporzjon 3:2 / 2:3.</Field.Description>
       <div class="grid grid-cols-2 gap-3">

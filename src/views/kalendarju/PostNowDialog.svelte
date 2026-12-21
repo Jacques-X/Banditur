@@ -50,7 +50,7 @@
   const name = (a) => `${a?.name || a?.handle || ''}`;
 </script>
 
-<Modal sc title={POSTNOW.title} width={520} {onclose} dismissable={!running}>
+<Modal title={POSTNOW.title} width={520} {onclose} dismissable={!running}>
   {#if results}
     <ul class="grid gap-2 text-sm">
       {#each results as r}

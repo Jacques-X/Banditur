@@ -371,7 +371,7 @@
 {/snippet}
 
 {#if passage}
-  <Modal sc title="Erġa’ traskrivi l-passaġġ" onclose={()=>{if(!processing) {passage=null;replacement=null;}}} width={680}>
+  <Modal title="Erġa’ traskrivi l-passaġġ" onclose={()=>{if(!processing) {passage=null;replacement=null;}}} width={680}>
     <div class="flex flex-col gap-4">
       <Field.Group class="grid grid-cols-3 gap-3">
         <Field.Field><Field.Label for="tx-pl">Lingwa</Field.Label><NativeSelect.Root id="tx-pl" class="w-full" bind:value={language} disabled={processing}>{@render languages()}</NativeSelect.Root></Field.Field>

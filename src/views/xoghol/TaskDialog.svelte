@@ -136,7 +136,7 @@
   }
 </script>
 
-<Modal sc title="Kompitu" width={580} onclose={close}>
+<Modal title="Kompitu" width={580} onclose={close}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div onkeydown={keydown}>
     <Field.Group class="gap-4">
