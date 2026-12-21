@@ -1,4 +1,10 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
   import { onMount, onDestroy } from 'svelte';
   import { request } from '../../lib/server/client.js';
   import { toast, confirm } from '../../lib/app.svelte.js';
@@ -114,76 +120,67 @@
 
 {#snippet rows(list, empty)}
   {#each list as a (a.id)}
-    <div class="srow">
-      <span>
-        <strong>{a.name || a.handle}</strong>
-        <span class="muted small"> · {SOCIAL.platform[a.platform]}{a.handle && a.name ? ` · ${a.handle}` : ''}{a.linkedBy && a.shared ? ` · ${a.linkedBy}` : ''}</span>
-        {#if a.needsReauth}<span class="small"> · {SOCIAL.reauth}</span>{/if}
+    <div class="flex items-center gap-3 border-b pb-2 text-sm last:border-b-0 last:pb-0">
+      <span class="min-w-0 flex-1">
+        <strong class="font-medium">{a.name || a.handle}</strong>
+        <span class="text-muted-foreground text-xs"> · {SOCIAL.platform[a.platform]}{a.handle && a.name ? ` · ${a.handle}` : ''}{a.linkedBy && a.shared ? ` · ${a.linkedBy}` : ''}</span>
+        {#if a.needsReauth}<span class="text-destructive text-xs"> · {SOCIAL.reauth}</span>{/if}
       </span>
-      {#if a.canRemove}<button class="btn" type="button" onclick={() => remove(a)}>{SOCIAL.remove}</button>{/if}
+      {#if a.canRemove}<Button variant="outline" size="sm" onclick={() => remove(a)}>{SOCIAL.remove}</Button>{/if}
     </div>
   {:else}
-    <p class="muted small">{empty}</p>
+    <p class="text-muted-foreground text-sm">{empty}</p>
   {/each}
 {/snippet}
 
-<div class="h"><h2>{SOCIAL.title}</h2></div>
-{#if error}<div class="notice danger" role="alert"><span>{error}</span></div>{/if}
-<div class="card list">
-  <p class="muted small">{SOCIAL.hint}</p>
-  <h3 class="small">{SOCIAL.shared}</h3>
-  {@render rows(shared, SOCIAL.none_shared)}
-  <h3 class="small">{SOCIAL.mine}</h3>
-  {@render rows(mine, SOCIAL.none_mine)}
+<div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{SOCIAL.title}</h2></div>
+{#if error}<Alert.Root variant="destructive"><Alert.Description>{error}</Alert.Description></Alert.Root>{/if}
+<Card.Root class="shrink-0"><Card.Content>
+  <Field.Group class="gap-4">
+    <Field.Description>{SOCIAL.hint}</Field.Description>
+    <div class="grid gap-2"><h3 class="text-sm font-medium">{SOCIAL.shared}</h3>{@render rows(shared, SOCIAL.none_shared)}</div>
+    <div class="grid gap-2"><h3 class="text-sm font-medium">{SOCIAL.mine}</h3>{@render rows(mine, SOCIAL.none_mine)}</div>
 
-  {#if choosing}
-    <div class="field">
-      <span class="label">{SOCIAL.choose}</span>
-      {#each choosing.pages as p (p.id)}
-        <label class="check"><input type="checkbox" bind:checked={picked[p.id]} /> {p.name}{p.instagram ? ` · ${SOCIAL.with_ig(p.instagram)}` : ''}</label>
-      {/each}
-      <div class="actions"><button class="btn primary" type="button" disabled={busy} onclick={savePages}>{SOCIAL.choose_save}</button></div>
-    </div>
-  {:else if waiting}
-    <p class="muted small" role="status">{SOCIAL.waiting}</p>
-    <div class="actions"><button class="btn" type="button" onclick={cancel}>{SOCIAL.cancel}</button></div>
-  {:else if pasting}
-    <div class="field">
-      <span class="label" id="so-tok">{SOCIAL.paste_token}</span>
-      <input class="input" type="password" autocomplete="off" bind:value={token} aria-labelledby="so-tok" aria-invalid={!!bad.token} />
-    </div>
-    <div class="field">
-      <span class="label" id="so-page">{SOCIAL.paste_page}</span>
-      <input class="input" inputmode="numeric" bind:value={pageId} aria-labelledby="so-page" aria-invalid={!!bad.pageId} />
-    </div>
-    <div class="field">
-      <span class="label" id="so-ig">{SOCIAL.paste_ig}</span>
-      <input class="input" inputmode="numeric" bind:value={instagramId} aria-labelledby="so-ig" aria-invalid={!!bad.instagramId} />
-    </div>
-    {#if Object.keys(bad).length}<p class="muted small" role="alert">{SOCIAL.paste_bad}</p>{/if}
-    <p class="muted small">{SOCIAL.paste_hint}</p>
-    <div class="actions">
-      <button class="btn primary" type="button" disabled={busy} onclick={savePaste}>{SOCIAL.paste_save}</button>
-      <button class="btn" type="button" disabled={busy} onclick={() => { pasting = false; bad = {}; }}>{SOCIAL.paste_close}</button>
-    </div>
-  {:else}
-    <div class="actions">
-      <button class="btn" type="button" disabled={busy} onclick={() => link('meta')}>{SOCIAL.link_meta}</button>
-      <button class="btn" type="button" disabled={busy} onclick={() => link('tiktok')}>{SOCIAL.link_tiktok}</button>
-      <button class="btn" type="button" disabled={busy} onclick={() => { pasting = true; }}>{SOCIAL.paste_open}</button>
-    </div>
-  {/if}
+    {#if choosing}
+      <Field.Set class="gap-2">
+        <Field.Legend variant="label">{SOCIAL.choose}</Field.Legend>
+        {#each choosing.pages as p (p.id)}
+          <Field.Field orientation="horizontal"><Checkbox id="so-{p.id}" checked={!!picked[p.id]} onCheckedChange={(v) => { picked[p.id] = v; }} /><Field.Label for="so-{p.id}" class="font-normal">{p.name}{p.instagram ? ` · ${SOCIAL.with_ig(p.instagram)}` : ''}</Field.Label></Field.Field>
+        {/each}
+        <div><Button disabled={busy} onclick={savePages}>{SOCIAL.choose_save}</Button></div>
+      </Field.Set>
+    {:else if waiting}
+      <p class="text-muted-foreground text-sm" role="status">{SOCIAL.waiting}</p>
+      <div><Button variant="outline" onclick={cancel}>{SOCIAL.cancel}</Button></div>
+    {:else if pasting}
+      <Field.Field><Field.Label for="so-tok">{SOCIAL.paste_token}</Field.Label><Input id="so-tok" type="password" autocomplete="off" bind:value={token} aria-invalid={!!bad.token} /></Field.Field>
+      <Field.Field><Field.Label for="so-page">{SOCIAL.paste_page}</Field.Label><Input id="so-page" inputmode="numeric" bind:value={pageId} aria-invalid={!!bad.pageId} /></Field.Field>
+      <Field.Field><Field.Label for="so-ig">{SOCIAL.paste_ig}</Field.Label><Input id="so-ig" inputmode="numeric" bind:value={instagramId} aria-invalid={!!bad.instagramId} /></Field.Field>
+      {#if Object.keys(bad).length}<Field.Error>{SOCIAL.paste_bad}</Field.Error>{/if}
+      <Field.Description>{SOCIAL.paste_hint}</Field.Description>
+      <div class="flex gap-2">
+        <Button disabled={busy} onclick={savePaste}>{SOCIAL.paste_save}</Button>
+        <Button variant="outline" disabled={busy} onclick={() => { pasting = false; bad = {}; }}>{SOCIAL.paste_close}</Button>
+      </div>
+    {:else}
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy} onclick={() => link('meta')}>{SOCIAL.link_meta}</Button>
+        <Button variant="outline" disabled={busy} onclick={() => link('tiktok')}>{SOCIAL.link_tiktok}</Button>
+        <Button variant="outline" disabled={busy} onclick={() => { pasting = true; }}>{SOCIAL.paste_open}</Button>
+      </div>
+    {/if}
 
-  <details class="steps">
-    <summary>{SOCIAL.steps_title}</summary>
-    <ol class="small">
-      {#each SOCIAL.steps as step}
-        <li>
-          {#each stepParts(step) as part}
-            {#if part.link}<a href={META_LINKS[part.link]} onclick={(e) => { e.preventDefault(); openUrl(META_LINKS[part.link]); }}>{LINK_LABEL[part.link]}</a>{:else}{part.text}{/if}
-          {/each}
-        </li>
-      {/each}
-    </ol>
-  </details>
-</div>
+    <details class="text-sm">
+      <summary class="cursor-pointer font-medium">{SOCIAL.steps_title}</summary>
+      <ol class="mt-2 grid list-decimal! gap-1 pl-5!">
+        {#each SOCIAL.steps as step}
+          <li class="list-item">
+            {#each stepParts(step) as part}
+              {#if part.link}<a class="text-primary! underline" href={META_LINKS[part.link]} onclick={(e) => { e.preventDefault(); openUrl(META_LINKS[part.link]); }}>{LINK_LABEL[part.link]}</a>{:else}{part.text}{/if}
+            {/each}
+          </li>
+        {/each}
+      </ol>
+    </details>
+  </Field.Group>
+</Card.Content></Card.Root>

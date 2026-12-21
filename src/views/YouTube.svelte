@@ -13,7 +13,17 @@
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { openTool } from '../lib/app.svelte.js';
   import { handoffTx } from './traskrittura/handoff.svelte.js';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import XIcon from '@lucide/svelte/icons/x';
+  import ExternalIcon from '@lucide/svelte/icons/external-link';
+  import SearchIcon from '@lucide/svelte/icons/search';
+  import LinkIcon from '@lucide/svelte/icons/link';
   import FolderField from '../components/FolderField.svelte';
   import { app, ls, toast } from '../lib/app.svelte.js';
   import { invoke, listen, openPath, openUrl, openDialog, notify } from '../lib/tauri.js';
@@ -140,112 +150,90 @@
 
 </script>
 
-<div class="yt scroll">
-  <section class="card main" aria-label="Niżżel minn YouTube">
-    <div><h1>YouTube</h1></div>
-    <div class="row">
-      <label class="url" class:invalid={!!error}>
-        <Icon name={action === 'search' ? 'search' : 'link'} size={16} />
-        <input type="text" placeholder="Waħħal link jew ikteb isem ta' kanzunetta" aria-label="Link ta' YouTube jew isem ta' kanzunetta" bind:value={url}
-               onkeydown={e => { if (e.key === 'Enter') submit(); }} aria-invalid={error ? 'true' : undefined} />
-      </label>
-      <button class="btn primary lg" type="button" disabled={searching} onclick={submit}>{searching ? 'Qed infittex…' : action === 'search' ? 'Fittex' : current && action === 'download' ? 'Żid fil-queue' : 'Niżżel'}</button>
-    </div>
-    {#if error}<span class="field-error" role="alert">{error}</span>{/if}
-    <div class="row bottom">
-      <div class="seg" role="group" aria-label="Format">
-        <button type="button" aria-pressed={format === 'mp4'} onclick={() => (format = 'mp4')}>Video (MP4)</button>
-        <button type="button" aria-pressed={format === 'mp3'} onclick={() => (format = 'mp3')}>Awdjo (MP3)</button>
-      </div>
-      <div class="dest"><FolderField id="yt-dir" label="Fejn" bind:value={folder} /></div>
-    </div>
-    <p class="help">{format === 'mp4' ? 'L-aħjar kwalità ta\' video u audio, f\'MP4.' : 'Audio biss, MP3 ta\' 192 kbps.'}</p>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col items-center gap-4 overflow-auto p-6" data-sc>
+  <section class="flex w-full max-w-[720px] shrink-0 flex-col gap-4" aria-label="Niżżel minn YouTube">
+    <h1 class="text-xl font-semibold tracking-tight">YouTube</h1>
+    <Card.Root class="shrink-0"><Card.Content>
+      <Field.Group class="gap-4">
+        <Field.Field data-invalid={error ? 'true' : undefined}>
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <span class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2">{#if action === 'search'}<SearchIcon class="size-4" />{:else}<LinkIcon class="size-4" />{/if}</span>
+              <Input class="h-9 pl-8" placeholder="Waħħal link jew ikteb isem ta' kanzunetta" aria-label="Link ta' YouTube jew isem ta' kanzunetta" bind:value={url}
+                onkeydown={(e) => { if (e.key === 'Enter') submit(); }} aria-invalid={error ? 'true' : undefined} />
+            </div>
+            <Button size="lg" disabled={searching} onclick={submit}>{searching ? 'Qed infittex…' : action === 'search' ? 'Fittex' : current && action === 'download' ? 'Żid fil-queue' : 'Niżżel'}</Button>
+          </div>
+          {#if error}<Field.Error>{error}</Field.Error>{/if}
+        </Field.Field>
+        <div class="flex flex-wrap items-end gap-4">
+          <ToggleGroup.Root type="single" variant="outline" aria-label="Format" value={format} onValueChange={(v) => { if (v) format = v; }}>
+            <ToggleGroup.Item value="mp4">Video (MP4)</ToggleGroup.Item>
+            <ToggleGroup.Item value="mp3">Awdjo (MP3)</ToggleGroup.Item>
+          </ToggleGroup.Root>
+          <div class="min-w-60 flex-1"><FolderField id="yt-dir" label="Fejn" bind:value={folder} /></div>
+        </div>
+        <Field.Description>{format === 'mp4' ? 'L-aħjar kwalità ta\' video u audio, f\'MP4.' : 'Audio biss, MP3 ta\' 192 kbps.'}</Field.Description>
+      </Field.Group>
+    </Card.Content></Card.Root>
   </section>
 
   {#if searched}
-    <section class="results" aria-label="Riżultati tat-tiftix">
+    <section class="flex w-full max-w-[720px] shrink-0 flex-col gap-2" aria-label="Riżultati tat-tiftix">
       {#each results as r (r.id)}
         {@const busy = busyOf(r)}
         {@const failed = failedOf(r)}
-        <div class="hit card">
-          <div class="thumb" aria-hidden="true">
-            {#if r.thumbnail}<img src={r.thumbnail} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
-            {#if r.duration_s}<span class="dur mono">{durationLabel(r.duration_s)}</span>{/if}
+        <Card.Root size="sm" class="shrink-0"><Card.Content class="flex items-center gap-3">
+          <div class="bg-muted relative h-[54px] w-24 flex-none overflow-hidden rounded-md" aria-hidden="true">
+            {#if r.thumbnail}<img class="size-full object-cover" src={r.thumbnail} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+            {#if r.duration_s}<span class="absolute right-1 bottom-1 rounded bg-black/75 px-1 font-mono text-[11px] text-white">{durationLabel(r.duration_s)}</span>{/if}
           </div>
-          <div class="meta">
-            <strong class="line" title={r.title}>{r.title}</strong>
-            <span class="muted small line">{r.channel}</span>
+          <div class="grid min-w-0 flex-1 gap-0.5">
+            <strong class="truncate font-medium" title={r.title}>{r.title}</strong>
+            <span class="text-muted-foreground truncate text-xs">{r.channel}</span>
           </div>
-          <button class="btn ghost icon sm" type="button" aria-label="Iftaħ fil-browser" title="Iftaħ fil-browser" onclick={() => openUrl(r.url)}>↗</button>
+          <Button variant="ghost" size="icon-sm" aria-label="Iftaħ fil-browser" title="Iftaħ fil-browser" onclick={() => openUrl(r.url)}><ExternalIcon /></Button>
           {#if busy}
-            <span class="state muted small">Qed jinżel…{busy.state === 'run' ? ` ${Math.round(busy.pct)}%` : ''}</span>
+            <span class="text-muted-foreground min-w-24 flex-none text-right text-xs">Qed jinżel…{busy.state === 'run' ? ` ${Math.round(busy.pct)}%` : ''}</span>
           {:else if doneByUrl[r.url]}
-            <button class="btn" type="button" onclick={() => openPath(doneByUrl[r.url])}>✓ Iftaħ</button>
+            <Button variant="outline" onclick={() => openPath(doneByUrl[r.url])}>✓ Iftaħ</Button>
           {:else}
-            <button class="btn primary" type="button" onclick={() => enqueue(r.url)}>{failed ? 'Erġa’ pprova' : `Niżżel ${format.toUpperCase()}`}</button>
+            <Button onclick={() => enqueue(r.url)}>{failed ? 'Erġa’ pprova' : `Niżżel ${format.toUpperCase()}`}</Button>
           {/if}
-        </div>
+        </Card.Content></Card.Root>
       {:else}
-        <p class="muted none">Ma nstab xejn għal “{searched}”.</p>
+        <p class="text-muted-foreground py-3 text-center text-sm">Ma nstab xejn għal “{searched}”.</p>
       {/each}
     </section>
   {/if}
 
   {#if last || shown.length}
-    <section class="list" aria-label="Downloads">
+    <section class="flex w-full max-w-[720px] shrink-0 flex-col gap-2" aria-label="Downloads">
       {#if last}
-        <div class="item card">
-          <div class="ih">
-            <span class="ok small">✓</span><strong class="truncate">{last.title || last.url}</strong><span class="pill">{last.format.toUpperCase()}</span><span class="spacer"></span>
-            <button class="link small" type="button" onclick={() => openPath(last.path)}>Iftaħ il-file</button>
-            <button class="link small" type="button" onclick={()=>{handoffTx.open=last.path;openTool('traskrittura');}}>Traskrivi</button>
-            <button class="btn ghost icon sm" type="button" aria-label="Agħlaq" onclick={() => (last = null)}><Icon name="x" size={13} /></button>
-          </div>
-        </div>
+        <Card.Root size="sm" class="shrink-0"><Card.Content class="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true">✓</span><strong class="truncate font-medium">{last.title || last.url}</strong><Badge variant="outline">{last.format.toUpperCase()}</Badge><span class="flex-1"></span>
+          <Button variant="link" size="sm" class="h-auto px-0" onclick={() => openPath(last.path)}>Iftaħ il-file</Button>
+          <Button variant="link" size="sm" class="h-auto px-0" onclick={() => { handoffTx.open = last.path; openTool('traskrittura'); }}>Traskrivi</Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={() => (last = null)}><XIcon /></Button>
+        </Card.Content></Card.Root>
       {/if}
       {#each shown as it (it.id)}
-        <div class="item card" class:err={it.state === 'error'}>
-          <div class="ih">
-            <strong class="truncate">{it.title || it.url}</strong>
-            <span class="pill">{it.format.toUpperCase()}</span>
-            <span class="spacer"></span>
-            {#if it.state === 'run'}<span class="mono muted">{Math.round(it.pct)}%</span>
-            {:else if it.state === 'prep'}<span class="muted small">{it.note}</span>
-            {:else if it.state === 'convert'}<span class="muted small">{YT.converting(it.format.toUpperCase())}</span>
-            {:else if it.state==='queued'}<span class="muted small">Fil-queue</span>{:else}<span class="small" style="color: var(--danger-fg)">{it.message}</span>{/if}
-            {#if ['prep','run','convert','queued'].includes(it.state)}<button class="link small" onclick={()=>cancel(it)}>Ikkanċella</button>{:else if ['error','interrupted','cancelled'].includes(it.state)}<button class="link small" onclick={()=>retry(it)}>Erġa’ pprova</button><button class="link small" onclick={()=>dismiss(it)}>Neħħi</button>{/if}
+        <Card.Root size="sm" class="shrink-0 {it.state === 'error' ? 'ring-destructive/50' : ''}"><Card.Content class="grid gap-2">
+          <div class="flex min-w-0 items-center gap-2">
+            <strong class="truncate font-medium">{it.title || it.url}</strong>
+            <Badge variant="outline">{it.format.toUpperCase()}</Badge>
+            <span class="flex-1"></span>
+            {#if it.state === 'run'}<span class="text-muted-foreground font-mono text-xs">{Math.round(it.pct)}%</span>
+            {:else if it.state === 'prep'}<span class="text-muted-foreground text-xs">{it.note}</span>
+            {:else if it.state === 'convert'}<span class="text-muted-foreground text-xs">{YT.converting(it.format.toUpperCase())}</span>
+            {:else if it.state === 'queued'}<span class="text-muted-foreground text-xs">Fil-queue</span>{:else}<span class="text-destructive text-xs">{it.message}</span>{/if}
+            {#if ['prep','run','convert','queued'].includes(it.state)}<Button variant="link" size="sm" class="h-auto px-0" onclick={() => cancel(it)}>Ikkanċella</Button>{:else if ['error','interrupted','cancelled'].includes(it.state)}<Button variant="link" size="sm" class="h-auto px-0" onclick={() => retry(it)}>Erġa’ pprova</Button><Button variant="link" size="sm" class="h-auto px-0" onclick={() => dismiss(it)}>Neħħi</Button>{/if}
           </div>
           {#if ['prep','run','convert'].includes(it.state)}
-            <div class="progress" class:indeterminate={it.state !== 'run'}><span style="width: {it.pct}%"></span></div>
+            <Progress value={it.pct} class={it.state !== 'run' ? 'animate-pulse' : ''} />
           {/if}
-        </div>
+        </Card.Content></Card.Root>
       {/each}
     </section>
   {/if}
 </div>
-
-<style>
-  .yt { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 48px 40px; background: var(--bg-sunken); }
-  .main { width: min(720px, 100%); padding: 28px; display: flex; flex-direction: column; gap: 16px; }
-  .row { display: flex; gap: 10px; align-items: center; }
-  .row.bottom { align-items: flex-end; }
-  .results { width: min(720px, 100%); display: flex; flex-direction: column; gap: 8px; }
-  .hit { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
-  .thumb { position: relative; flex: none; width: 96px; height: 54px; border-radius: 6px; background: var(--track); overflow: hidden; }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .dur { position: absolute; right: 4px; bottom: 4px; padding: 0 5px; border-radius: 4px; background: rgba(0, 0, 0, .75); color: #fff; font-size: 11px; }
-  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .state { flex: none; min-width: 90px; text-align: right; }
-  .none { text-align: center; padding: 12px; }
-  .url { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--lg-input); color: var(--lg-muted); }
-  .url:focus-within { border-color: var(--lg-accent); box-shadow: var(--focus); }
-  .url.invalid { border-color: var(--danger); }
-  .url input { flex: 1; border: 0; outline: none; background: transparent; color: var(--fg); font-family: var(--font-mono); font-size: 12px; }
-  .dest { flex: 1; }
-  .list { width: min(720px, 100%); display: flex; flex-direction: column; gap: 8px; }
-  .item { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-  .item.err { background: var(--danger-bg); border-color: var(--danger-line); }
-  .ih { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .ok { color: var(--ok-fg); }
-</style>

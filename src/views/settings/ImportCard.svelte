@@ -1,4 +1,7 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
   import { request } from '../../lib/server/client.js';
   import { importCalendarLocal } from '../kalendarju/import.js';
   import { importBoardsLocal } from '../xoghol/import.js';
@@ -25,14 +28,12 @@
   }
 </script>
 
-<div class="h"><h2>{IMPORT.title}</h2></div>
-<div class="card form">
-  <p class="muted small">{IMPORT.help}</p>
-  <div class="actions">
-    <button class="btn" type="button" disabled={!!busy} onclick={() => run('calendar')}>{IMPORT.cal_btn}</button>
-    <button class="btn" type="button" disabled={!!busy} onclick={() => run('boards')}>{IMPORT.boards_btn}</button>
+<div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{IMPORT.title}</h2></div>
+<Card.Root class="shrink-0"><Card.Content class="grid gap-4">
+  <p class="text-muted-foreground text-sm">{IMPORT.help}</p>
+  <div class="flex flex-wrap gap-2">
+    <Button variant="outline" disabled={!!busy} onclick={() => run('calendar')}>{IMPORT.cal_btn}</Button>
+    <Button variant="outline" disabled={!!busy} onclick={() => run('boards')}>{IMPORT.boards_btn}</Button>
   </div>
-  {#if result}
-    <div class="notice ok" role="status"><span>{IMPORT.result(result)}</span></div>
-  {/if}
-</div>
+  {#if result}<Alert.Root role="status"><Alert.Description>{IMPORT.result(result)}</Alert.Description></Alert.Root>{/if}
+</Card.Content></Card.Root>
