@@ -30,12 +30,12 @@ export function nameFromPath(path) {
 
 export const orientationOf = (w, h) => (h > w ? 'portrait' : w > h ? 'landscape' : null);
 
-/** The app wants 3:2 (landscape) or 2:3 (portrait) within 2%. */
+/** The app wants 3:2 (landscape) or 2:3 (portrait) within 1% — the same tolerance as `check_png_reader` in wm_pack.rs. */
 export function ratioOk(w, h) {
   if (!w || !h) return false;
   const long = Math.max(w, h);
   const short = Math.min(w, h);
-  return Math.abs(long / short - 1.5) / 1.5 <= 0.02;
+  return Math.abs(long / short - 1.5) / 1.5 <= 0.01;
 }
 
 /**
