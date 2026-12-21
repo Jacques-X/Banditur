@@ -101,7 +101,7 @@
 </div>
 
 <style>
-  .pv { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
+  .pv { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--lg-card); overflow: hidden; }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
   .row { display: grid; grid-template-columns: 190px 1fr; border-bottom: 1px solid var(--line); }
   .row.head { background: var(--bg-sunken); }
@@ -114,17 +114,17 @@
   .sw { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
   .track { min-width: 0; display: flex; flex-direction: column; }
   .months, .weeks { display: grid; grid-template-columns: repeat(var(--w), 1fr); }
-  .months span { font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 6px 0; border-left: 1px solid var(--line); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
-  .wh { all: unset; font-size: 11px; color: var(--muted); padding: 2px 6px 4px; cursor: pointer; font-family: var(--font-mono); }
+  .months span { font-size: 11px; font-weight: 600; color: var(--lg-muted); padding: 4px 6px 0; border-left: 1px solid var(--line); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
+  .wh { all: unset; font-size: 11px; color: var(--lg-muted); padding: 2px 6px 4px; cursor: pointer; font-family: var(--font-mono); }
   .wh:hover { color: var(--fg); }
-  .wh.now { color: var(--accent); font-weight: 700; }
+  .wh.now { color: var(--lg-accent); font-weight: 700; }
   .lane { position: relative; height: 30px; margin-top: 6px; }
   .bar { all: unset; box-sizing: border-box; position: absolute; top: 3px; height: 24px; padding: 0 8px; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); border-left: 4px solid var(--c); font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--fg); }
   .bar:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
   .bar.cs { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
   .bar.ce { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   .tick { position: absolute; bottom: -2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--warn); }
-  .today { position: absolute; top: -6px; bottom: -40px; width: 2px; margin-left: -1px; background: var(--accent); opacity: .6; pointer-events: none; }
+  .today { position: absolute; top: -6px; bottom: -40px; width: 2px; margin-left: -1px; background: var(--lg-accent); opacity: .6; pointer-events: none; }
   .weeks .wc { all: unset; box-sizing: border-box; text-align: center; font-family: var(--font-mono); font-size: 11px; padding: 3px 0; margin: 4px 2px 6px; border-radius: 5px; background: var(--bg-sunken); cursor: pointer; }
   .weeks .wc:hover { outline: 1px solid var(--line-strong); }
   .wc.short { background: var(--warn-bg); color: var(--warn-fg); font-weight: 700; }
@@ -132,8 +132,8 @@
   .loads { height: 72px; align-items: end; position: relative; }
   .tline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--warn); pointer-events: none; }
   .ld { all: unset; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding: 6px 4px 4px; cursor: pointer; }
-  .ld .col { width: 60%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .7; }
+  .ld .col { width: 60%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--lg-accent); opacity: .7; }
   .ld:hover .col { opacity: 1; }
-  .mono { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .mono { font-family: var(--font-mono); font-size: 11px; color: var(--lg-muted); }
   .empty { padding: 40px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 </style>

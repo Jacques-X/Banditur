@@ -264,7 +264,7 @@
 
 <style>
   .gone { flex: 1; }
-  .gone :global(svg) { color: var(--muted); }
+  .gone :global(svg) { color: var(--lg-muted); }
   .aw { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px 32px; overflow-y: auto; }
   .wrap > .vdrop { width: min(720px, 100%); }
@@ -275,7 +275,7 @@
   }
   .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
   .drop strong { font-size: 15px; }
-  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:hover, .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
   .model { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
   .drop:disabled { opacity: .55; cursor: not-allowed; }
   .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
@@ -289,7 +289,7 @@
   .lh { display: flex; align-items: baseline; gap: 12px; }
   .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
   .row :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .row.run { border-color: var(--accent); }
+  .row.run { border-color: var(--lg-accent); }
   .row.bad { border-color: var(--danger-line); }
   .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }

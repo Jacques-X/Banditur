@@ -301,21 +301,21 @@
   .gantt {
     --gantt-bar: #7A7064;
     flex: 1; min-height: 0; overflow: auto; margin: 0 24px 24px;
-    border: 1px solid var(--line-soft); border-radius: 12px; background: var(--card);
+    border: 1px solid var(--line-soft); border-radius: 12px; background: var(--lg-card);
   }
   .sheet { position: relative; min-height: 100%; }
-  .axis { position: sticky; top: 0; z-index: 5; display: flex; height: 46px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .axis { position: sticky; top: 0; z-index: 5; display: flex; height: 46px; background: var(--lg-card); border-bottom: 1px solid var(--line); }
   .corner {
-    position: sticky; left: 0; z-index: 6; flex: none; width: var(--label); background: var(--card);
+    position: sticky; left: 0; z-index: 6; flex: none; width: var(--label); background: var(--lg-card);
     border-right: 1px solid var(--line); display: flex; align-items: flex-end; padding: 0 12px 7px;
-    font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+    font-size: 11px; font-weight: 700; color: var(--lg-muted); text-transform: uppercase; letter-spacing: .04em;
   }
   .scale { position: relative; flex: none; }
   .month {
     position: absolute; top: 0; height: 24px; line-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); color: var(--fg);
   }
-  .day { position: absolute; top: 26px; padding-left: 4px; font-size: 11px; color: var(--muted); }
+  .day { position: absolute; top: 26px; padding-left: 4px; font-size: 11px; color: var(--lg-muted); }
   .tmark {
     position: absolute; top: 26px; transform: translateX(-50%); font-size: 10px; font-weight: 700;
     background: var(--danger); color: #fff; border-radius: 4px; padding: 1px 5px;
@@ -335,17 +335,17 @@
     position: sticky; left: 0; padding-left: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
     letter-spacing: .04em; color: var(--fg-2); white-space: nowrap;
   }
-  .group em { margin-left: 6px; font-style: normal; color: var(--muted); font-weight: 600; }
+  .group em { margin-left: 6px; font-style: normal; color: var(--lg-muted); font-weight: 600; }
   .row { position: relative; display: flex; height: 36px; border-bottom: 1px solid var(--line-soft); }
   .label {
     position: sticky; left: 0; z-index: 3; flex: none; width: var(--label); display: flex; align-items: center; gap: 8px;
-    border: 0; border-right: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 0 12px;
+    border: 0; border-right: 1px solid var(--line); background: var(--lg-card); color: var(--fg); padding: 0 12px;
     text-align: left; font-size: 13px; min-width: 0;
   }
   .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .label i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
   .label:hover { background: var(--hover); }
-  .row.finished .label span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+  .row.finished .label span { color: var(--lg-muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
   .track { position: relative; flex: none; z-index: 1; }
   .row.active { z-index: 4; }
   .bar {
@@ -353,17 +353,17 @@
     border-radius: 6px; background: var(--c); color: #fff; font-size: 11.5px; font-weight: 600; cursor: grab;
     box-shadow: 0 1px 2px rgba(16, 24, 40, .18); touch-action: none; min-width: 6px;
   }
-  .bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bar:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
   .bar.dragging { cursor: grabbing; box-shadow: 0 6px 16px rgba(16, 24, 40, .25); z-index: 2; }
   .row.finished .bar { opacity: .45; }
   .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 0 2px; pointer-events: none; }
   .bar.narrow .txt { visibility: hidden; }
   .h { flex: none; align-self: stretch; width: 7px; cursor: ew-resize; border-radius: 6px; }
   .bar:hover .h { background: rgba(255, 255, 255, .28); }
-  .after { position: absolute; top: 0; height: 36px; line-height: 36px; font-size: 12px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+  .after { position: absolute; top: 0; height: 36px; line-height: 36px; font-size: 12px; color: var(--lg-muted); white-space: nowrap; pointer-events: none; }
   .group { justify-content: flex-start; }
   .ghead { display: inline-flex; align-items: center; gap: 6px; }
-  .addbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--line-strong); background: var(--card); color: var(--fg-2); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; }
+  .addbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--line-strong); background: var(--lg-card); color: var(--fg-2); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; }
   .addbtn:hover { background: var(--hover); }
   .addbox { height: 24px; width: 220px; font-size: 12px; }
   .row.adding .label { gap: 4px; }
@@ -371,25 +371,25 @@
   .stepadd { position: absolute; left: calc(var(--label) - 26px); top: 9px; z-index: 4; width: 18px; height: 18px; display: none; place-items: center; border: 0; border-radius: 4px; background: var(--bg-sunken); color: var(--fg-2); padding: 0; }
   .row:hover .stepadd, .stepadd:focus-visible { display: grid; }
   .row:not(.sub):hover .amt { visibility: hidden; }
-  .amt { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .amt { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; color: var(--lg-muted); }
   .amt.over, .gm.over { color: var(--danger-fg); }
   .gm { color: var(--fg-2); }
   .row.sub { height: 26px; background: color-mix(in srgb, var(--bg-sunken) 35%, transparent); }
-  .row.sub .label { font-size: 12px; color: var(--fg-2); padding-left: 24px; background: var(--card); }
-  .struck { text-decoration: line-through; color: var(--muted); }
+  .row.sub .label { font-size: 12px; color: var(--fg-2); padding-left: 24px; background: var(--lg-card); }
+  .struck { text-decoration: line-through; color: var(--lg-muted); }
   .bar.step { top: 7px; height: 12px; border-radius: 4px; opacity: .8; background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 4px, transparent 4px 8px); }
   .bar.step.done { opacity: .4; background-image: none; }
   .row.sub .after { height: 26px; line-height: 26px; font-size: 11.5px; }
   .tip {
     position: absolute; top: -2px; transform: translateY(-100%); z-index: 4; white-space: nowrap; pointer-events: none;
-    background: var(--fg); color: var(--card); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
+    background: var(--fg); color: var(--lg-card); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
   }
   .row:first-of-type .tip { transform: none; top: 31px; }
-  .row.empty { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); position: relative; z-index: 2; background: var(--card); }
-  .emptylabel { position: sticky; left: 0; z-index: 3; padding-left: 24px; line-height: 26px; font-size: 12px; color: var(--muted); background: var(--card); border-right: 1px solid var(--line); }
-  .emptyfill { background: var(--card); }
-  .chip { position: absolute; top: 7px; height: 22px; z-index: 2; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 6px; background: var(--card); color: var(--fg-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-  .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-fg); background: var(--accent-soft); }
+  .row.empty { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); position: relative; z-index: 2; background: var(--lg-card); }
+  .emptylabel { position: sticky; left: 0; z-index: 3; padding-left: 24px; line-height: 26px; font-size: 12px; color: var(--lg-muted); background: var(--lg-card); border-right: 1px solid var(--line); }
+  .emptyfill { background: var(--lg-card); }
+  .chip { position: absolute; top: 7px; height: 22px; z-index: 2; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 6px; background: var(--lg-card); color: var(--fg-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .chip:hover:not(:disabled) { border-color: var(--lg-accent); color: var(--accent-fg); background: var(--accent-soft); }
   .place { position: absolute; inset: 0; border: 0; background: transparent; cursor: copy; }
   .place:hover { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--accent-soft) 8px 10px); }
   :global(body.xg-dragging) .bar { cursor: grabbing; }

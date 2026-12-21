@@ -357,7 +357,7 @@
   }
   .drop svg { color: var(--accent-fg); margin-bottom: 6px; }
   .drop strong { font-size: 15px; }
-  .drop:hover:not(:disabled), .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:hover:not(:disabled), .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
   .drop.busy { cursor: progress; }
   .model { width: min(720px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
   .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }

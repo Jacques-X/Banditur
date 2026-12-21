@@ -33,13 +33,13 @@
 
 <style>
   .tl { display: flex; flex-direction: column; gap: 4px; }
-  .th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
   .row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-  .row.done .tt { text-decoration: line-through; color: var(--muted); }
+  .row.done .tt { text-decoration: line-through; color: var(--lg-muted); }
   .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .due { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .due { font-family: var(--font-mono); font-size: 11px; color: var(--lg-muted); }
   .due.late { color: var(--danger-fg, #b42318); font-weight: 600; }
-  .x { all: unset; cursor: pointer; color: var(--muted); padding: 2px; }
+  .x { all: unset; cursor: pointer; color: var(--lg-muted); padding: 2px; }
   .x:hover { color: var(--danger-fg, #b42318); }
   .add { width: 100%; box-sizing: border-box; }
 </style>

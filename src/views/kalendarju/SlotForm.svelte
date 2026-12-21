@@ -109,10 +109,10 @@
   .insp-h h2 { margin: 0; font-size: 16px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .sched { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .sched { margin: 0; font-size: 12.5px; color: var(--lg-muted); }
   .sched.ok { color: var(--fg); }
   .insp :global(.seg) { flex-wrap: wrap; height: auto; }
   .plats { display: flex; gap: 6px; flex-wrap: wrap; }
-  .plat { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
-  .plat[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+  .plat { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--lg-card); color: var(--lg-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .plat[aria-pressed='true'] { border-color: var(--lg-accent); background: var(--accent-soft); color: var(--fg); }
 </style>

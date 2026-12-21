@@ -324,12 +324,12 @@
   .bin-head strong { flex: 1; }
   .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
   .cam { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
-  .cam.target { border-color: var(--accent); }
+  .cam.target { border-color: var(--lg-accent); }
   .bin-name { flex: 1; min-width: 0; }
   .cam-top span { white-space: nowrap; }
   .preview-row > span { width: 110px; flex-shrink: 0; }
   .track { position: relative; flex: 1; height: 20px; background: var(--track); border-radius: 4px; overflow: hidden; }
-  .segment { position: absolute; top: 3px; height: 14px; background: var(--accent); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--bg); }
+  .segment { position: absolute; top: 3px; height: 14px; background: var(--lg-accent); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--bg); }
   .segment.adjusted { background: #4984dc; }
   .row, .bar { flex-wrap: wrap; }
   .row .rt { min-width: 130px; }
@@ -348,9 +348,9 @@
   .drop.compact .drop-text { flex: 1 1 260px; align-items: flex-start; text-align: left; gap: 2px; }
   .drop.compact .picks { margin: 0; }
   .drop strong { font-size: 15px; }
-  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
   .picks { display: flex; gap: 8px; margin-top: 6px; }
-  .job { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-color: var(--accent); }
+  .job { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-color: var(--lg-accent); }
   .jt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .pcts { min-width: 4ch; text-align: right; }
   .bar { display: flex; align-items: center; gap: 12px; }
@@ -358,7 +358,7 @@
   .gh { display: flex; align-items: baseline; gap: 10px; padding-top: 6px; flex-wrap: wrap; }
   .row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
   .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .chip { padding: 2px 8px; border-radius: 99px; background: var(--track); color: var(--muted); white-space: nowrap; }
+  .chip { padding: 2px 8px; border-radius: 99px; background: var(--track); color: var(--lg-muted); white-space: nowrap; }
   .chip.ok { color: var(--ok-fg); }
   .none { margin: 0; padding: 4px 2px; }
   .err { color: var(--danger-fg); margin: 0; }

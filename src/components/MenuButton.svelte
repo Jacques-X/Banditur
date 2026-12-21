@@ -63,7 +63,7 @@
   .mb > button { display: inline-flex; align-items: center; gap: 6px; }
   .menu {
     position: absolute; top: calc(100% + 6px); z-index: 50; min-width: 220px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop);
+    background: var(--lg-card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop);
     padding: 6px; display: flex; flex-direction: column; outline: none;
   }
   .menu.left { left: 0; }
@@ -73,7 +73,7 @@
     background: none; color: var(--fg); white-space: nowrap;
   }
   .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--accent-soft); outline: none; }
-  .menu button:disabled { color: var(--muted); opacity: .6; }
+  .menu button:disabled { color: var(--lg-muted); opacity: .6; }
   .menu button.danger { color: var(--danger-fg); }
   .txt { flex: 1; }
   .sep { height: 1px; background: var(--line-soft); margin: 4px 6px; }

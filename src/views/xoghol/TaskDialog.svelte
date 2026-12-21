@@ -248,25 +248,25 @@
   .form { display: flex; flex-direction: column; gap: 16px; }
   .row { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
   .row.dates, .row.money { grid-template-columns: 1fr 1fr; }
-  .hint2 { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: var(--muted); }
+  .hint2 { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: var(--lg-muted); }
   .hint2.over { color: var(--danger-fg); font-weight: 600; }
   .over { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; font-weight: 600; color: var(--danger-fg); }
   .swatches { display: flex; gap: 6px; height: 34px; align-items: center; }
   .sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--c); padding: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
-  .sw.none { background: var(--bg-sunken); color: var(--muted); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line-strong); }
-  .sw[aria-pressed="true"] { border-color: var(--card); box-shadow: 0 0 0 2px var(--fg); }
+  .sw.none { background: var(--bg-sunken); color: var(--lg-muted); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .sw[aria-pressed="true"] { border-color: var(--lg-card); box-shadow: 0 0 0 2px var(--fg); }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .list li { display: flex; align-items: center; gap: 8px; }
-  .list li > input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; flex-shrink: 0; }
-  .list .add { color: var(--muted); padding-left: 1px; }
+  .list li > input[type="checkbox"] { accent-color: var(--lg-accent); width: 15px; height: 15px; flex-shrink: 0; }
+  .list .add { color: var(--lg-muted); padding-left: 1px; }
   .list .stepdates { padding-left: 23px; }
   .stepdates { flex-wrap: wrap; }
   .stepdates .input { height: 28px; max-width: 150px; }
   .stepdates .amount { max-width: 96px; }
-  .list button[aria-pressed="true"] { color: var(--accent); }
+  .list button[aria-pressed="true"] { color: var(--lg-accent); }
   .item { flex: 1; height: 30px; border-color: transparent; background: transparent; padding: 0 8px; }
   .item:hover { border-color: var(--line); }
-  .item.done { text-decoration: line-through; color: var(--muted); }
+  .item.done { text-decoration: line-through; color: var(--lg-muted); }
   .grow { flex: 1; }
   .acts { display: flex; gap: 8px; margin-top: 8px; }
   .del { display: inline-flex; align-items: center; gap: 6px; }

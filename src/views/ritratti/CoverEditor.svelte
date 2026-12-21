@@ -210,11 +210,11 @@
   .lbody { flex: 1; min-height: 0; display: flex; gap: 14px; }
   .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden; display: grid; place-items: center; container-type: size; cursor: grab; outline: none; touch-action: none; }
   .stage.dragging { cursor: grabbing; }
-  .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--lg-accent); }
   canvas { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: block; }
   .wait { position: absolute; }
   .side { width: 250px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
   .lrow { display: flex; align-items: center; gap: 8px; }
-  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--lg-accent); }
   .field input[type="text"], .field select { width: 100%; }
 </style>

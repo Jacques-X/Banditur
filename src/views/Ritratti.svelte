@@ -241,17 +241,17 @@
   .plan { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .ph { display: flex; align-items: baseline; gap: 10px; }
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
-  .facts dt { color: var(--muted); }
+  .facts dt { color: var(--lg-muted); }
   .facts dd { margin: 0; font-weight: 500; min-width: 0; }
   .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .th { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--muted); }
+  .th { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--lg-muted); }
   .th img, .th .ext { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: var(--bg-sunken); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; color: var(--fg-2); }
   .lrow { display: flex; align-items: center; gap: 8px; }
   .marks { max-height: 260px; overflow: auto; padding: 2px; }
   .gl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .mark { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); min-width: 0; }
+  .mark { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--lg-card); color: var(--fg); min-width: 0; }
   .mark:hover { border-color: var(--line-strong); }
-  .mark[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .mark[aria-checked="true"] { border-color: var(--lg-accent); background: var(--accent-soft); }
   .seg { width: 100%; }
   .seg button { flex: 1; padding: 5px 4px; }
   .out { flex: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 24px; background: var(--bg-sunken); display: flex; flex-direction: column; gap: 10px; }

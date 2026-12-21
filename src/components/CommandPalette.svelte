@@ -97,7 +97,7 @@
 
 <style>
   .pal { display: flex; flex-direction: column; gap: 8px; }
-  .q { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--input); color: var(--muted); }
+  .q { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--lg-input); color: var(--lg-muted); }
   .q input { flex: 1; border: 0; outline: none; background: none; color: var(--fg); font: inherit; font-size: 15px; }
   .list { max-height: min(420px, 60vh); overflow-y: auto; display: flex; flex-direction: column; }
   .list button {

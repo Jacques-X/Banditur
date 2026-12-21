@@ -78,11 +78,11 @@
   .work.primary:not(.on) .muted { color: inherit; opacity: .85; }
   .work.primary:not(.on) .dot { border-color: currentColor; }
   .work:hover { border-color: var(--line-strong); }
-  .work.on { border-color: var(--accent); background: var(--accent-soft); }
+  .work.on { border-color: var(--lg-accent); background: var(--accent-soft); }
   .work .dot { width: 10px; height: 10px; border-radius: 5px; margin-top: 4px; border: 2px solid var(--line-strong); flex-shrink: 0; }
-  .work.on .dot { background: var(--accent); border-color: var(--accent); }
+  .work.on .dot { background: var(--lg-accent); border-color: var(--lg-accent); }
   .sec { display: flex; flex-direction: column; gap: 6px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
   .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
   .ev:hover { background: var(--hover); }
   .ev :global(svg) { color: var(--accent-fg); flex-shrink: 0; }

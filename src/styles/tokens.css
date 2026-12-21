@@ -12,17 +12,17 @@
   --bar: #F1EDE8;
   --track: #E6E1DA;
   --hover: #F1EDE8;
-  --card: #FFFFFF;
-  --input: #FFFFFF;
+  --lg-card: #FFFFFF;
+  --lg-input: #FFFFFF;
   --line: #E4DED6;
   --line-soft: #F1EDE8;
   --line-strong: #CFC7BC;
   --fg: #1F1C19;
   --fg-2: #47423C;
-  --muted: #615B53;
+  --lg-muted: #615B53;
 
-  --accent: #830026;
-  --accent-fill: var(--accent);
+  --lg-accent: #830026;
+  --accent-fill: var(--lg-accent);
   --accent-hover: #6A001F;
   --accent-fg: #830026;
   --accent-soft: #F9EBEF;
@@ -43,9 +43,9 @@
   --meta-bg: #F9EBEF;
 
   --stage: #1C1A18;
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
+  --lg-radius-sm: 6px;
+  --lg-radius: 8px;
+  --lg-radius-lg: 12px;
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, .12);
   --shadow-pop: 0 12px 32px rgba(16, 24, 40, .16);
   --focus: 0 0 0 3px rgba(131, 0, 38, .28);
@@ -53,25 +53,25 @@
   /* Old names, still used by the subtitle editor and the post maker CSS. */
   --ink: var(--fg);
   --paper: var(--bg);
-  --surface: var(--card);
+  --surface: var(--lg-card);
   --surface-2: var(--bg-sunken);
   --surface-3: var(--track);
-  --border: var(--line);
+  --lg-border: var(--line);
   --border-s: var(--line-strong);
-  --text-muted: var(--muted);
-  --text-dim: var(--muted);
-  --text-faint: var(--muted);
+  --text-muted: var(--lg-muted);
+  --text-dim: var(--lg-muted);
+  --text-faint: var(--lg-muted);
   --hover-bg: var(--hover);
   --brand-50: var(--accent-soft);
   --brand-100: var(--accent-soft-2);
-  --brand-600: var(--accent);
-  --brand-700: var(--accent);
+  --brand-600: var(--lg-accent);
+  --brand-700: var(--lg-accent);
   --brand-800: var(--accent-hover);
   --brand-900: var(--accent-hover);
   --focus-ring: rgba(131, 0, 38, .45);
   --success: var(--ok);
   --warning: var(--warn);
-  --info: var(--accent);
+  --info: var(--lg-accent);
   --shadow-soft: var(--shadow-sm);
   --shadow-panel: var(--shadow-sm);
 }
@@ -83,16 +83,16 @@
   --bar: #110F0E;
   --track: #26231F;
   --hover: #2A2723;
-  --card: #211F1C;
-  --input: #211F1C;
+  --lg-card: #211F1C;
+  --lg-input: #211F1C;
   --line: #33302B;
   --line-soft: #2A2723;
   --line-strong: #46423B;
   --fg: #EDE9E4;
   --fg-2: #D0CBC4;
-  --muted: #A8A198;
+  --lg-muted: #A8A198;
 
-  --accent: #F0899F;
+  --lg-accent: #F0899F;
   --accent-fill: #A3173F;
   --accent-hover: #F5A3B4;
   --accent-fg: #F0899F;

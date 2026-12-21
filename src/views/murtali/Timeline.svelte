@@ -51,7 +51,7 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const C = { wave: css('--muted', '#888'), accent: css('--accent', '#830026'), soft: css('--accent-soft-2', '#dde'), line: css('--line-strong', '#ccc'), fg: css('--fg', '#111'), warn: css('--warn', '#b7791f') };
+    const C = { wave: css('--lg-muted', '#888'), accent: css('--lg-accent', '#830026'), soft: css('--accent-soft-2', '#dde'), line: css('--line-strong', '#ccc'), fg: css('--fg', '#111'), warn: css('--warn', '#b7791f') };
     const top = 22, mid = top + (height - top) / 2, half = (height - top) / 2 - 4;
     // ruler
     ctx.fillStyle = C.wave; ctx.font = '11px system-ui'; ctx.textBaseline = 'top';

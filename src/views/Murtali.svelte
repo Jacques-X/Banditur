@@ -576,7 +576,7 @@
   }
   .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
   .drop strong { font-size: 15px; }
-  .drop:hover:not(:disabled), .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:hover:not(:disabled), .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
   .drop.busy { cursor: progress; }
   .explain { width: min(720px, 100%); }
   .status { width: min(720px, 100%); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }

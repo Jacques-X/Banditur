@@ -424,13 +424,13 @@
   .btab:hover { background: var(--hover); color: var(--fg); }
   .btab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-fg); }
   .tabrename, .newboard { height: 30px; width: 180px; font-weight: 600; }
-  .addtab { display: inline-flex; align-items: center; gap: 5px; border: 1px dashed var(--line-strong); background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 7px; margin-left: 6px; font-weight: 600; }
+  .addtab { display: inline-flex; align-items: center; gap: 5px; border: 1px dashed var(--line-strong); background: transparent; color: var(--lg-muted); padding: 5px 10px; border-radius: 7px; margin-left: 6px; font-weight: 600; }
   .addtab:hover { color: var(--fg); background: var(--hover); }
   .bmenu-wrap { position: relative; display: flex; flex: none; margin-right: 4px; }
   .bmenu-wrap > .btn { width: 24px; height: 24px; min-width: 24px; }
   .bmenu {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 210px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop);
+    background: var(--lg-card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop);
     padding: 5px; display: flex; flex-direction: column;
   }
   .bmenu button { display: flex; align-items: center; gap: 9px; border: 0; background: none; color: var(--fg); padding: 8px 10px; border-radius: 7px; text-align: left; }
@@ -456,27 +456,27 @@
   .col header { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px 12px; min-height: 44px; }
   .ctitle { border: 0; background: none; padding: 2px 4px; margin-left: -4px; border-radius: 5px; font-weight: 700; font-size: 13.5px; color: var(--fg); text-align: left; cursor: text; }
   .ctitle:hover { background: var(--hover); }
-  .count { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .count { font-size: 12px; color: var(--lg-muted); font-weight: 600; }
   .tools { display: flex; opacity: 0; transition: opacity .12s; }
   .col header:hover .tools, .col header:focus-within .tools { opacity: 1; }
   .tools .btn { width: 26px; height: 26px; }
   .rename { height: 30px; flex: 1; font-weight: 600; }
   .cards { flex: 1; min-height: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 8px; }
-  .drop { flex-shrink: 0; border-radius: 10px; border: 2px dashed var(--accent); background: var(--accent-soft); opacity: .7; }
-  .none { margin: 2px 4px 6px; font-size: 12px; color: var(--muted); }
+  .drop { flex-shrink: 0; border-radius: 10px; border: 2px dashed var(--lg-accent); background: var(--accent-soft); opacity: .7; }
+  .none { margin: 2px 4px 6px; font-size: 12px; color: var(--lg-muted); }
   .quick { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; }
   .quick .textarea { font-size: 13px; }
   .addbtn {
     display: flex; align-items: center; gap: 6px; margin: 0 8px 8px; padding: 7px 8px; border: 0; border-radius: 8px;
-    background: transparent; color: var(--muted); font-weight: 600; text-align: left;
+    background: transparent; color: var(--lg-muted); font-weight: 600; text-align: left;
   }
   .addbtn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
   .newcol { flex: 0 0 auto; }
   .newcol .addbtn { margin: 0; height: 44px; padding: 0 14px; background: var(--bg-sunken); border: 1px solid var(--line-soft); border-radius: 12px; }
   .newcol .input { height: 44px; width: 220px; }
-  .dropHint { margin: 2px 0 6px; padding: 14px 10px; font-size: 12px; text-align: center; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
+  .dropHint { margin: 2px 0 6px; padding: 14px 10px; font-size: 12px; text-align: center; color: var(--lg-muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
   .foot { margin: 0; padding: 0 24px 12px; flex-shrink: 0; }
-  .bcount { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .bcount { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--lg-muted); }
   .drag-ghost { position: fixed; z-index: 90; pointer-events: none; transform: rotate(2deg); filter: drop-shadow(0 10px 22px rgba(16, 24, 40, .22)); }
   :global(body.xg-dragging), :global(body.xg-dragging *) { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 </style>

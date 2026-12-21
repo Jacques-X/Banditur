@@ -48,7 +48,7 @@
   .top { display: flex; align-items: center; gap: 10px; min-height: 32px; }
   .title { font-size: 15px; font-weight: 600; }
   .idle { flex: 1; gap: 10px; }
-  .log { flex: 1; min-height: 120px; overflow: auto; border-radius: 10px; background: var(--card); border: 1px solid var(--line); padding: 10px 12px; line-height: 1.7; color: var(--fg-2); -webkit-user-select: text; user-select: text; }
+  .log { flex: 1; min-height: 120px; overflow: auto; border-radius: 10px; background: var(--lg-card); border: 1px solid var(--line); padding: 10px 12px; line-height: 1.7; color: var(--fg-2); -webkit-user-select: text; user-select: text; }
   .log .error { color: var(--danger-fg); }
   .log .warn { color: var(--warn-fg); }
   .log .ok { color: var(--fg-2); }

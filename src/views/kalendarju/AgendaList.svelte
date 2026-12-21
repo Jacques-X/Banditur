@@ -38,7 +38,7 @@
 </div>
 
 <style>
-  .ag { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 4px 0; }
+  .ag { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--lg-card); padding: 4px 0; }
   .gh { all: unset; display: block; cursor: pointer; padding: 10px 14px 4px; font-size: 13px; }
   .gh.today b { color: var(--accent-fg); }
   .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 14px; cursor: pointer; font-size: 13px; }
@@ -46,6 +46,6 @@
   .bar { width: 4px; align-self: stretch; border-radius: 2px; }
   .mono { font-family: var(--font-mono); font-size: 11.5px; min-width: 100px; }
   .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tag { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+  .tag { font-size: 10.5px; color: var(--lg-muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
   .empty-note { padding: 24px; text-align: center; }
 </style>

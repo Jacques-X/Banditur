@@ -11,7 +11,7 @@
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 /* shadcn's own neutral theme and default radius. Only --primary is ours (Banditur red). */
-[data-sc] {
+[data-sc], :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -40,7 +40,7 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 }
-:root[data-theme='dark'] [data-sc] {
+:root[data-theme='dark'], :root[data-theme='dark'] [data-sc] {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -114,7 +114,7 @@
 
 /* No Tailwind preflight, so borders would be currentColor: give the converted screens the brand line colour. */
 @layer base {
-  [data-sc] { background-color: var(--background); color: var(--foreground); }
+  body, [data-sc] { background-color: var(--background); color: var(--foreground); }
   /* A scoped slice of Tailwind's preflight (the full one would restyle the screens not converted yet). */
   [data-sc] *, [data-sc] *::before, [data-sc] *::after { box-sizing: border-box; border: 0 solid; border-color: var(--color-border); }
   [data-sc] :where(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }

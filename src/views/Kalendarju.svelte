@@ -546,7 +546,7 @@
   .side { width: 296px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
   .day { margin: 0; font-size: 20px; }
   .sec { display: flex; flex-direction: column; gap: 6px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
   .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
   .ev:hover { background: var(--hover); }
   .ev .bar { width: 4px; align-self: stretch; border-radius: 2px; }

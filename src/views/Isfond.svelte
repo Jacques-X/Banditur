@@ -275,7 +275,7 @@
 
 <style>
   .gone { flex: 1; }
-  .gone :global(svg) { color: var(--muted); }
+  .gone :global(svg) { color: var(--lg-muted); }
   .why { max-width: 560px; text-align: center; word-break: break-word; user-select: text; }
   .isf { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
   .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 32px 40px 28px; overflow-y: auto; }
@@ -286,7 +286,7 @@
   }
   .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
   .drop strong { font-size: 15px; }
-  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:hover, .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
   .explain { margin: 0; }
   .top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .ctl { display: inline-flex; align-items: center; gap: 8px; }
@@ -294,7 +294,7 @@
   .pct { min-width: 4ch; text-align: right; }
   .backs { display: inline-flex; align-items: center; gap: 6px; }
   .sw { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-strong); padding: 0; }
-  .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sw.on { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
   .checker, .stage.checker { background-color: #fff; background-image: conic-gradient(#d9d9d9 25%, #fff 0 50%, #d9d9d9 0 75%, #fff 0); background-size: 16px 16px; }
   .white, .stage.white { background: #fff; }
   .black, .stage.black { background: #000; }
@@ -303,7 +303,7 @@
   .stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .stage.stale img { opacity: .55; }
   .busy { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--fg); }
-  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: isf-spin .8s linear infinite; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--lg-accent); animation: isf-spin .8s linear infinite; }
   @keyframes isf-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   .err { color: var(--danger-fg); margin: 0; }
@@ -311,8 +311,8 @@
   .rows { display: flex; flex-direction: column; gap: 8px; }
   .lh { display: flex; align-items: baseline; gap: 12px; }
   .row { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 6px; }
-  .row.sel { border-color: var(--accent); }
-  .row.run { border-color: var(--accent); }
+  .row.sel { border-color: var(--lg-accent); }
+  .row.run { border-color: var(--lg-accent); }
   .row.bad { border-color: var(--danger-line); }
   .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; padding: 6px; color: inherit; cursor: pointer; }
   .pick :global(svg) { color: var(--accent-fg); flex-shrink: 0; }

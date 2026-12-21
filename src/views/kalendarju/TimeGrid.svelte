@@ -110,14 +110,14 @@
 </div>
 
 <style>
-  .tg { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .tg { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--lg-card); }
   .tg-head, .tg-allday { display: grid; grid-template-columns: 48px repeat(var(--n), 1fr); border-bottom: 1px solid var(--line); }
   .tg-head { background: var(--bg-sunken); }
-  .gut { font-size: 10.5px; color: var(--muted); padding: 4px 6px; font-family: var(--font-mono); }
-  .dh { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: baseline; justify-content: center; padding: 6px; font-size: 12px; color: var(--muted); }
+  .gut { font-size: 10.5px; color: var(--lg-muted); padding: 4px 6px; font-family: var(--font-mono); }
+  .dh { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: baseline; justify-content: center; padding: 6px; font-size: 12px; color: var(--lg-muted); }
   .dh .dd { font-size: 15px; font-weight: 600; color: var(--fg); padding: 0 7px; border-radius: 999px; }
   .dh.today .dd { background: var(--accent-fill); color: var(--on-accent); }
-  .dh.picked { box-shadow: inset 0 -2px 0 var(--accent); }
+  .dh.picked { box-shadow: inset 0 -2px 0 var(--lg-accent); }
   .adcol { border-left: 1px solid var(--line); padding: 2px; display: flex; flex-direction: column; gap: 2px; min-height: 24px; min-width: 0; }
   .tg-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-top: 10px; }
   .tg-body { display: grid; grid-template-columns: 48px 1fr; position: relative; }
@@ -127,11 +127,11 @@
   .col { position: relative; border-left: 1px solid var(--line); cursor: cell; }
   .line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); opacity: .6; pointer-events: none; }
   .now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--danger); pointer-events: none; z-index: 3; }
-  .blk { position: absolute; box-sizing: border-box; padding: 2px 5px; font-size: 11.5px; line-height: 1.3; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--card)); border-left: 3px solid var(--c); color: var(--fg); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; z-index: 2; }
+  .blk { position: absolute; box-sizing: border-box; padding: 2px 5px; font-size: 11.5px; line-height: 1.3; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--lg-card)); border-left: 3px solid var(--c); color: var(--fg); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; z-index: 2; }
   .blk.fixed { cursor: pointer; }
   .blk.post { background: var(--bg-sunken); border-left-style: dashed; }
-  .blk.ghost { opacity: .75; z-index: 4; outline: 2px solid var(--accent); pointer-events: none; }
-  .bt { font-family: var(--font-mono); color: var(--muted); font-size: 10.5px; }
+  .blk.ghost { opacity: .75; z-index: 4; outline: 2px solid var(--lg-accent); pointer-events: none; }
+  .bt { font-family: var(--font-mono); color: var(--lg-muted); font-size: 10.5px; }
   .chip { font-size: 11.5px; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) 18%, transparent); border-left: 3px solid var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   .chip.post { background: var(--bg-sunken); border-left-style: dashed; }
   .chip.slot, .blk.slot { background: var(--c); border: 0; color: #fff; font-weight: 600; border-radius: 3px; }

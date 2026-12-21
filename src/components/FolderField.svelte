@@ -25,11 +25,11 @@
 <style>
   .folder {
     display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; text-align: left;
-    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--fg);
+    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--lg-input); color: var(--fg);
   }
-  .folder:hover { border-color: var(--accent); }
+  .folder:hover { border-color: var(--lg-accent); }
   .folder.invalid { border-color: var(--danger); }
-  .folder :global(svg) { color: var(--muted); flex-shrink: 0; }
+  .folder :global(svg) { color: var(--lg-muted); flex-shrink: 0; }
   .name { flex: 1; }
   .change { color: var(--accent-fg); font-size: 12px; font-weight: 500; }
 </style>

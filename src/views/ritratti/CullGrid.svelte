@@ -355,11 +355,11 @@
   .grid { flex: 1; min-height: 0; overflow: auto; }
   /* the spacers are padding of this inner grid (padding on the flex item itself would stop it shrinking to the pane) */
   .cells { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: var(--rowh); gap: 10px; align-content: start; padding: 2px; }
-  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--muted); font-size: 11px;
+  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--lg-muted); font-size: 11px;
     height: var(--rowh); }
   .cell:hover { background: var(--hover); }
   .cell.sel { background: var(--accent-soft); border-color: var(--accent-soft-2); }
-  .cell.cur { border-color: var(--accent); }
+  .cell.cur { border-color: var(--lg-accent); }
   .box { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--bg-sunken); border: 1px solid var(--line); overflow: hidden; }
   .box img { width: 100%; height: 100%; object-fit: contain; }
   .cell.off .box img { opacity: .4; }
@@ -381,6 +381,6 @@
   .lrow { display: flex; align-items: center; gap: 8px; }
   .acts { display: flex; gap: 8px; }
   .acts .btn { flex: 1; }
-  .acts .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .acts .btn[aria-pressed="true"] { border-color: var(--lg-accent); background: var(--accent-soft); }
+  input[type="range"] { width: 100%; accent-color: var(--lg-accent); }
 </style>

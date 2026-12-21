@@ -104,25 +104,25 @@
   .add .select { max-width: 200px; }
   .who { width: 90px; }
   .filter { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { all: unset; cursor: pointer; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
-  .groups { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 8px 12px 12px; }
-  h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .chip { all: unset; cursor: pointer; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--lg-muted); }
+  .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--lg-accent); color: var(--fg); }
+  .groups { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--lg-card); padding: 8px 12px 12px; }
+  h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
   h3.late { color: var(--danger-fg, #b42318); }
   .row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
-  .row.done .tt { text-decoration: line-through; color: var(--muted); }
+  .row.done .tt { text-decoration: line-through; color: var(--lg-muted); }
   .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .for { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
   .for:hover { background: var(--hover); }
-  .for.gen { color: var(--muted); cursor: default; }
+  .for.gen { color: var(--lg-muted); cursor: default; }
   .for.gen:hover { background: none; }
-  .for .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+  .for .k { color: var(--lg-muted); font-size: 10.5px; text-transform: uppercase; }
   .sw { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
-  .own { font-size: 12px; color: var(--muted); }
-  .due { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); min-width: 34px; text-align: right; }
+  .own { font-size: 12px; color: var(--lg-muted); }
+  .due { font-family: var(--font-mono); font-size: 11.5px; color: var(--lg-muted); min-width: 34px; text-align: right; }
   .due.late { color: var(--danger-fg, #b42318); font-weight: 600; }
-  .x { all: unset; cursor: pointer; color: var(--muted); padding: 2px; }
+  .x { all: unset; cursor: pointer; color: var(--lg-muted); padding: 2px; }
   .x:hover { color: var(--danger-fg, #b42318); }
   .empty { padding: 24px; text-align: center; }
 </style>

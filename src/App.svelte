@@ -204,13 +204,13 @@
   .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
   /* A Mac window has no title bar of its own: a thin strip along the top still drags it. */
   .dragstrip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 5; }
-  .band { flex-shrink: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; background: var(--bg); }
+  .band { flex-shrink: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; background: var(--background); }
   .band.mac { padding-left: 78px; }
-  .reveal { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
+  .reveal { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--lg-muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
   .reveal:hover { background: var(--track); color: var(--fg); }
   :global(:root[data-os="macos"]) .dragstrip { display: block; }
-  .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
+  .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--lg-accent); pointer-events: none; }
   .dz { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 20px 28px; }
-  .views { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .views { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--background); }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 </style>

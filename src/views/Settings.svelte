@@ -429,11 +429,11 @@
   .settings { flex: 1; min-height: 0; display: flex; justify-content: flex-start; gap: 32px; padding: 16px 20px 0; }
   .content { flex: 1; max-width: 820px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 32px; }
   .cover-row { display: flex; gap: 16px; align-items: center; }
-  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; }
+  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--lg-border); display: grid; place-items: center; overflow: hidden; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }
   .cover-actions { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
-  .sw { height: 64px; border-radius: 6px; border: 1px solid var(--border); display: block; }
+  .sw { height: 64px; border-radius: 6px; border: 1px solid var(--lg-border); display: block; }
   .sw.light { background: #F1EDE8; }
   .sw.dark { background: #1B1917; }
   .sw.system { background: linear-gradient(90deg, #F1EDE8 50%, #1B1917 50%); }

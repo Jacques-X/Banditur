@@ -54,7 +54,7 @@
 <style>
   .tcard {
     position: relative; display: flex; flex-direction: column; gap: 8px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    background: var(--lg-card); border: 1px solid var(--line); border-radius: 10px;
     padding: 10px 12px 10px 14px; box-shadow: var(--shadow-sm); cursor: grab;
     outline: none; touch-action: none;
   }
@@ -63,19 +63,19 @@
     border-radius: 0 3px 3px 0; background: var(--lab, transparent);
   }
   .tcard:hover { border-color: var(--line-strong); }
-  .tcard:focus-visible { box-shadow: var(--focus); border-color: var(--accent); }
+  .tcard:focus-visible { box-shadow: var(--focus); border-color: var(--lg-accent); }
   .tcard.temp { opacity: .65; cursor: progress; }
-  .tcard.finished h3 { color: var(--muted); }
+  .tcard.finished h3 { color: var(--lg-muted); }
   h3 { font-size: 13.5px; font-weight: 600; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
   .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .items label { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; color: var(--fg-2); cursor: pointer; line-height: 1.35; }
-  .items input { margin: 1px 0 0; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
+  .items input { margin: 1px 0 0; flex-shrink: 0; accent-color: var(--lg-accent); cursor: pointer; }
   .items span { overflow-wrap: anywhere; }
-  .items .done span { text-decoration: line-through; color: var(--muted); }
-  .more { margin: 0; font-size: 12px; color: var(--muted); }
+  .items .done span { text-decoration: line-through; color: var(--lg-muted); }
+  .more { margin: 0; font-size: 12px; color: var(--lg-muted); }
   footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   footer { gap: 10px; }
-  footer span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  footer span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--lg-muted); }
   .due.overdue { color: var(--danger-fg); font-weight: 600; }
   .due.today { color: var(--warn-fg); font-weight: 600; }
   .due.soon { color: var(--fg-2); }

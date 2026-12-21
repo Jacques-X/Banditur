@@ -57,7 +57,7 @@
   }
   .dialog {
     max-height: calc(100vh - 48px); display: flex; flex-direction: column;
-    background: var(--card); color: var(--fg); border: 1px solid var(--line);
+    background: var(--lg-card); color: var(--fg); border: 1px solid var(--line);
     border-radius: 14px; box-shadow: var(--shadow-pop); outline: none;
     animation: pop .14s ease-out;
   }

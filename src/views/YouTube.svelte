@@ -238,8 +238,8 @@
   .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state { flex: none; min-width: 90px; text-align: right; }
   .none { text-align: center; padding: 12px; }
-  .url { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--input); color: var(--muted); }
-  .url:focus-within { border-color: var(--accent); box-shadow: var(--focus); }
+  .url { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--lg-input); color: var(--lg-muted); }
+  .url:focus-within { border-color: var(--lg-accent); box-shadow: var(--focus); }
   .url.invalid { border-color: var(--danger); }
   .url input { flex: 1; border: 0; outline: none; background: transparent; color: var(--fg); font-family: var(--font-mono); font-size: 12px; }
   .dest { flex: 1; }
