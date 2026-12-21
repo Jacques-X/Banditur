@@ -10,6 +10,7 @@
   import { app, go, openTool, openSettings, toggleSidebar, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
   import { startUpdateChecks } from './lib/updates.svelte.js';
+  import { restore, meta } from './lib/server/session.svelte.js';
   import { guardClose, invoke, isTauri, onDragDrop } from './lib/tauri.js';
   import { routeDrop } from './lib/drop-route.js';
   import { handoff } from './lib/handoff.svelte.js';
@@ -106,6 +107,9 @@
     // Tell the app this interface drew (otherwise it falls back to the previous one next launch).
     if (isTauri) invoke('interface_ready').catch(() => {});
     runHealth();
+    // Server: nothing is sent while signed out (no token → no request). A stored token is restored,
+    // and only a signed-in app reads the server meta (the needs-update notice).
+    restore().then((r) => { if (r?.signedIn) meta().catch(() => {}); }).catch(() => {});
     guardClose(
       () => Object.values(app.busy).some(Boolean),
       () => confirm(CONFIRM.quit_busy, { yes: 'Agħlaq xorta', no: 'Ibqa hawn', danger: true }),

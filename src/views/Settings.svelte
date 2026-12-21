@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
-  import { marks, refreshPacks, markCount } from './marka/packs.svelte.js';
+  import { marks, refreshPacks, markCount, srvPacks, refreshServerPacks, downloadServerPack, deleteServerPack } from './marka/packs.svelte.js';
   import { photoCache, refreshPhotoCache, clearPhotoCache } from './ritratti/scan.svelte.js';
   import { album, refreshOverlay, pickOverlay, removeOverlay, setStyle } from './ritratti/album.svelte.js';
   import { POSITIONS, TITLE_SIZES } from './ritratti/cover.js';
@@ -13,16 +13,21 @@
   import { keys, isWindows } from '../lib/platform.js';
   import { caps, awdjoOk, refreshCapabilities } from '../lib/capabilities.svelte.js';
   import { deviceLabel } from '../lib/capabilities.js';
-  import { UPD, MD, AW } from '../strings.js';
+  import { UPD, MD, AW, SERVER, PUBLISH, PACKS_SERVER, serverError } from '../strings.js';
   import { models, refreshModels, downloadModel, removeModel, NEMOTRON } from '../lib/models.svelte.js';
   import { modelText, modelAction } from '../lib/models.js';
   import { upd, checkUpdates, startUpdate, busyNow } from '../lib/updates.svelte.js';
   import { buttonState, stateLines, updateState, sizeText, piecesText, updateChannel, setUpdateChannel } from '../lib/updates.js';
   import { BETA } from '../strings.js';
+  import { server, signIn, signUp, backToSignIn, signOut, meta } from '../lib/server/session.svelte.js';
+  import { baseUrl, setBaseUrl, request } from '../lib/server/client.js';
+  import { publishCard, publishTime } from './settings/publish.js';
+  import AccountCard from './settings/AccountCard.svelte';
+  import ImportCard from './settings/ImportCard.svelte';
 
   let { active } = $props();
   const SECTIONS = [
-    ['sistema', 'Sistema'], ['dehra', 'Dehra'],
+    ['sistema', 'Sistema'], ['dehra', 'Dehra'], ['server', 'Server'],
     ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
@@ -37,6 +42,7 @@
     else toast(`Il-cache tar-ritratti tnaddfet (${sizeText(freed)}). Tinbena mill-ġdid meta tiftaħ folder.`, 'ok');
   }
   $effect(() => { if (active && app.settingsSection === 'marki' && !marks.loaded) untrack(refreshPacks); });
+  $effect(() => { if (active && app.settingsSection === 'marki' && server.signedIn && !srvPacks.loaded) untrack(refreshServerPacks); });
   $effect(() => { if (active && app.settingsSection === 'marki' && !album.loaded) untrack(refreshOverlay); });
 
   // ── Installed pieces (engine and model live outside the app: npm run build:local) ──
@@ -74,6 +80,45 @@
   // Only the app's own version is shown; the pieces show whether they are there.
   const FROM = { installed: 'installat', bundled: 'mill-app (qadim)', dev: 'mill-proġett (żvilupp)', missing: 'mhux installat' };
   const pieceText = (source) => FROM[source] || '—';
+
+  // ── Server (Settings → Server): API URL, staff sign-in, the signed-in card ──
+  let urlDraft = $state(baseUrl());
+  let uname = $state('');
+  let pass = $state('');
+  let code = $state('');
+  $effect(() => { if (active && app.settingsSection === 'server') untrack(meta); });
+  async function saveUrl() {
+    // Sign out on the old URL first (signOut sends the logout to the URL still stored).
+    if (urlDraft.trim() !== baseUrl() && server.signedIn) {
+      await signOut();
+      uname = ''; pass = ''; code = '';
+    }
+    if (setBaseUrl(urlDraft)) toast(SERVER.url_saved, 'ok');
+    else toast(SERVER.url_unsafe, 'warn');
+  }
+  let mode = $state('signin');          // 'signin' | 'signup' (Kont ġdid tab)
+  let dname = $state('');
+  let pass2 = $state('');
+  let bad = $state({});                  // problem inputs of the last sign-up try
+  async function doSignUp() {
+    const r = await signUp({ username: uname, displayName: dname, password: pass, confirm: pass2 });
+    bad = r.fields;
+    if (r.ok) { pass = ''; pass2 = ''; mode = 'signin'; }
+  }
+  async function doSignIn() { await signIn(uname, pass, server.totpPrompt ? code : undefined); }
+  async function doSignOut() { await signOut(); uname = ''; pass = ''; code = ''; }
+
+  // ── Publish status (display-only card): state, pending changes, last publish, last error ──
+  let publish = $state(null);
+  let publishError = $state('');
+  let publishBusy = $state(false);
+  async function refreshPublish() {
+    publishBusy = true;
+    try { publish = publishCard(await request('GET', '/v1/admin/publish/status')); publishError = ''; }
+    catch (e) { publishError = serverError(e); }
+    publishBusy = false;
+  }
+  $effect(() => { if (active && app.settingsSection === 'server' && server.signedIn && !publish) untrack(refreshPublish); });
 
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
 </script>
@@ -128,12 +173,125 @@
       </div>
       <label class="check"><input type="checkbox" checked={app.studioDark} onchange={e => setStudioDark(e.currentTarget.checked)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</label>
 
+    {:else if app.settingsSection === 'server'}
+      <div class="h"><h2>{SERVER.title}</h2></div>
+
+      {#if server.needsUpdate}
+        <div class="notice warn" role="status"><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></div>
+      {/if}
+
+      <div class="card form">
+        <div class="field">
+          <span class="label">{SERVER.url_label}</span>
+          <div class="field-row">
+            <input class="input" type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
+            <button class="btn" type="button" onclick={saveUrl}>{SERVER.save_url}</button>
+          </div>
+          <p class="muted small">{SERVER.url_hint}</p>
+        </div>
+      </div>
+
+      {#if server.signedIn}
+        <div class="card form">
+          <p><strong>{SERVER.signed_in_as(server.user?.displayName || server.user?.username || '')}</strong></p>
+          <p class="muted small">{SERVER.status_signed_in}</p>
+          <div class="actions"><button class="btn" type="button" onclick={doSignOut}>{SERVER.signout}</button></div>
+        </div>
+
+        <AccountCard />
+        <ImportCard />
+
+        <div class="h"><h2>{PUBLISH.title}</h2><span class="spacer"></span>
+          <button class="btn" type="button" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</button>
+        </div>
+        {#if publishError}
+          <div class="notice danger" role="alert"><span>{publishError}</span></div>
+        {:else if publish}
+          <div class="card form">
+            <div class="notice {publish.state === 'failed' ? 'danger' : publish.state === 'building' ? 'info' : 'ok'}" role="status">
+              <span>{publish.state === 'failed' ? PUBLISH.state_failed : publish.state === 'building' ? PUBLISH.state_building : PUBLISH.state_idle}</span>
+            </div>
+            <p class="muted small">{publish.pendingChanges ? PUBLISH.pending_yes : PUBLISH.pending_no}</p>
+            <p class="muted small">{publishTime(publish.lastPublishedAt) ? PUBLISH.published(ago(publishTime(publish.lastPublishedAt))) : PUBLISH.never}</p>
+            {#if publish.lastError}<div class="notice danger" role="alert"><span>{publish.lastError}</span></div>{/if}
+            <p class="muted small">{PUBLISH.display_only}</p>
+          </div>
+        {:else}
+          <div class="notice info" role="status"><span>{PUBLISH.checking}</span></div>
+        {/if}
+
+      {:else if server.status === 'pending'}
+        <div class="notice info" role="status"><span>{SERVER.pending}</span></div>
+        <div class="actions"><button class="btn" type="button" onclick={backToSignIn}>{SERVER.back_signin}</button></div>
+      {:else if server.status === 'rejected'}
+        <div class="notice danger" role="alert"><span>{SERVER.rejected}</span></div>
+      {:else if server.status === 'disabled'}
+        <div class="notice danger" role="alert"><span>{SERVER.disabled}</span></div>
+      {:else}
+        <div class="card form">
+          <div class="seg" role="tablist">
+            <button class="btn" class:active={mode === 'signin'} role="tab" aria-selected={mode === 'signin'} type="button" onclick={() => { mode = 'signin'; server.error = ''; bad = {}; }}>{SERVER.tab_signin}</button>
+            <button class="btn" class:active={mode === 'signup'} role="tab" aria-selected={mode === 'signup'} type="button" onclick={() => { mode = 'signup'; server.error = ''; bad = {}; }}>{SERVER.tab_signup}</button>
+          </div>
+          <div class="field">
+            <span class="label" id="sv-user">{SERVER.username}</span>
+            <input class="input" type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" aria-invalid={!!bad.username} />
+          </div>
+          {#if mode === 'signup'}
+            <div class="field">
+              <span class="label" id="sv-dname">{SERVER.display_name}</span>
+              <input class="input" type="text" bind:value={dname} autocomplete="name" aria-labelledby="sv-dname" aria-invalid={!!bad.displayName} />
+            </div>
+          {/if}
+          <div class="field">
+            <span class="label" id="sv-pass">{SERVER.password}</span>
+            <input class="input" type="password" bind:value={pass} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-labelledby="sv-pass" aria-invalid={!!bad.password} />
+          </div>
+          {#if mode === 'signup'}
+            <div class="field">
+              <span class="label" id="sv-pass2">{SERVER.password_confirm}</span>
+              <input class="input" type="password" bind:value={pass2} autocomplete="new-password" aria-labelledby="sv-pass2" aria-invalid={!!bad.confirm} />
+              <p class="muted small">{SERVER.signup_hint}</p>
+            </div>
+          {/if}
+          {#if server.totpPrompt && mode === 'signin'}
+            <div class="field">
+              <span class="label" id="sv-code">{SERVER.code}</span>
+              <input class="input" type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
+              <p class="muted small">{SERVER.code_hint}</p>
+            </div>
+          {/if}
+          {#if server.error}<div class="notice danger" role="alert"><span>{server.error}</span></div>{/if}
+          <div class="actions">
+            {#if mode === 'signup'}
+              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignUp}>{server.busy ? SERVER.signing_up : SERVER.signup}</button>
+            {:else}
+              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</button>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
     {:else if app.settingsSection === 'marki'}
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span>
-        <button class="btn" type="button" onclick={() => openPacks('add')}>Watermark wieħed</button>
-        <button class="btn" type="button" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</button>
+        {#if !server.signedIn}
+          <button class="btn" type="button" onclick={() => openPacks('add')}>Watermark wieħed</button>
+          <button class="btn" type="button" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</button>
+        {/if}
         <button class="btn primary" type="button" onclick={() => openPacks('list')}>Immaniġġja l-watermarks</button></div>
       <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
+      {#if server.signedIn}
+        <div class="h"><h2>{PACKS_SERVER.list_title}</h2></div>
+        <p class="help">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
+        {#if srvPacks.error}<div class="notice danger" role="alert"><span>{srvPacks.error}</span></div>{/if}
+        <div class="card list">
+          {#each srvPacks.packs as p (p.id)}
+            <div class="srow"><span><strong>{p.name}</strong> <span class="muted small">· {PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</span></span></div>
+          {:else}
+            <div class="empty">{srvPacks.loaded ? PACKS_SERVER.empty : 'Qed jgħabbi…'}</div>
+          {/each}
+        </div>
+      {/if}
       <div class="card list">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
@@ -278,6 +436,8 @@
   .actions { display: flex; gap: 10px; align-items: center; }
   .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
   .list { overflow: hidden; }
+  .srow { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+  .srow:last-child { border-bottom: 0; }
   .cover-row { display: flex; gap: 16px; align-items: center; }
   .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; background: repeating-conic-gradient(var(--bg-sunken) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }

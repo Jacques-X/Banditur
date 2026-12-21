@@ -18,6 +18,8 @@
   import { isQueued, postNowRequest, submitSchedule } from './kalendarju/scheduling.js';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
+  import { server } from '../lib/server/session.svelte.js';
+  import { KALENDARJU_SERVER } from '../strings.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
   import { MONTHS_SHORT as MS } from '../lib/format.js';
   import { todosFor, counts, linkFields } from './kalendarju/todos.js';
@@ -31,7 +33,7 @@
 
   let { active } = $props();
 
-  $effect(() => { app.profileId; untrack(load); });
+  $effect(() => { app.profileId; server.signedIn; untrack(load); });
   $effect(() => { if (active) untrack(load); });
 
   // ── What is on screen ─────────────────────────────────────────────────────
@@ -115,14 +117,14 @@
     closePanels();
     page = it.ref.event.id;
   }
-  function moveItem(it, dDays, dMin) {
+  async function moveItem(it, dDays, dMin) {
     try {
       if (it.kind === 'event') {
-        updateEvent(it.ref.event.id, moved(it.ref.event, dDays, dMin));
+        await updateEvent(it.ref.event.id, moved(it.ref.event, dDays, dMin));
         return;
       }
       if (it.kind === 'slot') {
-        updateSlot(it.ref.id, movedSlot(it.ref, dDays, dMin));
+        await updateSlot(it.ref.id, movedSlot(it.ref, dDays, dMin));
         return;
       }
     } catch (e) { toast(e.message, 'error'); }
@@ -170,7 +172,7 @@
       document.querySelector('.cal .side form')?.requestSubmit();
     }
   }
-  function save() {
+  async function save() {
     if (saving) return;
     const i = inspector;
     titleErr = required(i.title, 'It-titlu huwa meħtieġ.');
@@ -178,16 +180,19 @@
     const body = { title: i.title, allDay: i.allDay, start: i.start, end: i.allDay ? addDays(dayOf(i.start), 1) : shiftWall(i.start, SLOT), location: i.location, description: i.description, repeat: i.freq ? { freq: i.freq, interval: i.interval, until: i.until || null } : null, campaign: i.campaign || '' };
     saving = true;
     try {
-      if (i.mode === 'edit') updateEvent(i.id, { ...body, revision: i.revision });
-      else page = createEvent(body)?.id || null;
+      if (i.mode === 'edit') await updateEvent(i.id, { ...body, revision: i.revision });
+      else page = (await createEvent(body))?.id || null;
       toast(i.mode === 'edit' ? 'Avveniment issejvjat.' : 'Avveniment miżjud.', 'ok');
       cal.day = dayOf(body.start);
       inspector = null;
     } catch (e) { toast(e.message, 'error'); }
-    saving = false;
+    finally { saving = false; }
   }
-  /** Delete now, Undo in the toast. */
-  const deleting = (message, change) => withUndo(CAL_KEY, message, change, load);
+  /** Delete now, Undo in the toast. While signed in the delete lands on the server (an undo of a
+   *  server row would mean recreating it, so no Undo is offered there). */
+  const deleting = (message, change) => (server.signedIn
+    ? Promise.resolve().then(change).then(load)
+    : withUndo(CAL_KEY, message, change, load));
   async function remove() {
     const id = inspector.id, series = !!inspector.freq;
     try {
@@ -214,7 +219,7 @@
   /** "Poste issa": a new post for today; its form has the Poste issa action (refused until the server exists). */
   function postNowStart() { newSlot(todayStr); }
   async function postNowSlot(f) {
-    const s = storeSlot(f);
+    const s = await storeSlot(f);
     if (!s) return;
     cal.day = s.day;
     slotForm = null;
@@ -222,13 +227,13 @@
     catch (e) { toast(`Il-post issejvjat, imma ma ppubblikax: ${e.message}`, 'error'); }
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
-  function storeSlot(f, extra = {}) {
+  async function storeSlot(f, extra = {}) {
     try {
-      return f.id ? updateSlot(f.id, { ...slotFields(f), ...extra, revision: f.revision }) : createSlot({ ...slotFields(f), ...extra });
+      return f.id ? await updateSlot(f.id, { ...slotFields(f), ...extra, revision: f.revision }) : await createSlot({ ...slotFields(f), ...extra });
     } catch (e) { toast(e.message, 'error'); return null; }
   }
-  function saveSlot(f) {
-    const s = storeSlot(f);
+  async function saveSlot(f) {
+    const s = await storeSlot(f);
     if (!s) return;
     toast(f.id ? 'Post ippjanat issejvjat.' : 'Post ippjanat miżjud.', 'ok');
     cal.day = s.day;
@@ -244,10 +249,10 @@
   // ── To-dos ────────────────────────────────────────────────────────────────
   /** A task tied to a post, event or campaign ('' = general). */
   function addTodoFor(kind, id, input) {
-    try { createTodo({ ...input, ...linkFields(kind, id) }); } catch (e) { toast(e.message, 'error'); }
+    Promise.resolve().then(() => createTodo({ ...input, ...linkFields(kind, id) })).catch((e) => toast(e.message, 'error'));
   }
   function toggleTodo(t) {
-    try { updateTodo(t.id, { done: !t.done, revision: t.revision }); } catch (e) { toast(e.message, 'error'); }
+    Promise.resolve().then(() => updateTodo(t.id, { done: !t.done, revision: t.revision })).catch((e) => toast(e.message, 'error'));
   }
   const removeTodoNow = (t) => deleting('Il-kompitu tneħħa.', () => removeTodo(t.id)).catch((e) => toast(e.message, 'error'));
   const todoProps = (kind, id) => ({
@@ -290,10 +295,10 @@
   }
   function editCampaign(c) { closePanels(); campaignForm = { ...c }; campKey++; }
   function openCampaign(c) { closePanels(); campPage = c.id; }
-  function saveCampaign(f) {
+  async function saveCampaign(f) {
     const fields = { name: f.name, color: f.color, from: f.from, to: f.to, target: f.target, goal: f.goal, notes: f.notes };
     try {
-      const c = f.id ? updateCampaign(f.id, { ...fields, revision: f.revision }) : createCampaign(fields);
+      const c = f.id ? await updateCampaign(f.id, { ...fields, revision: f.revision }) : await createCampaign(fields);
       toast(f.id ? 'Kampanja issejvjata.' : 'Kampanja miżjuda.', 'ok');
       closePanels();
       campPage = c.id;
@@ -356,9 +361,10 @@
     </div>
     {#if cal.view === 'todo'}
       <div class="todo"><TodoView todos={cal.todos} slots={cal.slots} events={cal.events} campaigns={cal.campaigns} today={todayStr} owners={usedOwners}
-        onadd={(input) => { try { createTodo(input); } catch (e) { toast(e.message, 'error'); } }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
+        onadd={(input) => { createTodo(input).catch((e) => toast(e.message, 'error')); }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
     {:else}
-    {#if cal.error}<div class="notice danger" role="status">Il-kalendarju maqsum ma setax jinqara: {cal.error}</div>{/if}
+    {#if cal.loading}<div class="notice info" role="status">{KALENDARJU_SERVER.loading}</div>{/if}
+    {#if cal.error}<div class="notice danger" role="status">{cal.error}</div>{/if}
     {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
     {#if cal.view === 'month'}
       <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} />
@@ -369,7 +375,7 @@
     {:else}
       <TimeGrid {days} {items} today={todayStr} selected={cal.day} onselect={pick} onopen={openItem} onmove={moveItem} oncreate={(d, m) => openCreate(d, m)} />
     {/if}
-    <p class="foot muted small">Ħin ta’ Malta</p>
+    <p class="foot muted small">Ħin ta’ Malta · {server.signedIn ? KALENDARJU_SERVER.server_hint : KALENDARJU_SERVER.local_hint}</p>
     {/if}
   </section>
 
