@@ -265,7 +265,7 @@
   <div class="vhead" class:hidden-head={open}>
     <span class="spacer"></span>
     <div class="tx-actions in-bar" bind:this={actionsEl}>
-      <MenuButton cls="btn sm" label="Proġett" items={projectItems} align="right" />
+      <MenuButton label="Proġett" items={projectItems} align="right" />
     </div>
   </div>
   {#if missing}<div class="notice warn">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<button class="btn sm" onclick={()=>locate(missing.path)}>Sib il-file…</button></div>{/if}

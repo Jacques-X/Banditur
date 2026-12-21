@@ -4,6 +4,12 @@
   import { clock, duration, aimed } from './reel.js';
   import { fileSrc } from '../../lib/tauri.js';
   import { FW } from '../../strings.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import XIcon from '@lucide/svelte/icons/x';
 
   let {
     reel = [], numbers = {}, thumbs = {}, selectedId = null, total = 0, canCopyCrop = false,
@@ -13,15 +19,16 @@
   let over = $state(-1);
 </script>
 
-<section class="reel card" aria-label={FW.reelStrip}>
-  <div class="head">
-    <strong>{FW.reelStrip}</strong>
-    <span class="count" role="status">{FW.reelCount(reel.length)}</span>
-    <span class="muted small">{clock(total)}</span>
+<section aria-label={FW.reelStrip}>
+<Card.Root size="sm" class="shrink-0"><Card.Content class="flex flex-col gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    <strong class="font-medium">{FW.reelStrip}</strong>
+    <Badge variant="secondary" role="status">{FW.reelCount(reel.length)}</Badge>
+    <span class="text-muted-foreground text-xs">{clock(total)}</span>
   </div>
-  <div class="acts">
-    <button class="btn sm" type="button" onclick={onbest}>{FW.best7}</button>
-    <button class="btn sm" type="button" disabled={!canCopyCrop} onclick={oncopy}>{FW.sameForAll}</button>
+  <div class="flex flex-wrap gap-1.5">
+    <Button variant="outline" size="sm" onclick={onbest}>{FW.best7}</Button>
+    <Button variant="outline" size="sm" disabled={!canCopyCrop} onclick={oncopy}>{FW.sameForAll}</Button>
   </div>
   {#if reel.length}
     <ol class="strip" aria-label={FW.reelHint}>
@@ -37,32 +44,28 @@
             <span class="n">{i + 1}</span>
             {#if !aimed(it)}<span class="na">{FW.notAimed}</span>{/if}
           </button>
-          <div class="ctl">
-            <button type="button" class="btn ghost sm" aria-label="←" disabled={i === 0} onclick={() => onreorder(i, i - 1)}>‹</button>
-            <button type="button" class="btn ghost sm" aria-label={FW.remove} onclick={() => onremove(it.id)}>×</button>
-            <button type="button" class="btn ghost sm" aria-label="→" disabled={i === reel.length - 1} onclick={() => onreorder(i, i + 1)}>›</button>
+          <div class="flex justify-between">
+            <Button variant="ghost" size="icon-xs" aria-label="←" disabled={i === 0} onclick={() => onreorder(i, i - 1)}><ChevronLeftIcon /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label={FW.remove} onclick={() => onremove(it.id)}><XIcon /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label="→" disabled={i === reel.length - 1} onclick={() => onreorder(i, i + 1)}><ChevronRightIcon /></Button>
           </div>
         </li>
       {/each}
     </ol>
-    <p class="muted small">{FW.reelHint}</p>
+    <p class="text-muted-foreground text-xs">{FW.reelHint}</p>
   {:else}
-    <p class="muted small">{FW.reelEmpty}</p>
+    <p class="text-muted-foreground text-xs">{FW.reelEmpty}</p>
   {/if}
+</Card.Content></Card.Root>
 </section>
 
 <style>
-  .reel { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .count { font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--ok-bg); color: var(--ok-fg); font-size: 12px; }
-  .acts { display: flex; gap: 6px; flex-wrap: wrap; }
   .strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { flex: 0 0 auto; width: 88px; display: flex; flex-direction: column; gap: 2px; border-radius: 6px; }
-  .chip.sel .pic { outline: 2px solid var(--lg-accent); }
-  .chip.over { box-shadow: -3px 0 0 var(--lg-accent); }
-  .pic { position: relative; width: 88px; height: 50px; border: 0; padding: 0; border-radius: 6px; background: var(--stage); overflow: hidden; cursor: grab; }
+  .chip { flex: 0 0 auto; width: 88px; display: flex; flex-direction: column; gap: 2px; border-radius: var(--radius-md); }
+  .chip.sel .pic { outline: 2px solid var(--primary); }
+  .chip.over { box-shadow: -3px 0 0 var(--primary); }
+  .pic { position: relative; width: 88px; height: 50px; border: 0; padding: 0; border-radius: var(--radius-md); background: var(--stage); overflow: hidden; cursor: grab; }
   .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .n { position: absolute; left: 4px; top: 3px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent-fill); border-radius: 4px; padding: 0 5px; }
+  .n { position: absolute; left: 4px; top: 3px; font-size: 11px; font-weight: 700; color: var(--primary-foreground); background: var(--primary); border-radius: 4px; padding: 0 5px; }
   .na { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; text-align: center; color: #fff; background: #000a; }
-  .ctl { display: flex; justify-content: space-between; }
 </style>
