@@ -237,7 +237,7 @@
     </footer>
   </section>
 
-  <section class="bg-muted/30 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-5">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-5">
     {#if gridReady && pane === 'grid'}
       {#if job.running || job.result}
         <div class="shrink-0"><Button variant="link" size="sm" class="h-auto px-0" onclick={() => { pane = 'job'; }}>{job.running ? 'Ara l-progress tax-xogħol' : 'Ara r-riżultat tal-aħħar xogħol'}</Button></div>
