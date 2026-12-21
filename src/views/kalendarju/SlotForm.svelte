@@ -97,7 +97,7 @@
   {#if !isNew}<TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />{/if}
   <div class="insp-actions">
     <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
-    {#if onpostnow}<button class="btn" type="button" disabled={!!missing.length || !f.title.trim()} title={missing.length ? `Nieqes: ${missing.map((m) => MISSING_NAMES[m]).join(', ')}` : 'Ippubblika issa (jeħtieġ is-server tagħna)'} onclick={() => onpostnow($state.snapshot(f))}><Icon name="send" size={14} />Poste issa</button>{/if}
+    {#if onpostnow}<button class="btn" type="button" disabled={!!missing.length || !f.title.trim()} title={missing.length ? `Nieqes: ${missing.map((m) => MISSING_NAMES[m]).join(', ')}` : 'Ippubblika issa (jeħtieġ li tkun dħalt fis-server)'} onclick={() => onpostnow($state.snapshot(f))}><Icon name="send" size={14} />Poste issa</button>{/if}
     <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
     {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
   </div>
