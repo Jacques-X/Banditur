@@ -144,7 +144,7 @@
       <p class="muted small">{markCount()} watermarks installati b'kollox.</p>
 
       <div class="h"><h2>Album cover</h2></div>
-      <p class="help">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
+      <p class="help">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (il-buttuna “Album cover”).</p>
       <div class="card form">
         <div class="cover-row">
           <div class="cover-thumb" aria-label="L-overlay tal-album cover">
