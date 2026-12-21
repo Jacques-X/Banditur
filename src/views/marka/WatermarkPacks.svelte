@@ -5,7 +5,20 @@
   // /v1/admin/watermark-packs); the local packs and this add/bulk flow are the signed-out behaviour.
   import { onMount, untrack } from 'svelte';
   import Modal from '../../components/Modal.svelte';
-  import Icon from '../../components/Icon.svelte';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
+  import DownloadIcon from '@lucide/svelte/icons/download';
+  import XIcon from '@lucide/svelte/icons/x';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Item from '$lib/components/ui/item/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
   import { invoke, openDialog, saveDialog, fileSrc, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm } from '../../lib/app.svelte.js';
   import { groupWatermarks, baseName as wmBaseName } from '../../wm-bulk.js';
@@ -139,132 +152,135 @@
 </script>
 
 {#if mode === 'list'}
-  <Modal title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
+  <Modal sc title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
+    <div class="flex flex-col gap-4">
     {#if server.signedIn}
-      <div class="actions">
-        <button class="btn" type="button" disabled={srvPacks.busy} onclick={uploadPackZip}><Icon name="plus" size={15} />{PACKS_SERVER.add}</button>
-        <button class="btn" type="button" disabled={srvPacks.busy} onclick={refreshServerPacks}><Icon name="refresh" size={15} />Aġġorna</button>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={srvPacks.busy} onclick={uploadPackZip}><PlusIcon data-icon="inline-start" />{PACKS_SERVER.add}</Button>
+        <Button variant="outline" disabled={srvPacks.busy} onclick={refreshServerPacks}><RefreshIcon data-icon="inline-start" />Aġġorna</Button>
       </div>
-      <p class="help">{PACKS_SERVER.add_hint}</p>
+      <p class="text-muted-foreground text-sm">{PACKS_SERVER.add_hint}</p>
       {#if srvPacks.error}
-        <div class="notice danger" role="alert"><span>{srvPacks.error}</span></div>
+        <Alert.Root variant="destructive"><Alert.Description>{srvPacks.error}</Alert.Description></Alert.Root>
       {/if}
       {#if !srvPacks.packs.length && !srvPacks.busy}
-        <div class="empty"><strong>{PACKS_SERVER.empty}</strong></div>
+        <Empty.Root><Empty.Header><Empty.Title>{PACKS_SERVER.empty}</Empty.Title></Empty.Header></Empty.Root>
       {:else}
-        {#each srvPacks.packs as p (p.id)}
-          <div class="pack">
-            <div class="pack-h">
-              <div><strong>{p.name}</strong><div class="muted small">{PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</div>{#if p.description}<div class="muted small">{p.description}</div>{/if}</div>
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" disabled={srvPacks.busy} onclick={() => downloadServerPack(p)}><Icon name="download" size={13} />{PACKS_SERVER.download}</button>
-              <button class="btn sm" type="button" onclick={() => deleteServerPack(p)}>{PACKS_SERVER.delete}</button>
-            </div>
-          </div>
-        {/each}
+        <Item.Group class="gap-2">
+          {#each srvPacks.packs as p (p.id)}
+            <Item.Root variant="outline">
+              <Item.Content>
+                <Item.Title>{p.name}</Item.Title>
+                <Item.Description>{PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</Item.Description>
+                {#if p.description}<Item.Description>{p.description}</Item.Description>{/if}
+              </Item.Content>
+              <Item.Actions>
+                <Button variant="outline" size="sm" disabled={srvPacks.busy} onclick={() => downloadServerPack(p)}><DownloadIcon data-icon="inline-start" />{PACKS_SERVER.download}</Button>
+                <Button variant="ghost" size="sm" onclick={() => deleteServerPack(p)}>{PACKS_SERVER.delete}</Button>
+              </Item.Actions>
+            </Item.Root>
+          {/each}
+        </Item.Group>
       {/if}
     {:else}
-      <div class="actions">
-        <button class="btn" type="button" disabled={busy === 'import'} onclick={importPack}><Icon name="download" size={15} />Import pack (.bwpack)</button>
-        <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
-        <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy === 'import'} onclick={importPack}><DownloadIcon data-icon="inline-start" />Import pack (.bwpack)</Button>
+        <Button variant="outline" onclick={openAdd}><PlusIcon data-icon="inline-start" />Watermark wieħed</Button>
+        <Button variant="outline" onclick={openBulk}><PlusIcon data-icon="inline-start" />Ħafna f'daqqa</Button>
       </div>
       {#if !marks.packs.length}
-        <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
+        <Empty.Root><Empty.Header><Empty.Title>L-ebda pack installat għadu.</Empty.Title><Empty.Description>{WM.empty_list}</Empty.Description></Empty.Header></Empty.Root>
       {:else}
-        {#each marks.packs as p (p.id)}
-          <div class="pack">
-            <div class="pack-h">
-              <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
-              <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
-            </div>
-            {#if p.watermarks.length}
-              <ul>
-                {#each p.watermarks as w (w.id)}
-                  <li><span>{w.name}</span><span class="muted small">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
-                    <button class="x" type="button" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><Icon name="x" size={12} /></button></li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/each}
+        <Item.Group class="gap-2">
+          {#each marks.packs as p (p.id)}
+            <Item.Root variant="outline">
+              <Item.Content>
+                <Item.Title>{p.name}</Item.Title>
+                <Item.Description>{WM.meta(p.version, p.watermarks.length)}</Item.Description>
+              </Item.Content>
+              <Item.Actions>
+                <Button variant="outline" size="sm" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</Button>
+                <Button variant="ghost" size="sm" onclick={() => deletePack(p)}>Ħassar</Button>
+              </Item.Actions>
+              {#if p.watermarks.length}
+                <Item.Footer class="flex-col items-stretch gap-0">
+                  {#each p.watermarks as w (w.id)}
+                    <div class="flex items-center gap-2 border-t py-1">
+                      <span class="min-w-0 flex-1 truncate">{w.name}</span>
+                      <span class="text-muted-foreground text-xs">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
+                      <Button variant="ghost" size="icon-sm" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><XIcon /></Button>
+                    </div>
+                  {/each}
+                </Item.Footer>
+              {/if}
+            </Item.Root>
+          {/each}
+        </Item.Group>
       {/if}
     {/if}
+    </div>
   </Modal>
 {:else if mode === 'add'}
-  <Modal title="Żid watermark" width={500} onclose={() => (mode = 'list')}>
-    <div class="form">
-      <div class="field"><label class="label" for="wa-pack">Pack</label>
-        <select id="wa-pack" class="select" bind:value={add.pack}>
-          {#each marks.packs as p}<option value={p.id}>{p.name}</option>{/each}
-          <option value={NEW}>{WM.new_pack_opt}</option>
-        </select></div>
-      {#if add.pack === NEW}<div class="field"><label class="label" for="wa-np">Isem tal-pack il-ġdid</label><input id="wa-np" class="input" bind:value={add.newPack} /></div>{/if}
-      <div class="field"><label class="label" for="wa-name">Isem tal-fotografu/a</label><input id="wa-name" class="input" bind:value={add.name} maxlength="80" /></div>
-      <div class="two">
-        <div class="field"><span class="label">Portrait (PNG)</span><button class="btn" type="button" onclick={() => pickPng('portrait')}>{add.portrait ? wmBaseName(add.portrait) : 'Agħżel…'}</button></div>
-        <div class="field"><span class="label">Landscape (PNG)</span><button class="btn" type="button" onclick={() => pickPng('landscape')}>{add.landscape ? wmBaseName(add.landscape) : 'Agħżel…'}</button></div>
+  <Modal sc title="Żid watermark" width={500} onclose={() => (mode = 'list')}>
+    <Field.Group>
+      <Field.Field>
+        <Field.Label for="wa-pack">Pack</Field.Label>
+        <NativeSelect.Root id="wa-pack" class="w-full" bind:value={add.pack}>
+          {#each marks.packs as p}<NativeSelect.Option value={p.id}>{p.name}</NativeSelect.Option>{/each}
+          <NativeSelect.Option value={NEW}>{WM.new_pack_opt}</NativeSelect.Option>
+        </NativeSelect.Root>
+      </Field.Field>
+      {#if add.pack === NEW}<Field.Field><Field.Label for="wa-np">Isem tal-pack il-ġdid</Field.Label><Input id="wa-np" bind:value={add.newPack} /></Field.Field>{/if}
+      <Field.Field><Field.Label for="wa-name">Isem tal-fotografu/a</Field.Label><Input id="wa-name" bind:value={add.name} maxlength="80" /></Field.Field>
+      <div class="grid grid-cols-2 gap-3">
+        <Field.Field><Field.Title>Portrait (PNG)</Field.Title><Button variant="outline" onclick={() => pickPng('portrait')}><span class="truncate">{add.portrait ? wmBaseName(add.portrait) : 'Agħżel…'}</span></Button></Field.Field>
+        <Field.Field><Field.Title>Landscape (PNG)</Field.Title><Button variant="outline" onclick={() => pickPng('landscape')}><span class="truncate">{add.landscape ? wmBaseName(add.landscape) : 'Agħżel…'}</span></Button></Field.Field>
       </div>
-      <p class="help">Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt. Kull PNG irid ikollu sfond trasparenti u proporzjon <strong>3:2</strong> (portrait: 2:3, eż. 6000×4000); inkella ma jiġix miżjud.</p>
-    </div>
+      <Field.Description>Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt. Kull PNG irid ikollu sfond trasparenti u proporzjon <strong>3:2</strong> (portrait: 2:3, eż. 6000×4000); inkella ma jiġix miżjud.</Field.Description>
+    </Field.Group>
     {#snippet footer()}
-      <button class="btn" type="button" onclick={() => (mode = 'list')}>Lura</button>
-      <button class="btn primary" type="button" disabled={busy === 'add'} onclick={saveAdd}>Żid</button>
+      <Button variant="outline" onclick={() => (mode = 'list')}>Lura</Button>
+      <Button disabled={busy === 'add'} onclick={saveAdd}>Żid</Button>
     {/snippet}
   </Modal>
 {:else}
-  <Modal title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
-    <div class="form">
-      <p class="help">Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="mono">Ganni-portrait.png</span> u <span class="mono">Ganni-landscape.png</span>). Kull PNG irid ikollu sfond trasparenti u proporzjon 3:2 / 2:3.</p>
-      <div class="two">
-        <div class="field"><label class="label" for="wb-pack">Fil-pack</label>
-          <select id="wb-pack" class="select" bind:value={bulk.pack} disabled={!!busy}>
-            {#each marks.packs as p}<option value={p.id}>{p.name}</option>{/each}
-            <option value={NEW}>{WM.new_pack_opt}</option>
-          </select></div>
-        {#if bulk.pack === NEW}<div class="field"><label class="label" for="wb-np">Isem tal-pack il-ġdid</label><input id="wb-np" class="input" bind:value={bulk.newPack} disabled={!!busy} /></div>{/if}
+  <Modal sc title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
+    <Field.Group>
+      <Field.Description>Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="font-mono">Ganni-portrait.png</span> u <span class="font-mono">Ganni-landscape.png</span>). Kull PNG irid ikollu sfond trasparenti u proporzjon 3:2 / 2:3.</Field.Description>
+      <div class="grid grid-cols-2 gap-3">
+        <Field.Field>
+          <Field.Label for="wb-pack">Fil-pack</Field.Label>
+          <NativeSelect.Root id="wb-pack" class="w-full" bind:value={bulk.pack} disabled={!!busy}>
+            {#each marks.packs as p}<NativeSelect.Option value={p.id}>{p.name}</NativeSelect.Option>{/each}
+            <NativeSelect.Option value={NEW}>{WM.new_pack_opt}</NativeSelect.Option>
+          </NativeSelect.Root>
+        </Field.Field>
+        {#if bulk.pack === NEW}<Field.Field><Field.Label for="wb-np">Isem tal-pack il-ġdid</Field.Label><Input id="wb-np" bind:value={bulk.newPack} disabled={!!busy} /></Field.Field>{/if}
       </div>
-      <button class="btn" type="button" disabled={!!busy} onclick={pickBulk}><Icon name="image" size={15} />Agħżel il-PNGs…</button>
+      <Button variant="outline" disabled={!!busy} onclick={pickBulk}><ImageIcon data-icon="inline-start" />Agħżel il-PNGs…</Button>
       {#if bulk.rows.length}
-        <div class="rows">
+        <div class="flex max-h-[300px] flex-col gap-2 overflow-auto p-0.5">
           {#each bulk.rows as r, i}
-            <div class="brow">
-              <input class="input" bind:value={r.name} maxlength="80" aria-label="Isem tal-fotografu/a" disabled={!!busy || r.state === 'ok'} />
-              <span class="tag" class:on={r.portrait}>portrait</span>
-              <span class="tag" class:on={r.landscape}>landscape</span>
-              <span class="st small" class:ok={r.state === 'ok'} class:err={r.state === 'error'}>{r.state === 'ok' ? 'Miżjud' : r.state === 'error' ? r.error : r.notes.join(' · ')}</span>
-              <button class="x" type="button" aria-label="Neħħi {r.name}" disabled={!!busy} onclick={() => bulk.rows.splice(i, 1)}><Icon name="x" size={12} /></button>
+            <div class="grid grid-cols-[minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto] items-center gap-2">
+              <Input bind:value={r.name} maxlength="80" aria-label="Isem tal-fotografu/a" disabled={!!busy || r.state === 'ok'} />
+              <Badge variant={r.portrait ? 'secondary' : 'outline'} class={r.portrait ? '' : 'text-muted-foreground line-through'}>portrait</Badge>
+              <Badge variant={r.landscape ? 'secondary' : 'outline'} class={r.landscape ? '' : 'text-muted-foreground line-through'}>landscape</Badge>
+              <span class="text-xs {r.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}">{r.state === 'ok' ? 'Miżjud' : r.state === 'error' ? r.error : r.notes.join(' · ')}</span>
+              <Button variant="ghost" size="icon-sm" aria-label="Neħħi {r.name}" disabled={!!busy} onclick={() => bulk.rows.splice(i, 1)}><XIcon /></Button>
             </div>
           {/each}
         </div>
       {:else}
-        <p class="muted">Ma ntgħażel l-ebda file għadu.</p>
+        <p class="text-muted-foreground text-sm">Ma ntgħażel l-ebda file għadu.</p>
       {/if}
-      <label class="check"><input type="checkbox" bind:checked={bulk.exportAfter} />Export il-pack wara (biex taqsmu ma' oħrajn)</label>
-    </div>
+      <Field.Field orientation="horizontal">
+        <Checkbox id="wb-export" bind:checked={bulk.exportAfter} />
+        <Field.Label for="wb-export" class="font-normal">Export il-pack wara (biex taqsmu ma' oħrajn)</Field.Label>
+      </Field.Field>
+    </Field.Group>
     {#snippet footer()}
-      <button class="btn" type="button" disabled={!!busy} onclick={() => (mode = 'list')}>Lura</button>
-      <button class="btn primary" type="button" disabled={!!busy || !todo.length} onclick={runBulk}>{todo.length ? `Żid ${todo.length} ${todo.length === 1 ? 'watermark' : 'watermarks'}` : 'Żid'}</button>
+      <Button variant="outline" disabled={!!busy} onclick={() => (mode = 'list')}>Lura</Button>
+      <Button disabled={!!busy || !todo.length} onclick={runBulk}>{todo.length ? `Żid ${todo.length} ${todo.length === 1 ? 'watermark' : 'watermarks'}` : 'Żid'}</Button>
     {/snippet}
   </Modal>
 {/if}
-
-<style>
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-  .pack { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-  .pack-h { display: flex; align-items: center; gap: 8px; }
-  ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  li { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line-soft); }
-  li span:first-child { flex: 1; }
-  .x { border: 0; background: none; color: var(--lg-muted); padding: 4px; border-radius: 5px; display: flex; }
-  .x:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
-  .form { display: flex; flex-direction: column; gap: 14px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .rows { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
-  .brow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-  .tag { font-size: 11px; padding: 2px 7px; border-radius: 8px; background: var(--bar); color: var(--lg-muted); text-decoration: line-through; }
-  .tag.on { background: var(--accent-soft); color: var(--accent-fg); text-decoration: none; }
-  .st { color: var(--lg-muted); } .st.ok { color: var(--ok-fg); } .st.err { color: var(--danger-fg); }
-</style>

@@ -12,6 +12,12 @@
   import { COVER_SIZE, defaultCover, dayFromTaken, nextCoverName } from './cover.js';
   import { drawCover, loadCoverFonts } from './cover-draw.js';
   import { album, overlayImage } from './album.svelte.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 
   /** item: the scanned photo; look: { k, warm, contrast }; saved: the folder's cover setting (or null); folder: the photo folder;
    *  output: the run's output folder ('' when none); onsave(cover): remember the setting; onclose(): back to the grid / loupe. */
@@ -159,62 +165,55 @@
   }
 </script>
 
-<div class="cover">
-  <div class="lbar">
-    <button class="btn sm" type="button" onclick={onclose}>← Lura (Esc)</button>
+<div class="flex min-h-0 flex-1 flex-col gap-3">
+  <div class="flex min-w-0 items-center gap-3">
+    <Button variant="outline" size="sm" onclick={onclose}>← Lura (Esc)</Button>
     <strong class="truncate">Album cover</strong>
-    <span class="muted small truncate" title={item.path}>{item.name}</span>
+    <span class="text-muted-foreground truncate text-xs" title={item.path}>{item.name}</span>
   </div>
-  <div class="lbody">
+  <div class="flex min-h-0 flex-1 gap-4">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="stage" role="application" aria-label="Il-pożizzjoni tar-ritratt taħt l-overlay" tabindex="0" class:dragging
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel} onkeydown={keydown}>
       <canvas bind:this={canvas} width={S} height={S}></canvas>
-      {#if !ready}<span class="wait muted small">Qed jgħabbi…</span>{/if}
+      {#if !ready}<span class="text-muted-foreground absolute text-xs">Qed jgħabbi…</span>{/if}
     </div>
-    <aside class="side">
-      {#if choices.length > 1}
-        <div class="field">
-          <label class="label" for="cv-ev">Avveniment</label>
-          <select id="cv-ev" value={choiceKey} onchange={(e) => chooseEvent(e.currentTarget.value)}>
-            {#if !choiceKey}<option value="">— bidla bil-id —</option>{/if}
-            {#each choices as c (c.key)}<option value={c.key}>{c.title}</option>{/each}
-          </select>
-        </div>
-      {/if}
-      <div class="field">
-        <label class="label" for="cv-title">Titlu</label>
-        <input id="cv-title" type="text" maxlength="120" value={title} oninput={(e) => { title = e.currentTarget.value; typed(); }} />
-      </div>
-      <div class="field">
-        <label class="label" for="cv-date">Data</label>
-        <input id="cv-date" type="text" maxlength="60" value={date} oninput={(e) => { date = e.currentTarget.value; typed(); }} />
-      </div>
-      <div class="field">
-        <div class="lrow"><label class="label" for="cv-zoom">Zoom</label><span class="spacer"></span><span class="mono small">{st.zoom.toFixed(2)}×</span></div>
-        <input id="cv-zoom" type="range" min="1" max="4" step="0.01" value={Math.min(4, st.zoom)} disabled={!photo}
-          oninput={(e) => zoomTo(+e.currentTarget.value)} />
-        <div class="lrow"><button class="link small" type="button" disabled={!photo} onclick={() => setState(initialPhoto(S, S))}>Ċentra</button></div>
-      </div>
-      {#if level !== 'ok'}<p class="notice warn small">{level === 'bad' ? 'Ir-ritratt huwa mkabbar wisq: jidher imċajpar.' : 'Ir-ritratt huwa kemxejn mkabbar.'}</p>{/if}
-      <p class="muted small">Ħu r-ritratt biex tbiddlu l-post; ir-rota jew il-pinch iżżoomja. L-overlay u l-istil tat-test (Fuq / Nofs / Isfel, kulur, daqs) jinbidlu fis-Settings → Watermarks.</p>
-      <button class="btn primary" type="button" disabled={!ready || busy} onclick={save}>{busy ? 'Qed isalva…' : 'Salva l-cover'}</button>
-      <p class="muted small">JPG 1080 × 1080, f’{output ? 'folder tar-riżultat' : 'post li tagħżel'}.</p>
+    <aside class="w-[250px] shrink-0 overflow-auto p-0.5">
+      <Field.Group class="gap-4">
+        {#if choices.length > 1}
+          <Field.Field>
+            <Field.Label for="cv-ev">Avveniment</Field.Label>
+            <NativeSelect.Root id="cv-ev" class="w-full" value={choiceKey} onchange={(e) => chooseEvent(e.currentTarget.value)}>
+              {#if !choiceKey}<NativeSelect.Option value="">— bidla bil-id —</NativeSelect.Option>{/if}
+              {#each choices as c (c.key)}<NativeSelect.Option value={c.key}>{c.title}</NativeSelect.Option>{/each}
+            </NativeSelect.Root>
+          </Field.Field>
+        {/if}
+        <Field.Field>
+          <Field.Label for="cv-title">Titlu</Field.Label>
+          <Input id="cv-title" maxlength="120" value={title} oninput={(e) => { title = e.currentTarget.value; typed(); }} />
+        </Field.Field>
+        <Field.Field>
+          <Field.Label for="cv-date">Data</Field.Label>
+          <Input id="cv-date" maxlength="60" value={date} oninput={(e) => { date = e.currentTarget.value; typed(); }} />
+        </Field.Field>
+        <Field.Field>
+          <div class="flex items-center gap-2"><Field.Title>Zoom</Field.Title><span class="flex-1"></span><span class="font-mono text-xs">{st.zoom.toFixed(2)}×</span></div>
+          <Slider type="single" min={1} max={4} step={0.01} value={Math.min(4, st.zoom)} disabled={!photo} aria-label="Zoom" onValueChange={(v) => zoomTo(v)} />
+          <Button variant="link" size="sm" class="h-auto w-fit! px-0" disabled={!photo} onclick={() => setState(initialPhoto(S, S))}>Ċentra</Button>
+        </Field.Field>
+        {#if level !== 'ok'}<Alert.Root variant={level === 'bad' ? 'destructive' : 'default'}><Alert.Description>{level === 'bad' ? 'Ir-ritratt huwa mkabbar wisq: jidher imċajpar.' : 'Ir-ritratt huwa kemxejn mkabbar.'}</Alert.Description></Alert.Root>{/if}
+        <Field.Description>Ħu r-ritratt biex tbiddlu l-post; ir-rota jew il-pinch iżżoomja. L-overlay u l-istil tat-test (Fuq / Nofs / Isfel, kulur, daqs) jinbidlu fis-Settings → Watermarks.</Field.Description>
+        <Button disabled={!ready || busy} onclick={save}>{busy ? 'Qed isalva…' : 'Salva l-cover'}</Button>
+        <Field.Description>JPG 1080 × 1080, f’{output ? 'folder tar-riżultat' : 'post li tagħżel'}.</Field.Description>
+      </Field.Group>
     </aside>
   </div>
 </div>
 
 <style>
-  .cover { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-  .lbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .lbody { flex: 1; min-height: 0; display: flex; gap: 14px; }
-  .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden; display: grid; place-items: center; container-type: size; cursor: grab; outline: none; touch-action: none; }
+  .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); border-radius: var(--radius-lg); overflow: hidden; display: grid; place-items: center; container-type: size; cursor: grab; outline: none; touch-action: none; }
   .stage.dragging { cursor: grabbing; }
-  .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--lg-accent); }
+  .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
   canvas { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: block; }
-  .wait { position: absolute; }
-  .side { width: 250px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
-  .lrow { display: flex; align-items: center; gap: 8px; }
-  input[type="range"] { width: 100%; accent-color: var(--lg-accent); }
-  .field input[type="text"], .field select { width: 100%; }
 </style>

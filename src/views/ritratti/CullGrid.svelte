@@ -16,6 +16,15 @@
   import { photoCount } from './plan.js';
   import { album, refreshOverlay } from './album.svelte.js';
   import CoverEditor from './CoverEditor.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
 
   /** states: one per scanned photo (cull.js buildStates); bright: auto-brightness switch of the form; output: the run's output folder. */
   let { states, bright, output = '' } = $props();
@@ -152,7 +161,7 @@
     if (mod || e.altKey || !items.length) return;
     const k = e.key;
     if (k.startsWith('Arrow')) {
-      if (t.type === 'range') return; // the slider keeps its own arrows
+      if (t.getAttribute?.('role') === 'slider') return; // the slider keeps its own arrows
       e.preventDefault();
       if (!vis.length) return;
       const p = pos < 0 ? 0 : pos;
@@ -188,7 +197,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="cull" bind:this={root} tabindex="-1" role="application" aria-label="Għażla tar-ritratti" onkeydown={onkey}>
+<div class="cull" data-sc bind:this={root} tabindex="-1" role="application" aria-label="Għażla tar-ritratti" onkeydown={onkey}>
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
       {#each defs as d (d.k)}
@@ -205,18 +214,18 @@
 
   {#if scan.running}
     <div class="scanbar">
-      <span class="small">Qed jaqra r-ritratti… {scan.count}{scan.total ? ` / ${scan.total}` : ''}</span>
-      <div class="progress grow" aria-hidden="true"><span style="width: {pct}%"></span></div>
-      <button class="btn sm" type="button" onclick={stopScan}>Ikkanċella</button>
+      <span class="text-sm">Qed jaqra r-ritratti… {scan.count}{scan.total ? ` / ${scan.total}` : ''}</span>
+      <Progress class="flex-1" value={pct} aria-hidden="true" />
+      <Button variant="outline" size="sm" onclick={stopScan}>Ikkanċella</Button>
     </div>
   {:else if scan.error}
-    <div class="notice danger">{scan.error} <button class="link" type="button" onclick={() => ensureScan(scan.dir, scan.source)}>Erġa’ pprova</button></div>
+    <Alert.Root variant="destructive"><Alert.Description>{scan.error} <Button variant="link" class="h-auto px-0" onclick={() => ensureScan(scan.dir, scan.source)}>Erġa’ pprova</Button></Alert.Description></Alert.Root>
   {:else if scan.cancelled}
-    <div class="notice warn">L-iskan twaqqaf. Mingħajru, it-tħaddim jiddeċiedi waħdu dwar duplikati u mċajpra. <button class="link" type="button" onclick={() => ensureScan(scan.dir, scan.source)}>Skennja mill-ġdid</button></div>
+    <Alert.Root><Alert.Description>L-iskan twaqqaf. Mingħajru, it-tħaddim jiddeċiedi waħdu dwar duplikati u mċajpra. <Button variant="link" class="h-auto px-0" onclick={() => ensureScan(scan.dir, scan.source)}>Skennja mill-ġdid</Button></Alert.Description></Alert.Root>
   {/if}
 
   {#if !items.length}
-    {#if !scan.running && !scan.error && !scan.cancelled}<div class="empty idle"><span>L-ebda ritratt f’dan il-folder.</span></div>{/if}
+    {#if !scan.running && !scan.error && !scan.cancelled}<Empty.Root><Empty.Header><Empty.Description>L-ebda ritratt f’dan il-folder.</Empty.Description></Empty.Header></Empty.Root>{/if}
   {:else if cover && cur >= 0}
     {#key items[cur].path}
       <CoverEditor item={items[cur]} look={lookOf(cur)} saved={scan.edits.cover} folder={scan.dir} {output} onsave={saveCover} onclose={closeCover} />
@@ -226,100 +235,86 @@
     {@const it = items[cur]}
     <div class="loupe">
       <div class="lbar">
-        <button class="btn sm" type="button" onclick={() => { loupe = false; root?.focus(); }}>← Lura (Esc)</button>
+        <Button variant="outline" size="sm" onclick={() => { loupe = false; root?.focus(); }}>← Lura (Esc)</Button>
         <strong class="truncate" title={it.path}>{it.name}</strong>
         <span class="muted small mono">{pos + 1} / {vis.length}</span>
-        <span class="spacer"></span>
-        <span class="muted small">nitidezza {Math.round(it.sharp)}{st.auto === 'duplicate' && st.of ? ` · duplikat ta’ ${st.of}` : ''}</span>
-        {#if badge(st)}<span class="pill {st.manual === 'reject' ? 'danger' : 'warn'}">{badge(st)}</span>{/if}
+        <span class="flex-1"></span>
+        <span class="text-muted-foreground text-xs">nitidezza {Math.round(it.sharp)}{st.auto === 'duplicate' && st.of ? ` · duplikat ta’ ${st.of}` : ''}</span>
+        {#if badge(st)}<Badge variant={st.manual === 'reject' ? 'destructive' : 'secondary'}>{badge(st)}</Badge>{/if}
       </div>
       <div class="lbody">
         <div class="stage">
           {#if bigSrc}<img src={bigSrc} alt={it.name} style:filter={filterOf(cur)} />{/if}
         </div>
         <aside class="side">
-          <div class="field">
-            <div class="lrow"><span class="label">Dawl</span><span class="spacer"></span><span class="mono small">{auto(cur) ? 'Awto' : gammaLabel(gOf(cur))}</span></div>
-            <input type="range" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={sliderValue(cur)} aria-label="Dawl"
-              onpointerdown={checkpoint} onkeydown={checkpoint}
-              oninput={(e) => setGamma(gammaOf(+e.currentTarget.value))}
-              onpointerup={() => root?.focus()} />
-            <div class="lrow">
-              <button class="link small" type="button" onclick={() => { checkpoint(); setGamma(null); }}>Awto (0)</button>
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium">Dawl</span><span class="flex-1"></span><span class="font-mono text-xs">{auto(cur) ? 'Awto' : gammaLabel(gOf(cur))}</span></div>
+            <Slider type="single" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={sliderValue(cur)} aria-label="Dawl" onValueChange={(v) => setGamma(gammaOf(v))}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
+            <div class="flex items-center gap-2">
+              <Button variant="link" size="sm" class="h-auto px-0" onclick={() => { checkpoint(); setGamma(null); }}>Awto (0)</Button>
             </div>
           </div>
-          <div class="field">
-            <div class="lrow"><span class="label">Sħana</span><span class="spacer"></span><span class="mono small">{signed(lookValue(cur, 'warm'))}</span>
-              {#if lookValue(cur, 'warm')}<button class="link small" type="button" aria-label="Sħana: erġa’ għal 0" onclick={() => { checkpoint(); setLook('warm', 0); }}>Erġa' 0</button>{/if}</div>
-            <input type="range" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'warm')} aria-label="Sħana (kiesaħ — sħun)"
-              onpointerdown={checkpoint} onkeydown={checkpoint}
-              oninput={(e) => setLook('warm', +e.currentTarget.value)}
-              onpointerup={() => root?.focus()} />
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium">Sħana</span><span class="flex-1"></span><span class="font-mono text-xs">{signed(lookValue(cur, 'warm'))}</span>
+              {#if lookValue(cur, 'warm')}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Sħana: erġa’ għal 0" onclick={() => { checkpoint(); setLook('warm', 0); }}>Erġa' 0</Button>{/if}</div>
+            <Slider type="single" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'warm')} aria-label="Sħana (kiesaħ — sħun)" onValueChange={(v) => setLook('warm', v)}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
           </div>
-          <div class="field">
-            <div class="lrow"><span class="label">Kuntrast</span><span class="spacer"></span><span class="mono small">{signed(lookValue(cur, 'contrast'))}</span>
-              {#if lookValue(cur, 'contrast')}<button class="link small" type="button" aria-label="Kuntrast: erġa’ għal 0" onclick={() => { checkpoint(); setLook('contrast', 0); }}>Erġa' 0</button>{/if}</div>
-            <input type="range" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'contrast')} aria-label="Kuntrast"
-              onpointerdown={checkpoint} onkeydown={checkpoint}
-              oninput={(e) => setLook('contrast', +e.currentTarget.value)}
-              onpointerup={() => root?.focus()} />
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium">Kuntrast</span><span class="flex-1"></span><span class="font-mono text-xs">{signed(lookValue(cur, 'contrast'))}</span>
+              {#if lookValue(cur, 'contrast')}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Kuntrast: erġa’ għal 0" onclick={() => { checkpoint(); setLook('contrast', 0); }}>Erġa' 0</Button>{/if}</div>
+            <Slider type="single" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'contrast')} aria-label="Kuntrast" onValueChange={(v) => setLook('contrast', v)}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
           </div>
-          <div class="field">
-            <div class="lrow"><span class="label" title="Ombri: ħeles id-dellijiet, mingħajr ma tbiddel il-bjad">Ombri</span><span class="spacer"></span><span class="mono small">{signed(lookValue(cur, 'shadows'))}</span>
-              {#if lookValue(cur, 'shadows')}<button class="link small" type="button" aria-label="Ombri: erġa’ għal 0" onclick={() => { checkpoint(); setLook('shadows', 0); }}>Erġa' 0</button>{/if}</div>
-            <input type="range" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'shadows')} aria-label="Ombri"
-              onpointerdown={checkpoint} onkeydown={checkpoint}
-              oninput={(e) => setLook('shadows', +e.currentTarget.value)}
-              onpointerup={() => root?.focus()} />
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium" title="Ombri: ħeles id-dellijiet, mingħajr ma tbiddel il-bjad">Ombri</span><span class="flex-1"></span><span class="font-mono text-xs">{signed(lookValue(cur, 'shadows'))}</span>
+              {#if lookValue(cur, 'shadows')}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Ombri: erġa’ għal 0" onclick={() => { checkpoint(); setLook('shadows', 0); }}>Erġa' 0</Button>{/if}</div>
+            <Slider type="single" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'shadows')} aria-label="Ombri" onValueChange={(v) => setLook('shadows', v)}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
           </div>
-          <div class="field">
-            <div class="lrow"><span class="label" title="Iddawwar ir-ritratt b’ din l-angolu (+ = lejn ix-xellug). Il-kantunieri sewda jitqattgħu awtomatikament">Angolu</span><span class="spacer"></span><span class="mono small">{lookValue(cur, 'angle') ? `${lookValue(cur, 'angle') > 0 ? '+' : ''}${lookValue(cur, 'angle').toFixed(2)}°` : '0°'}</span>
-              {#if lookValue(cur, 'angle')}<button class="link small" type="button" aria-label="Angolu: erġa’ għal 0" onclick={() => { checkpoint(); setLook('angle', 0); }}>Erġa' 0</button>{/if}</div>
-            <input type="range" min="-10" max="10" step="0.25" value={lookValue(cur, 'angle')} aria-label="Angolu"
-              onpointerdown={checkpoint} onkeydown={checkpoint}
-              oninput={(e) => setLook('angle', +e.currentTarget.value)}
-              onpointerup={() => root?.focus()} />
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium" title="Iddawwar ir-ritratt b’ din l-angolu (+ = lejn ix-xellug). Il-kantunieri sewda jitqattgħu awtomatikament">Angolu</span><span class="flex-1"></span><span class="font-mono text-xs">{lookValue(cur, 'angle') ? `${lookValue(cur, 'angle') > 0 ? '+' : ''}${lookValue(cur, 'angle').toFixed(2)}°` : '0°'}</span>
+              {#if lookValue(cur, 'angle')}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Angolu: erġa’ għal 0" onclick={() => { checkpoint(); setLook('angle', 0); }}>Erġa' 0</Button>{/if}</div>
+            <Slider type="single" min={-10} max={10} step={0.25} value={lookValue(cur, 'angle')} aria-label="Angolu" onValueChange={(v) => setLook('angle', v)}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
           </div>
-          <div class="field">
-            <div class="lrow"><span class="label" title="Qtugħ mill-ġnub, b’perċentwal tal-ġnub tar-ritratt">Qtugħ</span><span class="spacer"></span>
-              {#if states[cur]?.crop}<button class="link small" type="button" aria-label="Qtugħ: erġa’ kollu" onclick={() => { checkpoint(); setLook('crop', null); }}>Erġa' kollu</button>{/if}</div>
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2"><span class="text-sm font-medium" title="Qtugħ mill-ġnub, b’perċentwal tal-ġnub tar-ritratt">Qtugħ</span><span class="flex-1"></span>
+              {#if states[cur]?.crop}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Qtugħ: erġa’ kollu" onclick={() => { checkpoint(); setLook('crop', null); }}>Erġa' kollu</Button>{/if}</div>
             {#each [['Minn xellug', 0], ['Minn fuq', 1], ['Minn lemin', 2], ['Minn isfel', 3]] as [label, side]}
-              <div class="lrow small"><span class="muted">{label}</span><span class="spacer"></span><span class="mono small">{Math.round(cropOf(cur)[side] * 100)}%</span></div>
-              <input type="range" min="0" max="40" step="1" value={Math.round(cropOf(cur)[side] * 100)} aria-label={`Qtugħ ${label.toLowerCase()}`}
-                onpointerdown={checkpoint} onkeydown={checkpoint}
-                oninput={(e) => setCrop(side, +e.currentTarget.value)}
-                onpointerup={() => root?.focus()} />
+              <div class="flex items-center gap-2 text-xs"><span class="muted">{label}</span><span class="flex-1"></span><span class="font-mono text-xs">{Math.round(cropOf(cur)[side] * 100)}%</span></div>
+              <Slider type="single" min={0} max={40} step={1} value={Math.round(cropOf(cur)[side] * 100)} aria-label={`Qtugħ ${label.toLowerCase()}`} onValueChange={(v) => setCrop(side, v)}
+              onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
             {/each}
           </div>
-          <div class="field">
-            <div class="lrow">
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" onpointerdown={() => (compare = true)} onpointerup={() => (compare = false)} onpointerleave={() => (compare = false)} onpointercancel={() => (compare = false)}>⟷ Żomm biex tqabbel</button>
+          <div class="grid gap-2">
+            <div class="flex items-center gap-2">
+              <span class="flex-1"></span>
+              <Button variant="outline" size="sm" onpointerdown={() => (compare = true)} onpointerup={() => (compare = false)} onpointerleave={() => (compare = false)} onpointercancel={() => (compare = false)}>⟷ Żomm biex tqabbel</Button>
             </div>
-            <p class="muted small">L-oriġinal ma jinbidilx; id-dawl, is-sħana u l-kuntrast jitfgħu biss fl-output.</p>
+            <p class="text-muted-foreground text-xs">L-oriġinal ma jinbidilx; id-dawl, is-sħana u l-kuntrast jitfgħu biss fl-output.</p>
           </div>
-          <div class="acts">
-            <button class="btn" type="button" aria-pressed={isKept(st)} onclick={() => setManual('keep')}>Żomm (P)</button>
-            <button class="btn" type="button" aria-pressed={st.manual === 'reject'} onclick={() => setManual('reject')}>Warrab (X)</button>
+          <div class="flex gap-2">
+            <Button variant={isKept(st) ? 'secondary' : 'outline'} class="flex-1" aria-pressed={isKept(st)} onclick={() => setManual('keep')}>Żomm (P)</Button>
+            <Button variant={st.manual === 'reject' ? 'destructive' : 'outline'} class="flex-1" aria-pressed={st.manual === 'reject'} onclick={() => setManual('reject')}>Warrab (X)</Button>
           </div>
-          <button class="link small" type="button" onclick={() => setManual(null)}>Erġa’ awtomatiku (U)</button>
-          <div class="field">
-            <button class="btn" type="button" disabled={!album.path} onclick={openCover}
-              title={album.path ? 'Ħu din ir-ritratt għall-album cover (C)' : 'Agħżel overlay fis-Settings → Watermarks'}>Album cover (C)</button>
-            {#if !album.path}<p class="muted small">Għad m’hemmx overlay. <button class="link small" type="button" onclick={() => openSettings('marki')}>Settings → Watermarks</button></p>{/if}
+          <Button variant="link" size="sm" class="h-auto px-0" onclick={() => setManual(null)}>Erġa’ awtomatiku (U)</Button>
+          <div class="grid gap-2">
+            <Button variant="outline" disabled={!album.path} onclick={openCover} title={album.path ? 'Ħu din ir-ritratt għall-album cover (C)' : 'Agħżel overlay fis-Settings → Watermarks'}>Album cover (C)</Button>
+            {#if !album.path}<p class="text-muted-foreground text-xs">Għad m’hemmx overlay. <Button variant="link" size="sm" class="h-auto px-0" onclick={() => openSettings('marki')}>Settings → Watermarks</Button></p>{/if}
           </div>
         </aside>
       </div>
     </div>
   {:else}
-    <div class="chips" role="group" aria-label="Filtru">
-      {#each CHIPS as [f, label]}
-        <button class="chip" type="button" aria-pressed={filter === f} onclick={() => { filter = f; }}>{label} {counts[f]}</button>
-      {/each}
-      <span class="spacer"></span>
-      <button class="btn sm" type="button" disabled={!suggested.length} onclick={rejectSuggested}
-        title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</button>
-      <label class="check small"><input type="checkbox" bind:checked={hideOff} />Aħbi l-imwarrba</label>
+    <div class="flex flex-wrap items-center gap-2">
+      <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label="Filtru" value={filter} onValueChange={(v) => { if (v) filter = v; }}>
+        {#each CHIPS as [f, label]}<ToggleGroup.Item value={f}>{label} {counts[f]}</ToggleGroup.Item>{/each}
+      </ToggleGroup.Root>
+      <span class="flex-1"></span>
+      <Button variant="outline" size="sm" disabled={!suggested.length} onclick={rejectSuggested} title="Warrab id-duplikati u l-mċajpra kollha li ssuġġerixxa l-iskan; {keys('⌘Z')} iġibhom lura">Warrab is-suġġeriti ({suggested.length})</Button>
+      <Label class="text-sm font-normal"><Checkbox bind:checked={hideOff} />Aħbi l-imwarrba</Label>
     </div>
     <div class="grid" bind:this={gridEl} role="listbox" aria-multiselectable="true" aria-label="Album" aria-rowcount={Math.ceil(vis.length / lay.cols)}
       bind:clientWidth={viewW} bind:clientHeight={viewH} onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
@@ -331,11 +326,11 @@
           role="option" aria-selected={selected.has(i)} title={items[i].name}
           onclick={(e) => pick(i, e)} ondblclick={() => open(i)}>
           <span class="box">
-            {#if items[i].error}<span class="err small">Ma nqarax</span>
+            {#if items[i].error}<span class="text-destructive text-xs">Ma nqarax</span>
             {:else}<img src={fileSrc(items[i].thumb)} alt="" loading="lazy" decoding="async" style:filter={filterOf(i)} />{/if}
-            {#if b}<span class="badge {st.manual === 'reject' || st.auto === 'error' ? 'danger' : 'warn'}">{b}</span>{/if}
-            {#if hasOwnLook(st) && isKept(st)}<span class="sun" title={ownValues(st)}>☀</span>{/if}
-            {#if scan.edits.cover?.name === items[i].name}<span class="cvr" title="Album cover">Cover</span>{/if}
+            {#if b}<Badge variant={st.manual === 'reject' || st.auto === 'error' ? 'destructive' : 'secondary'} class="absolute top-1 left-1 h-4 px-1.5 text-[10px]">{b}</Badge>{/if}
+            {#if hasOwnLook(st) && isKept(st)}<Badge variant="outline" class="bg-background absolute top-1 right-1 h-4 px-1 text-xs" title={ownValues(st)}>☀</Badge>{/if}
+            {#if scan.edits.cover?.name === items[i].name}<Badge class="absolute bottom-1 left-1 h-4 px-1.5 text-[10px]" title="Album cover">Cover</Badge>{/if}
           </span>
           <span class="nm truncate">{items[i].name}</span>
         </button>
@@ -346,41 +341,26 @@
   {/if}
 </div>
 
+
 <style>
   .cull { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; outline: none; }
   .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-  .scanbar { display: flex; align-items: center; gap: 12px; }
-  .grow { flex: 1; }
-  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .grid { flex: 1; min-height: 0; overflow: auto; }
   /* the spacers are padding of this inner grid (padding on the flex item itself would stop it shrinking to the pane) */
   .cells { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: var(--rowh); gap: 10px; align-content: start; padding: 2px; }
-  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; color: var(--lg-muted); font-size: 11px;
-    height: var(--rowh); }
-  .cell:hover { background: var(--hover); }
-  .cell.sel { background: var(--accent-soft); border-color: var(--accent-soft-2); }
-  .cell.cur { border-color: var(--lg-accent); }
-  .box { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--bg-sunken); border: 1px solid var(--line); overflow: hidden; }
+  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border-radius: var(--radius-md); border: 1px solid transparent; background: transparent; text-align: left; color: var(--muted-foreground); font-size: 11px; height: var(--rowh); }
+  .cell:hover { background: var(--muted); }
+  .cell.sel { background: var(--accent); border-color: var(--border); }
+  .cell.cur { border-color: var(--primary); }
+  .box { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; border-radius: var(--radius-sm); background: var(--muted); border: 1px solid var(--border); overflow: hidden; }
   .box img { width: 100%; height: 100%; object-fit: contain; }
   .cell.off .box img { opacity: .4; }
   .cell.off .nm { text-decoration: line-through; }
   .nm { height: 16px; line-height: 16px; }
-  .err { color: var(--danger-fg); }
-  .badge { position: absolute; left: 4px; top: 4px; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; }
-  .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
-  .badge.danger { background: var(--danger-bg); color: var(--danger-fg); }
-  .sun { position: absolute; right: 4px; top: 2px; font-size: 12px; color: var(--accent-fg); background: var(--bg); border-radius: 8px; padding: 0 4px; }
-  .cvr { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; background: var(--accent-fill); color: var(--on-accent); }
-  .keys { margin: 0; }
   .loupe { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
   .lbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .lbody { flex: 1; min-height: 0; display: flex; gap: 14px; }
-  .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden; }
+  .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage, #1C1A18); border-radius: var(--radius-lg); overflow: hidden; }
   .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  .side { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
-  .lrow { display: flex; align-items: center; gap: 8px; }
-  .acts { display: flex; gap: 8px; }
-  .acts .btn { flex: 1; }
-  .acts .btn[aria-pressed="true"] { border-color: var(--lg-accent); background: var(--accent-soft); }
-  input[type="range"] { width: 100%; accent-color: var(--lg-accent); }
+  .side { width: 232px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; padding-right: 4px; }
 </style>
