@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ham, groupDuplicates, bestOf, decide, brightGamma, exposureTable, EXPOSURE_POINTS, BRIGHT_MAX_EV, gammaOf, sliderOf, stepGamma, previewGamma, BLUR_LEVELS,
   buildStates, suggestedNames, isKept, chipCounts, visible, runSelection, applyEdit, serializeEdits, parseEdits, moveIndex, rangeBetween, gammaLabel,
-  lookTables, lutsFromTables, applyLuts, isNeutralLook, lookKey, contrastCurve, previewLook, ownValues, hasOwnLook, setCover, cleanCover, emptyEdits, cleanLook,
+  lookTables, lutsFromTables, applyLuts, isNeutralLook, lookKey, contrastCurve, previewLook, ownValues, hasOwnLook, setCover, cleanCover, emptyEdits, cleanLook, cleanAngle, cleanCrop,
 } from './cull.js';
 
 const hex = (n) => n.toString(16).padStart(16, '0');
@@ -176,12 +176,44 @@ test('[ and ] step the brightness by one slider step; automatic starts from the 
 });
 
 test('saved edits round-trip and bad data is dropped', () => {
-  const e = { manual: { 'a.jpg': 'reject', 'b.jpg': 'keep' }, gamma: { 'b.jpg': 0.7 }, warm: { 'b.jpg': 15 }, contrast: { 'a.jpg': -40 }, cover: null };
+  const e = { manual: { 'a.jpg': 'reject', 'b.jpg': 'keep' }, gamma: { 'b.jpg': 0.7 }, warm: { 'b.jpg': 15 }, contrast: { 'a.jpg': -40 }, angle: {}, crop: {}, shadows: {}, cover: null };
   assert.deepEqual(parseEdits(serializeEdits(e)), e);
   assert.deepEqual(parseEdits('nope'), emptyEdits());
-  assert.deepEqual(parseEdits('{"manual":{"a":"x"},"gamma":{"a":99},"warm":{"a":"hot","b":0},"contrast":{"a":900}}'), { manual: {}, gamma: {}, warm: {}, contrast: { a: 100 }, cover: null });
+  assert.deepEqual(parseEdits('{"manual":{"a":"x"},"gamma":{"a":99},"warm":{"a":"hot","b":0},"contrast":{"a":900}}'), { manual: {}, gamma: {}, warm: {}, contrast: { a: 100 }, angle: {}, crop: {}, shadows: {}, cover: null });
   // a folder saved before warmth, contrast and the cover existed
-  assert.deepEqual(parseEdits('{"v":1,"manual":{"a":"keep"},"gamma":{"a":0.125}}'), { manual: { a: 'keep' }, gamma: { a: 0.125 }, warm: {}, contrast: {}, cover: null });
+  assert.deepEqual(parseEdits('{"v":1,"manual":{"a":"keep"},"gamma":{"a":0.125}}'), { manual: { a: 'keep' }, gamma: { a: 0.125 }, warm: {}, contrast: {}, angle: {}, crop: {}, shadows: {}, cover: null });
+});
+
+test('straighten, crop and shadows: clean, apply, save and send to the run', () => {
+  assert.equal(cleanAngle(3.1), 3.0);
+  assert.equal(cleanAngle(-20), -10);
+  assert.equal(cleanAngle(0), 0);
+  assert.deepEqual(cleanCrop([0.1, 0, 0, 0]), [0.1, 0, 0, 0]);
+  assert.deepEqual(cleanCrop([0.5, 0, 0.5, 0]), [0.4, 0, 0.4, 0], 'each inset is capped at 0.4');
+  assert.equal(cleanCrop([0, 0, 0, 0]), null);
+  const items = [mk('a'), mk('b')];
+  const dec = decide(items, {});
+  let e = applyEdit(emptyEdits(), ['a'], { angle: -2, shadows: 30, crop: [0.1, 0.05, 0.1, 0.05] });
+  assert.deepEqual(e.angle, { 'a': -2 });
+  assert.equal(e.shadows['a'], 30);
+  assert.deepEqual(parseEdits(serializeEdits(e)), e);
+  const st = buildStates(items, dec, e);
+  assert.equal(st[0].angle, -2);
+  assert.ok(hasOwnLook(st[0]));
+  assert.equal(hasOwnLook(st[1]), false);
+  const sel = runSelection(items, st);
+  assert.deepEqual(sel.angle, { 'a': -2 });
+  assert.deepEqual(sel.shadows, { 'a': 30 });
+  assert.deepEqual(sel.crop, { 'a': [0.1, 0.05, 0.1, 0.05] });
+});
+
+test('shadows lift the darks in the preview tables and leave white', () => {
+  const plain = lookTables({ k: 1 })[1];
+  const lifted = lookTables({ k: 1, shadows: 50 })[1];
+  assert.ok(lifted[8] > plain[8], 'a dark tone is lifted');
+  assert.equal(lifted[64], 1);
+  assert.equal(lifted[0], 0);
+  assert.ok(Math.abs(lifted[64] - plain[64]) < 1e-9);
 });
 
 test('arrow keys move in a grid and stop at the edges; ranges run both ways', () => {
@@ -314,12 +346,13 @@ test('states carry warm and contrast; the badge and the tooltip list a photo\'s 
   assert.equal(st[0].warm, 10);
   assert.equal(st[0].contrast, 0);
   assert.equal(st[1].warm, 0);
+  assert.equal(st[0].shadows, 0);
   assert.ok(hasOwnLook(st[0]) && !hasOwnLook(st[1]));
   assert.equal(ownValues(st[0]), 'Dawl +20 · Sħana +10');
   assert.equal(ownValues({ contrast: -5 }), 'Kuntrast -5');
   assert.equal(ownValues(st[1]), '');
-  assert.deepEqual(previewLook(items[0], st[0], false), { k: gammaOf(20), warm: 10, contrast: 0 });
-  assert.deepEqual(previewLook(items[1], st[1], false), { k: 1, warm: 0, contrast: 0 });
+  assert.deepEqual(previewLook(items[0], st[0], false), { k: gammaOf(20), warm: 10, contrast: 0, shadows: 0 });
+  assert.deepEqual(previewLook(items[1], st[1], false), { k: 1, warm: 0, contrast: 0, shadows: 0 });
 });
 
 test('run selection: warm and contrast only for kept photos and only when not zero', () => {

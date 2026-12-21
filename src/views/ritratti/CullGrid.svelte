@@ -92,6 +92,19 @@
   }
   const sliderValue = (i) => sliderOf(gOf(i));
   const lookValue = (i, field) => states[i]?.[field] ?? 0;
+  /** The crop insets of a photo, [left, top, right, bottom] as fractions (zeros when none). */
+  const cropOf = (i) => states[i]?.crop ?? [0, 0, 0, 0];
+  /** One side of the selection's crop, in percent of that side (0 = none). */
+  function setCrop(side, pct) {
+    const t = targets();
+    if (!t.length) return;
+    const v = [0, 0, 0, 0];
+    v[side] = pct / 100;
+    const base = cropOf(t[0]);
+    const next = base.slice();
+    next[side] = v[side];
+    edit(t.map((i) => items[i].name), { crop: next.every((x) => x === 0) ? null : next });
+  }
 
   function openCover() {
     if (cur < 0) return;
@@ -250,6 +263,33 @@
               onpointerdown={checkpoint} onkeydown={checkpoint}
               oninput={(e) => setLook('contrast', +e.currentTarget.value)}
               onpointerup={() => root?.focus()} />
+          </div>
+          <div class="field">
+            <div class="lrow"><span class="label" title="Ombri: ħeles id-dellijiet, mingħajr ma tbiddel il-bjad">Ombri</span><span class="spacer"></span><span class="mono small">{signed(lookValue(cur, 'shadows'))}</span>
+              {#if lookValue(cur, 'shadows')}<button class="link small" type="button" aria-label="Ombri: erġa’ għal 0" onclick={() => { checkpoint(); setLook('shadows', 0); }}>Erġa' 0</button>{/if}</div>
+            <input type="range" min={SLIDER_MIN} max={SLIDER_MAX} step={SLIDER_STEP} value={lookValue(cur, 'shadows')} aria-label="Ombri"
+              onpointerdown={checkpoint} onkeydown={checkpoint}
+              oninput={(e) => setLook('shadows', +e.currentTarget.value)}
+              onpointerup={() => root?.focus()} />
+          </div>
+          <div class="field">
+            <div class="lrow"><span class="label" title="Iddawwar ir-ritratt b’ din l-angolu (+ = lejn ix-xellug). Il-kantunieri sewda jitqattgħu awtomatikament">Angolu</span><span class="spacer"></span><span class="mono small">{lookValue(cur, 'angle') ? `${lookValue(cur, 'angle') > 0 ? '+' : ''}${lookValue(cur, 'angle').toFixed(2)}°` : '0°'}</span>
+              {#if lookValue(cur, 'angle')}<button class="link small" type="button" aria-label="Angolu: erġa’ għal 0" onclick={() => { checkpoint(); setLook('angle', 0); }}>Erġa' 0</button>{/if}</div>
+            <input type="range" min="-10" max="10" step="0.25" value={lookValue(cur, 'angle')} aria-label="Angolu"
+              onpointerdown={checkpoint} onkeydown={checkpoint}
+              oninput={(e) => setLook('angle', +e.currentTarget.value)}
+              onpointerup={() => root?.focus()} />
+          </div>
+          <div class="field">
+            <div class="lrow"><span class="label" title="Qtugħ mill-ġnub, b’perċentwal tal-ġnub tar-ritratt">Qtugħ</span><span class="spacer"></span>
+              {#if states[cur]?.crop}<button class="link small" type="button" aria-label="Qtugħ: erġa’ kollu" onclick={() => { checkpoint(); setLook('crop', null); }}>Erġa' kollu</button>{/if}</div>
+            {#each [['Minn xellug', 0], ['Minn fuq', 1], ['Minn lemin', 2], ['Minn isfel', 3]] as [label, side]}
+              <div class="lrow small"><span class="muted">{label}</span><span class="spacer"></span><span class="mono small">{Math.round(cropOf(cur)[side] * 100)}%</span></div>
+              <input type="range" min="0" max="40" step="1" value={Math.round(cropOf(cur)[side] * 100)} aria-label={`Qtugħ ${label.toLowerCase()}`}
+                onpointerdown={checkpoint} onkeydown={checkpoint}
+                oninput={(e) => setCrop(side, +e.currentTarget.value)}
+                onpointerup={() => root?.focus()} />
+            {/each}
           </div>
           <div class="field">
             <div class="lrow">

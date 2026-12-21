@@ -1265,3 +1265,14 @@ Found when Jacques saw "Isfond is not available on Windows". `engine_capabilitie
 ## 2026-12-14 — Ordna: clips the sound could not place go to the end of B-roll on export
 
 The sound-only sync worked on Jacques's footage; he wants what does not sync to go to B-roll by itself. Unmatched clips were left out of the export. Now the B-roll file ends with them, in the order shot. They stay listed under *Mhux imqabbla* with their retry button, and a retry that matches moves them to Secondary. The export warning now only counts clips whose sound was never searched (sync not run or stopped). Not changed: a clip still never gets a position from its camera time.
+
+## 2026-12-21 — Album finishing: straighten, crop and shadows are per photo, like brightness
+
+- **Same shape as brightness.** Straighten is an *Ukoll* option (`straighten`, remembered in `banditur_straighten`); the loupe has the manual values: *Angolu* (±10°, replaces the estimate), *Qtugħ* (insets 0–40 
+
+## 2026-12-21 — Album finishing: straighten, crop and shadows are per photo, like brightness
+
+- **Same shape as brightness.** Straighten is an *Ukoll* option (`straighten`, remembered in `banditur_straighten`). The loupe has the manual values: *Angolu* (±10°, replaces the estimate), *Qtugħ* (insets 0–40 %) and *Ombri* (−100…+100, part of the one look). Everything is saved in the folder cull file, and keyed into the "already made" key only when set, so old outputs are reused.
+- **Estimate on the export, not in the grid.** The straighten angle is measured from a 480 px copy during the run, not stored, so the export and the grid cannot drift apart over it. Cost: the grid and the cover editor do not show the turn yet.
+- **Crop follows the turn.** A turned picture is cropped to the largest same-aspect rectangle with no black corner; manual insets apply after that. The estimate and the crop limits are starting values, untuned.
+- **Shadows join the look.** Shadows are one more curve in the look (`look_tables_tone` / `lookTables`), so the grid, the export and the cover LUTs keep the same maths.
