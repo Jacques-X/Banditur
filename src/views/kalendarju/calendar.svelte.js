@@ -1,11 +1,19 @@
-// The calendar's reactive state: the saved events, campaigns and planned posts for the active profile, the chosen
-// view and day. The rules are in model.js. Everything is kept on this computer (local-store.js).
+// The calendar's reactive state: the saved events, campaigns and planned posts for the active
+// profile, the chosen view and day. The rules are in model.js.
+// While signed in everything is on the own server (server-store.js, one profile `default`);
+// signed out the view is the local store on this computer (local-store.js), unchanged.
 import { app, ls, toast, go } from '../../lib/app.svelte.js';
 import { maltaWall } from '../../lib/malta-time.js';
 import { createCalendarStore } from './local-store.js';
+import { createServerStore, loadLists, serverSave, SERVER_MARKER } from './server-store.js';
+import { server } from '../../lib/server/session.svelte.js';
+import { ApiError } from '../../lib/server/client.js';
+import { defaultProfileId } from '../../lib/server/profiles.js';
+import { KALENDARJU_SERVER, serverError } from '../../strings.js';
 import { addDays, addMonths, mondayOf, monthStart, monthGrid } from './model.js';
 
 export const store = createCalendarStore({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+const sstore = createServerStore();
 export const VIEWS = [['month', 'Xahar'], ['week', 'Ġimgħa'], ['day', 'Jum'], ['list', 'Lista'], ['plan', 'Kampanji'], ['todo', 'To-do']];
 const OLD_NAMES = { dayGridMonth: 'month', timeGridWeek: 'week', timeGridDay: 'day', listMonth: 'list' };
 
@@ -20,25 +28,36 @@ export const cal = $state({
   campaign: ls.get('banditur_cal_campaign', ''), // '' = everything, else only this campaign's things
   view: OLD_NAMES[savedView] || (VIEWS.some(([v]) => v === savedView) ? savedView : 'month'),
   day: today(),
-  loadedFor: '', // the profile whose events are in `events`
+  loadedFor: '', // the profile (or SERVER_MARKER) whose lists are in `events`
+  loading: false, // a server read is running
   error: '',
   focus: '', // an event id to open on its page (from Home or ⌘K)
   focusSlot: '', // a planned post to open in its form (from Home)
 });
 
-/** Read the active profile's events, campaigns and planned posts. */
-export function load() {
-  const profileId = app.profileId;
-  const r = store.list(profileId);
-  Object.assign(cal, { events: r.events, campaigns: r.campaigns, slots: r.slots, todos: r.todos, loadedFor: profileId, error: '' });
-  return Promise.resolve();
+/** Which lists the screen answers with: the server marker while signed in, else the profile. */
+const source = () => (server.signedIn ? SERVER_MARKER : app.profileId);
+
+/** Read the active lists: the server while signed in (empty at first — the view begins empty
+ *  against the server), the local store otherwise. */
+export async function load() {
+  if (server.signedIn) cal.loading = true;
+  try {
+    const r = await loadLists(server.signedIn, sstore, store, app.profileId);
+    Object.assign(cal, r, { error: '' });
+  } catch (e) {
+    cal.error = e.status === 401 ? KALENDARJU_SERVER.session_expired : KALENDARJU_SERVER.load_failed;
+  } finally {
+    cal.loading = false;
+  }
 }
-/** The events of a profile, for screens other than Kalendarju (Home, ⌘K). */
-export const eventsFor = (profileId) => store.list(profileId).events;
+/** The events of a profile, for screens other than Kalendarju (Home, ⌘K). While signed in the
+ *  server's events are on screen (the one profile). */
+export const eventsFor = (profileId) => (server.signedIn ? cal.events : store.list(profileId).events);
 /** The planned posts of a profile, for Home. */
-export const slotsFor = (profileId) => store.list(profileId).slots;
+export const slotsFor = (profileId) => (server.signedIn ? cal.slots : store.list(profileId).slots);
 /** The to-dos of a profile, for Home. */
-export const todosForProfile = (profileId) => store.list(profileId).todos;
+export const todosForProfile = (profileId) => (server.signedIn ? cal.todos : store.list(profileId).todos);
 
 /** An event's colour is its campaign's; no campaign, neutral grey. */
 export const eventColor = (event) => campaignOf(event.campaign)?.color || '#8A8379';
@@ -76,12 +95,15 @@ export function setCampaignFilter(id) {
 export const campaignOf = (id) => cal.campaigns.find((c) => c.id === id) || null;
 
 // ── Saving ──────────────────────────────────────────────────────────────────
-// A save puts the row the store answered with into the lists on screen; nothing is read back. Where the screen
-// does not hold this profile's lists yet, or a change reaches other rows (a removal unlinks events and posts),
-// the lists are read once again. A refused save (409) shows the newer row the store sent along.
+// A save puts the row the store answered with into the lists on screen; nothing is read back.
+// While signed in the save goes to the server store in the background: on a failure that is not
+// a validation refusal the server lists are reloaded and the caller toasts the Maltese sentence
+// (a 401 means the session expired: sign in again). Where the screen does not hold these lists
+// yet, or a change reaches other rows (a removal unlinks events and posts), the lists are read
+// once again. A refused save (409) is handled by the store: it reloads and retries once.
 const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots', todo: 'todos' };
 function put(kind, row) {
-  if (cal.loadedFor !== app.profileId) { load(); return; }
+  if (cal.loadedFor !== source()) { load(); return; }
   const list = cal[LISTS[kind]];
   const i = list.findIndex((x) => x.id === row.id);
   if (i >= 0) list[i] = row;
@@ -102,15 +124,51 @@ function updated(kind, save) {
     throw e;
   }
 }
+/** Any failure becomes a Maltese sentence (serverError; never a second formatter): an expired
+ *  session says so, a conflict says the change did not land. */
+function maltese(e) {
+  if (e instanceof ApiError) {
+    const message = e.status === 401 ? KALENDARJU_SERVER.session_expired
+      : e.code === 'conflict' ? KALENDARJU_SERVER.conflict
+      : serverError(e);
+    return Object.assign(new Error(message), { status: e.status, code: e.code });
+  }
+  return e;
+}
 const STORE = {
   event: { create: 'create', update: 'update', remove: 'remove' },
   campaign: { create: 'createCampaign', update: 'updateCampaign', remove: 'removeCampaign' },
   slot: { create: 'createSlot', update: 'updateSlot', remove: 'removeSlot' },
   todo: { create: 'createTodo', update: 'updateTodo', remove: 'removeTodo' },
 };
-const createKind = (kind, input) => created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
-const updateKind = (kind, id, patch) => updated(kind, () => store[STORE[kind].update](id, patch));
-function removeKind(kind, id) {
+async function createKind(kind, input) {
+  if (server.signedIn) {
+    try {
+      const row = await serverSave(sstore, STORE[kind].create, [defaultProfileId(), { ...input, request_id: crypto.randomUUID() }], load);
+      created(kind, row);
+      return row;
+    } catch (e) { throw maltese(e); }
+  }
+  return created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
+}
+async function updateKind(kind, id, patch) {
+  if (server.signedIn) {
+    try {
+      const row = await serverSave(sstore, STORE[kind].update, [id, patch], load);
+      put(kind, row);
+      return row;
+    } catch (e) { throw maltese(e); }
+  }
+  return updated(kind, () => store[STORE[kind].update](id, patch));
+}
+async function removeKind(kind, id) {
+  if (server.signedIn) {
+    try { await serverSave(sstore, STORE[kind].remove, [id], load); }
+    catch (e) { throw maltese(e); }
+    await load(); // the removal unlinks other rows on the server
+    if (kind === 'campaign' && cal.campaign === id) setCampaignFilter('');
+    return;
+  }
   store[STORE[kind].remove](id);
   load();
   if (kind === 'campaign' && cal.campaign === id) setCampaignFilter('');
