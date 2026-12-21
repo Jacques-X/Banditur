@@ -3,7 +3,15 @@
   // NVIDIA RE-USE (sidecar/awdjo.py, on the GPU through MLX). The picture is copied untouched; the original is
   // never changed. One file at a time; the pure rules (names, formats, queue) are in views/awdjo/awdjo.js.
   import { onMount } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import { Spinner } from '$lib/components/ui/spinner/index.js';
+  import DropZone from '../components/DropZone.svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import VideoIcon from '@lucide/svelte/icons/video';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify, allowFolder } from '../lib/tauri.js';
@@ -171,130 +179,100 @@
   }
 </script>
 
-<div class="aw">
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col" data-sc>
   {#if !awdjoOk()}
-    <div class="empty gone" role="status">
-      <Icon name="video" size={36} />
-      <strong>{AW.unavailable}</strong>
-      <span class="muted small">{AW.unavailableHint}</span>
-    </div>
+    <Empty.Root role="status">
+      <Empty.Header>
+        <Empty.Media variant="icon"><VideoIcon /></Empty.Media>
+        <Empty.Title>{AW.unavailable}</Empty.Title>
+        <Empty.Description>{AW.unavailableHint}</Empty.Description>
+      </Empty.Header>
+    </Empty.Root>
   {:else}
-  <div class="wrap vdrop-wrap scroll">
+  <div class="flex flex-1 flex-col items-center gap-4 overflow-y-auto p-6">
+    <div class="flex w-full max-w-[720px] flex-col gap-4">
+      <h1 class="text-xl font-semibold tracking-tight">Awdjo</h1>
     {#if needsModel}
-      <div class="card model" role="status">
-        <div class="mt">
-          <strong>{AW.step1}</strong>
-          <span class="small muted">{awdjoModel.downloading ? AW.modelDownloading : AW.modelNeed}</span>
-          {#if awdjoModel.downloading}<div class="progress"><span style="width: {awdjoModel.pct}%"></span></div>{/if}
-          {#if awdjoModel.error}<span class="small err">{awdjoModel.error}</span>{/if}
-        </div>
-        <button class="btn primary" type="button" onclick={getModel} disabled={awdjoModel.downloading}>{awdjoModel.downloading ? `${awdjoModel.pct}%` : AW.modelDownload}</button>
-      </div>
+      <Card.Root size="sm" class="shrink-0" role="status">
+        <Card.Content class="flex items-center justify-between gap-4">
+          <div class="grid min-w-0 flex-1 gap-1.5">
+            <strong class="font-medium">{AW.step1}</strong>
+            <span class="text-muted-foreground text-xs">{awdjoModel.downloading ? AW.modelDownloading : AW.modelNeed}</span>
+            {#if awdjoModel.downloading}<Progress value={awdjoModel.pct} />{/if}
+            {#if awdjoModel.error}<span class="text-destructive text-xs">{awdjoModel.error}</span>{/if}
+          </div>
+          <Button onclick={getModel} disabled={awdjoModel.downloading}>{awdjoModel.downloading ? `${awdjoModel.pct}%` : AW.modelDownload}</Button>
+        </Card.Content>
+      </Card.Root>
     {/if}
 
-    <button class="drop vdrop" class:over class:waitmodel={needsModel} type="button" onclick={pick} disabled={needsModel}>
-      <Icon name="video" size={40} />
-      <strong>{needsModel ? AW.step2 : AW.dropTitle}</strong>
-      <span class="muted">{AW.dropHint}</span>
-    </button>
+    <DropZone icon={VideoIcon} title={needsModel ? AW.step2 : AW.dropTitle} hint={AW.dropHint} {over} disabled={needsModel} onclick={pick} />
 
-    <div class="opts">
-      <label class="small ctl" title={AW.strengthTip}>{AW.strength}
-        <input type="range" min="0" max="100" step="1" value={strength} oninput={(e) => setStrength(+e.currentTarget.value)} disabled={running} aria-label={AW.strength} />
-        <span class="pct">{strength}%</span></label>
-      <span class="spacer"></span>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-3 text-sm" title={AW.strengthTip}>
+        <span>{AW.strength}</span>
+        <Slider type="single" class="w-48" min={0} max={100} step={1} value={strength} onValueChange={(v) => setStrength(v)} disabled={running} aria-label={AW.strength} />
+        <span class="w-10 text-right tabular-nums">{strength}%</span>
+      </div>
+      <span class="flex-1"></span>
       {#if awdjoModel.installed}
-        <span class="small muted">{AW.modelReady} ({mb(awdjoModel.bytes)})</span>
+        <span class="text-muted-foreground text-xs">{AW.modelReady} ({mb(awdjoModel.bytes)})</span>
       {/if}
     </div>
 
     {#if queue.length}
-      <section class="list" aria-label={AW.queue}>
-        <div class="lh">
-          <span class="label">{AW.queue}</span>
-          <span class="spacer"></span>
-          {#if c.error + c.cancelled > 0 && !running}<button class="link small" type="button" onclick={retry}>{AW.retry}</button>{/if}
-          {#if hasEnded && !running}<button class="link small" type="button" onclick={clearEnded}>{AW.clear}</button>{/if}
+      <section class="flex flex-col gap-2" aria-label={AW.queue}>
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-medium">{AW.queue}</span>
+          <span class="flex-1"></span>
+          {#if c.error + c.cancelled > 0 && !running}<Button variant="link" size="sm" class="h-auto px-0" onclick={retry}>{AW.retry}</Button>{/if}
+          {#if hasEnded && !running}<Button variant="link" size="sm" class="h-auto px-0" onclick={clearEnded}>{AW.clear}</Button>{/if}
         </div>
         {#each queue as it (it.id)}
-          <div class="row card" class:run={it.state === 'run'} class:bad={it.state === 'error'}>
-            <Icon name="video" size={18} />
-            <div class="rt">
-              <strong class="truncate" title={it.path}>{it.name}</strong>
-              {#if it.state === 'wait'}
-                <span class="small muted">{AW.waiting} · {outExt(it.path)} · {fmt(it.path)}</span>
-              {:else if it.state === 'run'}
-                <span class="small muted">{it.status}</span>
-                <div class="progress"><span style="width: {it.pct}%"></span></div>
-              {:else if it.state === 'done'}
-                <span class="small ok truncate" title={AW.outputTip(Q.baseOf(it.output), fmt(it.path))}>{AW.done} · {Q.baseOf(it.output)}{it.seconds ? ` · ${AW.seconds(it.seconds)}` : ''}</span>
-              {:else if it.state === 'error'}
-                <span class="small err">{AW.failed}: {it.error}</span>
-              {:else}
-                <span class="small muted">{AW.cancelled}</span>
-              {/if}
-            </div>
-            <div class="acts">
-              {#if it.state === 'run'}
-                <span class="small muted pcts">{it.pct}%</span>
-                <button class="btn sm" type="button" onclick={cancelJob}>{AW.cancel}</button>
-              {:else if it.state === 'done'}
-                <button class="btn sm" type="button" onclick={() => compare(it)} disabled={running}>{cmp?.id === it.id ? `${cmp.side === 'before' ? AW.compareBefore : AW.compareAfter} ${AW.compareStop}` : AW.compare}</button>
-                <button class="btn sm" type="button" onclick={() => reveal(it.output)}>{AW.reveal}</button>
-                <button class="btn ghost sm" type="button" aria-label={AW.remove} title={AW.remove} onclick={() => remove(it.id)}>✕</button>
-              {:else}
-                <button class="btn ghost sm" type="button" aria-label={AW.remove} title={AW.remove} onclick={() => remove(it.id)}>✕</button>
-              {/if}
-            </div>
-          </div>
+          <Card.Root size="sm" class="shrink-0 {it.state === 'run' ? 'ring-primary' : it.state === 'error' ? 'ring-destructive/50' : ''}">
+            <Card.Content class="flex items-center gap-3">
+              <VideoIcon class="text-muted-foreground size-4 shrink-0" />
+              <div class="grid min-w-0 flex-1 gap-1">
+                <strong class="truncate font-medium" title={it.path}>{it.name}</strong>
+                {#if it.state === 'wait'}
+                  <span class="text-muted-foreground text-xs">{AW.waiting} · {outExt(it.path)} · {fmt(it.path)}</span>
+                {:else if it.state === 'run'}
+                  <span class="text-muted-foreground text-xs">{it.status}</span>
+                  <Progress value={it.pct} />
+                {:else if it.state === 'done'}
+                  <span class="text-muted-foreground truncate text-xs" title={AW.outputTip(Q.baseOf(it.output), fmt(it.path))}>{AW.done} · {Q.baseOf(it.output)}{it.seconds ? ` · ${AW.seconds(it.seconds)}` : ''}</span>
+                {:else if it.state === 'error'}
+                  <span class="text-destructive text-xs">{AW.failed}: {it.error}</span>
+                {:else}
+                  <span class="text-muted-foreground text-xs">{AW.cancelled}</span>
+                {/if}
+              </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                {#if it.state === 'run'}
+                  <span class="text-muted-foreground min-w-9 text-right text-xs tabular-nums">{it.pct}%</span>
+                  <Button variant="outline" size="sm" onclick={cancelJob}>{AW.cancel}</Button>
+                {:else}
+                  {#if it.state === 'done'}
+                    <Button variant="outline" size="sm" onclick={() => compare(it)} disabled={running}>{cmp?.id === it.id ? `${cmp.side === 'before' ? AW.compareBefore : AW.compareAfter} ${AW.compareStop}` : AW.compare}</Button>
+                    <Button variant="outline" size="sm" onclick={() => reveal(it.output)}>{AW.reveal}</Button>
+                  {/if}
+                  <Button variant="ghost" size="icon-sm" aria-label={AW.remove} title={AW.remove} onclick={() => remove(it.id)}><XIcon /></Button>
+                {/if}
+              </div>
+            </Card.Content>
+          </Card.Root>
         {/each}
         {#if running && queue.length > 1}
-          <div class="progress total" aria-label="{total}%"><span style="width: {total}%"></span></div>
+          <Progress value={total} aria-label="{total}%" />
         {/if}
-        <div class="go">
-          <button class="btn primary" type="button" onclick={runQueue} disabled={running || !waiting || !awdjoModel.installed}>{waiting ? AW.startN(waiting) : AW.start}</button>
+        <div class="flex justify-end pt-1">
+          <Button onclick={runQueue} disabled={running || !waiting || !awdjoModel.installed}>{waiting ? AW.startN(waiting) : AW.start}</Button>
         </div>
       </section>
     {:else}
-      <p class="muted small explain">{AW.explain}</p>
+      <p class="text-muted-foreground text-sm">{AW.explain}</p>
     {/if}
+    </div>
   </div>
   {/if}
 </div>
-
-<style>
-  .gone { flex: 1; }
-  .gone :global(svg) { color: var(--lg-muted); }
-  .aw { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px 32px; overflow-y: auto; }
-  .wrap > .vdrop { width: min(720px, 100%); }
-  .wrap > * { width: min(720px, 100%); }
-  .drop {
-    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken); flex-shrink: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
-  }
-  .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
-  .drop strong { font-size: 15px; }
-  .drop:hover, .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
-  .model { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
-  .drop:disabled { opacity: .55; cursor: not-allowed; }
-  .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
-  .err { color: var(--danger-fg); }
-  .ok { color: var(--ok-fg); }
-  .opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .ctl { display: inline-flex; align-items: center; gap: 8px; }
-  .ctl input[type='range'] { width: 180px; }
-  .pct { min-width: 4ch; text-align: right; }
-  .list { display: flex; flex-direction: column; gap: 8px; }
-  .lh { display: flex; align-items: baseline; gap: 12px; }
-  .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
-  .row :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .row.run { border-color: var(--lg-accent); }
-  .row.bad { border-color: var(--danger-line); }
-  .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-  .pcts { min-width: 4ch; text-align: right; }
-  .total { margin-top: 4px; }
-  .go { display: flex; justify-content: flex-end; padding-top: 4px; }
-  .explain { margin: 0; }
-</style>

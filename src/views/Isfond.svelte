@@ -4,7 +4,16 @@
   // The screen shows a small preview that follows the Trab (dust) slider; Issejvja writes the full-size file as a
   // NEW PNG next to the original. One job at a time; the pure rules (names, list) are in views/isfond/isfond.js.
   import { onMount, untrack } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import { Spinner } from '$lib/components/ui/spinner/index.js';
+  import DropZone from '../components/DropZone.svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import CameraIcon from '@lucide/svelte/icons/camera';
+  import PlusIcon from '@lucide/svelte/icons/plus';
   import { app, toast, ls } from '../lib/app.svelte.js';
   import { updateStudioJob } from '../lib/studio-jobs.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, fileSrc, notify, allowFolder } from '../lib/tauri.js';
@@ -178,145 +187,114 @@
   const reveal = (path) => invoke('reveal_in_finder', { path }).catch((e) => toast(String(e), 'error'));
 </script>
 
-<div class="isf">
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col" data-sc>
   {#if !matteOk()}
-    <div class="empty gone" role="status">
-      <Icon name="camera" size={36} />
-      <strong>{ISF.unavailable}</strong>
-      <span class="muted small">{ISF.unavailableHint}</span>
-      {#if caps.value?.detail}<code class="small muted why">{caps.value.detail}</code>{/if}
-      <button class="btn sm" type="button" onclick={refreshCapabilities}>{ISF.askAgain}</button>
-    </div>
+    <Empty.Root role="status">
+      <Empty.Header>
+        <Empty.Media variant="icon"><CameraIcon /></Empty.Media>
+        <Empty.Title>{ISF.unavailable}</Empty.Title>
+        <Empty.Description>{ISF.unavailableHint}</Empty.Description>
+      </Empty.Header>
+      <Empty.Content>
+        {#if caps.value?.detail}<code class="text-muted-foreground max-w-[560px] text-xs break-words select-text">{caps.value.detail}</code>{/if}
+        <Button variant="outline" size="sm" onclick={refreshCapabilities}>{ISF.askAgain}</Button>
+      </Empty.Content>
+    </Empty.Root>
   {:else}
-  <div class="wrap scroll">
+  <div class="flex flex-1 flex-col items-center gap-4 overflow-y-auto p-6">
+    <div class="flex w-full max-w-[860px] flex-col gap-4">
+      <h1 class="text-xl font-semibold tracking-tight">Isfond</h1>
     {#if !list.length}
-      <button class="drop" class:over type="button" onclick={pick}>
-        <Icon name="camera" size={40} />
-        <strong>{ISF.dropTitle}</strong>
-        <span class="muted">{ISF.dropHint}</span>
-      </button>
-      <p class="muted small explain">{ISF.explain}</p>
-      <p class="muted small explain">{ISF.firstTime}</p>
+      <DropZone icon={CameraIcon} title={ISF.dropTitle} hint={ISF.dropHint} {over} class="min-h-56" onclick={pick} />
+      <p class="text-muted-foreground text-sm">{ISF.explain}</p>
+      <p class="text-muted-foreground text-sm">{ISF.firstTime}</p>
     {:else}
-      <div class="top">
-        <label class="small ctl" title={ISF.dustTip}>{ISF.dust}
-          <input type="range" min="0" max="100" step="1" value={dust} oninput={(e) => setDust(+e.currentTarget.value)} aria-label={ISF.dust} />
-          <span class="pct">{dust}%</span></label>
-        <span class="spacer"></span>
-        <div class="backs" role="group" aria-label={ISF.showOn}>
-          <span class="small muted">{ISF.showOn}</span>
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex items-center gap-3 text-sm" title={ISF.dustTip}>
+          <span>{ISF.dust}</span>
+          <Slider type="single" class="w-56" min={0} max={100} step={1} value={dust} onValueChange={(v) => setDust(v)} aria-label={ISF.dust} />
+          <span class="w-10 text-right tabular-nums">{dust}%</span>
+        </div>
+        <span class="flex-1"></span>
+        <div class="flex items-center gap-2" role="group" aria-label={ISF.showOn}>
+          <span class="text-muted-foreground text-sm">{ISF.showOn}</span>
           {#each ['checker', 'white', 'black', 'blue'] as b (b)}
-            <button type="button" class="sw {b}" class:on={back === b} title={ISF.backs[b]} aria-label={ISF.backs[b]} aria-pressed={back === b} onclick={() => setBack(b)}></button>
+            <button type="button" class="swatch {b}" class:on={back === b} title={ISF.backs[b]} aria-label={ISF.backs[b]} aria-pressed={back === b} onclick={() => setBack(b)}></button>
           {/each}
         </div>
-        <button class="btn sm" type="button" onclick={pick}>+</button>
+        <Button variant="outline" size="icon-sm" aria-label={ISF.dropTitle} title={ISF.dropTitle} onclick={pick}><PlusIcon /></Button>
       </div>
 
       <div class="stage {back}" class:stale>
         {#if shown}
           <img src={shown} alt={item?.name ?? ''} draggable="false" />
         {:else if !previewing && !previewError}
-          <span class="muted small">{ISF.noPreview}</span>
+          <span class="text-muted-foreground text-sm">{ISF.noPreview}</span>
         {/if}
         {#if previewing}
-          <div class="busy small" role="status"><span class="spin"></span>{previewStatus}</div>
+          <div class="bg-background absolute bottom-3 left-3 flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs" role="status"><Spinner />{previewStatus}</div>
         {/if}
       </div>
-      {#if previewError}<p class="small err">{previewError}</p>{/if}
-      {#if notice && !previewing}<p class="small muted">{notice}</p>{/if}
+      {#if previewError}<p class="text-destructive text-sm">{previewError}</p>{/if}
+      {#if notice && !previewing}<p class="text-muted-foreground text-sm">{notice}</p>{/if}
 
-      <section class="rows" aria-label={ISF.queue}>
-        <div class="lh">
-          <span class="label">{ISF.queue}</span>
-          <span class="spacer"></span>
-          {#if hasEnded && !saving}<button class="link small" type="button" onclick={clearEnded}>{ISF.clear}</button>{/if}
+      <section class="flex flex-col gap-2" aria-label={ISF.queue}>
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-medium">{ISF.queue}</span>
+          <span class="flex-1"></span>
+          {#if hasEnded && !saving}<Button variant="link" size="sm" class="h-auto px-0" onclick={clearEnded}>{ISF.clear}</Button>{/if}
         </div>
         {#each list as it (it.id)}
-          <div class="row card" class:sel={it.id === selected} class:run={it.state === 'run'} class:bad={it.state === 'error'}>
-            <button class="pick" type="button" onclick={() => select(it.id)} aria-pressed={it.id === selected}>
-              <Icon name="camera" size={18} />
-              <span class="rt">
-                <strong class="truncate" title={it.path}>{it.name}</strong>
+          <Card.Root size="sm" class="shrink-0 py-0 {it.id === selected || it.state === 'run' ? 'ring-primary' : it.state === 'error' ? 'ring-destructive/50' : ''}">
+            <Card.Content class="flex items-center gap-3 p-2">
+              <button class="hover:bg-accent flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1.5 text-left" type="button" onclick={() => select(it.id)} aria-pressed={it.id === selected}>
+                <CameraIcon class="text-muted-foreground size-4 shrink-0" />
+                <span class="grid min-w-0 flex-1 gap-1">
+                  <strong class="truncate font-medium" title={it.path}>{it.name}</strong>
+                  {#if it.state === 'run'}
+                    <span class="text-muted-foreground text-xs">{it.status}</span>
+                    <Progress value={it.pct} />
+                  {:else if it.state === 'done'}
+                    <span class="text-muted-foreground truncate text-xs" title={ISF.outputTip(Q.baseOf(it.output))}>{ISF.saved} · {Q.baseOf(it.output)}</span>
+                  {:else if it.state === 'error'}
+                    <span class="text-destructive text-xs">{ISF.failed}: {it.error}</span>
+                  {:else if it.state === 'cancelled'}
+                    <span class="text-muted-foreground text-xs">{ISF.cancelled}</span>
+                  {:else}
+                    <span class="text-muted-foreground text-xs">{ISF.waiting}</span>
+                  {/if}
+                </span>
+              </button>
+              <div class="flex shrink-0 items-center gap-1.5">
                 {#if it.state === 'run'}
-                  <span class="small muted">{it.status}</span>
-                  <span class="progress"><span style="width: {it.pct}%"></span></span>
-                {:else if it.state === 'done'}
-                  <span class="small ok truncate" title={ISF.outputTip(Q.baseOf(it.output))}>{ISF.saved} · {Q.baseOf(it.output)}</span>
-                {:else if it.state === 'error'}
-                  <span class="small err">{ISF.failed}: {it.error}</span>
-                {:else if it.state === 'cancelled'}
-                  <span class="small muted">{ISF.cancelled}</span>
+                  <Button variant="outline" size="sm" onclick={cancelJob}>{ISF.cancel}</Button>
                 {:else}
-                  <span class="small muted">{ISF.waiting}</span>
+                  {#if it.state === 'done'}<Button variant="outline" size="sm" onclick={() => reveal(it.output)}>{ISF.reveal}</Button>{/if}
+                  <Button variant="ghost" size="icon-sm" aria-label={ISF.remove} title={ISF.remove} onclick={() => remove(it.id)}><XIcon /></Button>
                 {/if}
-              </span>
-            </button>
-            <div class="acts">
-              {#if it.state === 'run'}
-                <button class="btn sm" type="button" onclick={cancelJob}>{ISF.cancel}</button>
-              {:else if it.state === 'done'}
-                <button class="btn sm" type="button" onclick={() => reveal(it.output)}>{ISF.reveal}</button>
-                <button class="btn ghost sm" type="button" aria-label={ISF.remove} title={ISF.remove} onclick={() => remove(it.id)}>✕</button>
-              {:else}
-                <button class="btn ghost sm" type="button" aria-label={ISF.remove} title={ISF.remove} onclick={() => remove(it.id)}>✕</button>
-              {/if}
-            </div>
-          </div>
+              </div>
+            </Card.Content>
+          </Card.Root>
         {/each}
-        <div class="go">
-          {#if toSave > 1}<button class="btn" type="button" onclick={saveAll} disabled={saving}>{ISF.saveAll(toSave)}</button>{/if}
-          <button class="btn primary" type="button" onclick={saveSelected} disabled={saving || !item || !Q.needsSave(item)}>{ISF.save}</button>
+        <div class="flex justify-end gap-2 pt-1">
+          {#if toSave > 1}<Button variant="outline" onclick={saveAll} disabled={saving}>{ISF.saveAll(toSave)}</Button>{/if}
+          <Button onclick={saveSelected} disabled={saving || !item || !Q.needsSave(item)}>{ISF.save}</Button>
         </div>
       </section>
     {/if}
+    </div>
   </div>
   {/if}
 </div>
 
 <style>
-  .gone { flex: 1; }
-  .gone :global(svg) { color: var(--lg-muted); }
-  .why { max-width: 560px; text-align: center; word-break: break-word; user-select: text; }
-  .isf { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 32px 40px 28px; overflow-y: auto; }
-  .wrap > * { width: min(860px, 100%); }
-  .drop {
-    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken); flex-shrink: 0; min-height: 220px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
-  }
-  .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
-  .drop strong { font-size: 15px; }
-  .drop:hover, .drop.over { border-color: var(--lg-accent); background: var(--accent-soft); }
-  .explain { margin: 0; }
-  .top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .ctl { display: inline-flex; align-items: center; gap: 8px; }
-  .ctl input[type='range'] { width: 220px; }
-  .pct { min-width: 4ch; text-align: right; }
-  .backs { display: inline-flex; align-items: center; gap: 6px; }
-  .sw { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line-strong); padding: 0; }
-  .sw.on { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); padding: 0; cursor: pointer; }
+  .swatch.on { outline: 2px solid var(--primary); outline-offset: 2px; }
   .checker, .stage.checker { background-color: #fff; background-image: conic-gradient(#d9d9d9 25%, #fff 0 50%, #d9d9d9 0 75%, #fff 0); background-size: 16px 16px; }
   .white, .stage.white { background: #fff; }
   .black, .stage.black { background: #000; }
   .blue, .stage.blue { background: #2255aa; }
-  .stage { position: relative; min-height: 340px; height: min(52vh, 520px); border-radius: 12px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .stage { position: relative; min-height: 340px; height: min(52vh, 520px); flex-shrink: 0; border-radius: var(--radius-xl); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .stage.stale img { opacity: .55; }
-  .busy { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--fg); }
-  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--lg-accent); animation: isf-spin .8s linear infinite; }
-  @keyframes isf-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-  .err { color: var(--danger-fg); margin: 0; }
-  .ok { color: var(--ok-fg); }
-  .rows { display: flex; flex-direction: column; gap: 8px; }
-  .lh { display: flex; align-items: baseline; gap: 12px; }
-  .row { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 6px; }
-  .row.sel { border-color: var(--lg-accent); }
-  .row.run { border-color: var(--lg-accent); }
-  .row.bad { border-color: var(--danger-line); }
-  .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; padding: 6px; color: inherit; cursor: pointer; }
-  .pick :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-  .go { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 </style>
