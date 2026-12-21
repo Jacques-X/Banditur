@@ -6,6 +6,10 @@
   import { untrack } from 'svelte';
   import { keys } from '../lib/platform.js';
   import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import { Plus, Send, ChevronLeft, ChevronRight, Video, Image } from '@lucide/svelte';
   import MonthGrid from './kalendarju/MonthGrid.svelte';
   import TimeGrid from './kalendarju/TimeGrid.svelte';
   import AgendaList from './kalendarju/AgendaList.svelte';
@@ -50,7 +54,6 @@
   // Posts are the main thing on the calendar. A Poster / Video filter narrows to one format
   // (events are hidden while it is on).
   let formatFilter = $state(ls.get('banditur_cal_format', ''));
-  const setFormatFilter = (f) => { formatFilter = formatFilter === f ? '' : f; ls.set('banditur_cal_format', formatFilter); };
   const formatCount = (f) => cal.slots.filter((s) => formatOf(s.category) === f).length;
   const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done', tasks: counts(cal.todos, 'slot', s.id) });
   const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).map(slotItem));
@@ -328,36 +331,37 @@
 
 <div class="cal">
   <section class="main">
-    <div class="head">
+    <div class="head" data-sc>
       {#if cal.view !== 'todo'}<h1 class="title" title={title}>{title}</h1>{/if}
-      <div class="seg" role="group" aria-label="Veduta">
-        {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
-      </div>
-      <span class="vdiv" aria-hidden="true"></span>
-      <div class="seg" role="group" aria-label="Xogħol">
-        <button type="button" aria-pressed={cal.view === 'todo'} onclick={() => setView('todo')} title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</button>
-      </div>
+      <Tabs.Root value={cal.view} onValueChange={(v) => v && setView(v)}>
+        <Tabs.List aria-label="Veduta">
+          {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<Tabs.Trigger value={v}>{label}</Tabs.Trigger>{/each}
+          <Tabs.Trigger value="todo" title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>
       <span class="spacer"></span>
-      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
-      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Icon name="send" size={15} />Poste issa</button>
+      <Button variant="outline" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Plus />Post</Button>
+      <Button onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Send />Poste issa</Button>
       {#if cal.view !== 'todo'}
       <div class="filters">
         <div class="nav">
-          <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
-          <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
-          <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
+          <Button variant="outline" size="icon" aria-label="Ta' qabel" onclick={() => step(-1)}><ChevronLeft /></Button>
+          <Button variant="outline" onclick={() => (cal.day = today())}>Illum</Button>
+          <Button variant="outline" size="icon" aria-label="Li jmiss" onclick={() => step(1)}><ChevronRight /></Button>
         </div>
         {#if cal.campaigns.length}
-          <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
+          <select class="camp border-input bg-background text-foreground h-8 rounded-lg border px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
             <option value="">Kampanji kollha</option>
             {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
           </select>
         {/if}
-        <div class="seg fmt" role="group" aria-label="Format">
-          {#each FORMATS as [f, label]}<button type="button" aria-pressed={formatFilter === f} onclick={() => setFormatFilter(f)} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})"><Icon name={f === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
-        </div>
+        <ToggleGroup.Root type="single" variant="outline" aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
+          {#each FORMATS as [f, label]}
+            <ToggleGroup.Item value={f} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})">{#if f === 'video'}<Video />{:else}<Image />{/if}{label}</ToggleGroup.Item>
+          {/each}
+        </ToggleGroup.Root>
         <span class="spacer"></span>
-        <button class="btn" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+        <Button variant="outline" onclick={() => openCreate()}><Plus />Avveniment</Button>
       </div>
       {/if}
     </div>
@@ -498,7 +502,6 @@
   .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; min-width: 0; }
   .head > * { flex-shrink: 0; }
-  .vdiv { width: 1px; align-self: stretch; min-height: 22px; background: var(--line); margin: 0 6px; }
   .filters { flex-basis: 100%; display: flex; align-items: center; gap: 6px; }
   .head .spacer { flex: 1 1 0; min-width: 0; }
   .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }

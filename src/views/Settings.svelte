@@ -1,6 +1,15 @@
 <script>
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Separator } from '$lib/components/ui/separator/index.js';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount, srvPacks, refreshServerPacks, downloadServerPack, deleteServerPack } from './marka/packs.svelte.js';
   import { photoCache, refreshPhotoCache, clearPhotoCache } from './ritratti/scan.svelte.js';
@@ -122,240 +131,242 @@
   $effect(() => { if (active && app.settingsSection === 'server' && server.signedIn && !publish) untrack(refreshPublish); });
 
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
+  const TONE = {
+    ok: 'border-[var(--ok)]/30 bg-[var(--ok-bg)] text-[var(--ok-fg)]',
+    warn: 'border-[var(--warn)]/30 bg-[var(--warn-bg)] text-[var(--warn-fg)]',
+    danger: 'border-[var(--danger-line)] bg-[var(--danger-bg)] text-[var(--danger-fg)]',
+    info: 'border-transparent bg-accent text-foreground',
+  };
 </script>
 
-<div class="settings">
-  <nav class="side" aria-label="Taqsimiet tas-Settings">
-    <h1>Settings</h1>
+<div class="settings" data-sc>
+  <nav class="flex w-[200px] shrink-0 flex-col gap-0.5" aria-label="Taqsimiet tas-Settings">
+    <h1 class="mb-3.5 ml-2.5">Settings</h1>
     {#each SECTIONS as [id, label]}
-      <button type="button" class="sec" aria-current={app.settingsSection === id ? 'page' : undefined} onclick={() => (app.settingsSection = id)}>{label}</button>
+      <Button variant={app.settingsSection === id ? 'secondary' : 'ghost'} class="justify-start {app.settingsSection === id ? 'bg-[var(--accent-soft-2)] text-foreground font-semibold' : 'text-muted-foreground'}" aria-current={app.settingsSection === id ? 'page' : undefined} onclick={() => (app.settingsSection = id)}>{label}</Button>
     {/each}
   </nav>
 
   <section class="content scroll">
     {#if app.settingsSection === 'sistema'}
-      <div class="h"><h2>Sistema</h2><span class="muted small">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="spacer"></span>
-        <button class="btn" type="button" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</button>
-        <button class="btn" type="button" onclick={async () => {
-          const text = [`Banditur ${app.version || '?'} · ${navigator.userAgent}`, ...health.checks.map(c => `[${c.tone}] ${c.name}: ${c.detail}${c.ver ? ` (${c.ver})` : ''}`)].join('\n');
-          try { await navigator.clipboard.writeText(text); toast('Ir-rapport ġie kkupjat. Waħħlu f\'email jew messaġġ.', 'ok'); } catch { toast('Ma stajtx nikkopja.', 'error'); }
-        }}>Ikkopja rapport għall-appoġġ</button>
+      <div class="flex items-center gap-2.5"><h2>Sistema</h2><span class="muted small">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="spacer"></span>
+        <Button variant="outline" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</Button>
+        <Button variant="outline" onclick={async () => {
+     const text = [`Banditur ${app.version || '?'} · ${navigator.userAgent}`, ...health.checks.map(c => `[${c.tone}] ${c.name}: ${c.detail}${c.ver ? ` (${c.ver})` : ''}`)].join('\n');
+     try { await navigator.clipboard.writeText(text); toast('Ir-rapport ġie kkupjat. Waħħlu f\'email jew messaġġ.', 'ok'); } catch { toast('Ma stajtx nikkopja.', 'error'); }
+    }}>Ikkopja rapport għall-appoġġ</Button>
       </div>
-      <div class="card checks">
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="">
         {#each health.checks as c (c.id)}
           <div class="chk {c.tone}">
             <span class="dot" aria-hidden="true">{c.tone === 'ok' ? '✓' : '!'}</span>
             <span class="ct"><strong>{c.name}</strong><span class="muted small">{c.detail}</span></span>
             <span class="mono muted">{c.ver || ''}</span>
-            {#if c.fix}<button class="btn sm primary" type="button" onclick={() => (app.settingsSection = c.fix)}>Irranġa</button>{/if}
+            {#if c.fix}<Button size="sm" onclick={() => (app.settingsSection = c.fix)}>Irranġa</Button>{/if}
           </div>
         {:else}
           <div class="empty">Qed niċċekkja…</div>
         {/each}
-      </div>
-      <div class="card form">
+      </Card.Content></Card.Root>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
         <div style="display:flex;align-items:center;gap:8px">
           <span><strong>Cache tar-ritratti</strong> <span class="muted small">· {photoCache.loaded ? `${sizeText(photoCache.bytes) || '0 MB'} minn massimu ta’ ${sizeText(photoCache.limit)}` : 'qed jgħabbi…'}</span></span>
           <span class="spacer"></span>
-          <button class="btn sm" type="button" disabled={photoCache.busy || !photoCache.bytes} onclick={clearCache}>Naddaf</button>
+          <Button variant="outline" size="sm" disabled={photoCache.busy || !photoCache.bytes} onclick={clearCache}>Naddaf</Button>
         </div>
         <p class="muted small">Thumbnails u previews ta’ Ritratti. Dejjem jistgħu jinbnew mill-ġdid mir-ritratti; l-eqdem jitneħħew waħedhom meta tinqabeż il-limitu.</p>
-      </div>
-      <p class="help">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
+      </Card.Content></Card.Root>
+      <p class="text-muted-foreground text-xs leading-snug">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
 
     {:else if app.settingsSection === 'dehra'}
-      <div class="h"><h2>Dehra</h2></div>
-      <div class="themes" role="radiogroup" aria-label="Tema">
+      <div class="flex items-center gap-2.5"><h2>Dehra</h2></div>
+      <ToggleGroup.Root type="single" variant="outline" spacing={3} class="w-auto" aria-label="Tema" value={app.theme} onValueChange={(v) => v && setTheme(v)}>
         {#each [['light', 'Light'], ['dark', 'Dark'], ['system', `System (${isWindows() ? 'bħal Windows' : 'bħall-Mac'})`]] as [id, label]}
-          <button type="button" role="radio" aria-checked={app.theme === id} class="theme" onclick={() => setTheme(id)}>
-            <span class="sw {id}" aria-hidden="true"></span>{label}{app.theme === id ? ' ✓' : ''}
-          </button>
+          <ToggleGroup.Item value={id} class="data-[state=on]:border-primary data-[state=on]:bg-accent h-auto w-40 flex-col items-stretch gap-2 rounded-xl border p-2 text-left font-normal data-[state=on]:font-semibold">
+            <span class="sw {id}" aria-hidden="true"></span><span>{label}{app.theme === id ? ' ✓' : ''}</span>
+          </ToggleGroup.Item>
         {/each}
-      </div>
-      <label class="check"><input type="checkbox" checked={app.studioDark} onchange={e => setStudioDark(e.currentTarget.checked)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</label>
+      </ToggleGroup.Root>
+      <Label class="font-normal"><Checkbox checked={app.studioDark} onCheckedChange={(v) => setStudioDark(!!v)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</Label>
 
     {:else if app.settingsSection === 'server'}
-      <div class="h"><h2>{SERVER.title}</h2></div>
+      <div class="flex items-center gap-2.5"><h2>{SERVER.title}</h2></div>
 
       {#if server.needsUpdate}
-        <div class="notice warn" role="status"><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></div>
+        <Alert.Root class={TONE.warn} role="status"><Alert.Description class="text-inherit"><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></Alert.Description></Alert.Root>
       {/if}
 
-      <div class="card form">
-        <div class="field">
-          <span class="label">{SERVER.url_label}</span>
-          <div class="field-row">
-            <input class="input" type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
-            <button class="btn" type="button" onclick={saveUrl}>{SERVER.save_url}</button>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+        <div class="flex flex-col gap-1.5">
+          <Label>{SERVER.url_label}</Label>
+          <div class="flex items-center gap-2">
+            <Input type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
+            <Button variant="outline" onclick={saveUrl}>{SERVER.save_url}</Button>
           </div>
           <p class="muted small">{SERVER.url_hint}</p>
         </div>
-      </div>
+      </Card.Content></Card.Root>
 
       {#if server.signedIn}
-        <div class="card form">
+        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
           <p><strong>{SERVER.signed_in_as(server.user?.displayName || server.user?.username || '')}</strong></p>
           <p class="muted small">{SERVER.status_signed_in}</p>
-          <div class="actions"><button class="btn" type="button" onclick={doSignOut}>{SERVER.signout}</button></div>
-        </div>
+          <div class="flex items-center gap-2.5"><Button variant="outline" onclick={doSignOut}>{SERVER.signout}</Button></div>
+        </Card.Content></Card.Root>
 
         <AccountCard />
         <ImportCard />
         <SocialCard />
 
-        <div class="h"><h2>{PUBLISH.title}</h2><span class="spacer"></span>
-          <button class="btn" type="button" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</button>
+        <div class="flex items-center gap-2.5"><h2>{PUBLISH.title}</h2><span class="spacer"></span>
+          <Button variant="outline" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</Button>
         </div>
         {#if publishError}
-          <div class="notice danger" role="alert"><span>{publishError}</span></div>
+          <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{publishError}</span></Alert.Description></Alert.Root>
         {:else if publish}
-          <div class="card form">
-            <div class="notice {publish.state === 'failed' ? 'danger' : publish.state === 'building' ? 'info' : 'ok'}" role="status">
+          <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+            <Alert.Root class={TONE[publish.state === 'failed' ? 'danger' : publish.state === 'building' ? 'info' : 'ok']} role="status"><Alert.Description class="text-inherit">
               <span>{publish.state === 'failed' ? PUBLISH.state_failed : publish.state === 'building' ? PUBLISH.state_building : PUBLISH.state_idle}</span>
-            </div>
+            </Alert.Description></Alert.Root>
             <p class="muted small">{publish.pendingChanges ? PUBLISH.pending_yes : PUBLISH.pending_no}</p>
             <p class="muted small">{publishTime(publish.lastPublishedAt) ? PUBLISH.published(ago(publishTime(publish.lastPublishedAt))) : PUBLISH.never}</p>
-            {#if publish.lastError}<div class="notice danger" role="alert"><span>{publish.lastError}</span></div>{/if}
+            {#if publish.lastError}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{publish.lastError}</span></Alert.Description></Alert.Root>{/if}
             <p class="muted small">{PUBLISH.display_only}</p>
-          </div>
+          </Card.Content></Card.Root>
         {:else}
-          <div class="notice info" role="status"><span>{PUBLISH.checking}</span></div>
+          <Alert.Root class={TONE.info} role="status"><Alert.Description class="text-inherit"><span>{PUBLISH.checking}</span></Alert.Description></Alert.Root>
         {/if}
 
       {:else if server.status === 'pending'}
-        <div class="notice info" role="status"><span>{SERVER.pending}</span></div>
-        <div class="actions"><button class="btn" type="button" onclick={backToSignIn}>{SERVER.back_signin}</button></div>
+        <Alert.Root class={TONE.info} role="status"><Alert.Description class="text-inherit"><span>{SERVER.pending}</span></Alert.Description></Alert.Root>
+        <div class="flex items-center gap-2.5"><Button variant="outline" onclick={backToSignIn}>{SERVER.back_signin}</Button></div>
       {:else if server.status === 'rejected'}
-        <div class="notice danger" role="alert"><span>{SERVER.rejected}</span></div>
+        <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{SERVER.rejected}</span></Alert.Description></Alert.Root>
       {:else if server.status === 'disabled'}
-        <div class="notice danger" role="alert"><span>{SERVER.disabled}</span></div>
+        <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{SERVER.disabled}</span></Alert.Description></Alert.Root>
       {:else}
-        <div class="card form">
-          <div class="seg" role="tablist">
-            <button class="btn" class:active={mode === 'signin'} role="tab" aria-selected={mode === 'signin'} type="button" onclick={() => { mode = 'signin'; server.error = ''; bad = {}; }}>{SERVER.tab_signin}</button>
-            <button class="btn" class:active={mode === 'signup'} role="tab" aria-selected={mode === 'signup'} type="button" onclick={() => { mode = 'signup'; server.error = ''; bad = {}; }}>{SERVER.tab_signup}</button>
-          </div>
-          <div class="field">
-            <span class="label" id="sv-user">{SERVER.username}</span>
-            <input class="input" type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" aria-invalid={!!bad.username} />
+        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+          <Tabs.Root value={mode} onValueChange={(v) => { mode = v; server.error = ''; bad = {}; }}>
+            <Tabs.List class="w-full"><Tabs.Trigger value="signin">{SERVER.tab_signin}</Tabs.Trigger><Tabs.Trigger value="signup">{SERVER.tab_signup}</Tabs.Trigger></Tabs.List>
+          </Tabs.Root>
+          <div class="flex flex-col gap-1.5">
+            <Label id="sv-user">{SERVER.username}</Label>
+            <Input type="text" bind:value={uname} autocomplete="username" aria-labelledby="sv-user" aria-invalid={!!bad.username} />
           </div>
           {#if mode === 'signup'}
-            <div class="field">
-              <span class="label" id="sv-dname">{SERVER.display_name}</span>
-              <input class="input" type="text" bind:value={dname} autocomplete="name" aria-labelledby="sv-dname" aria-invalid={!!bad.displayName} />
+            <div class="flex flex-col gap-1.5">
+              <Label id="sv-dname">{SERVER.display_name}</Label>
+              <Input type="text" bind:value={dname} autocomplete="name" aria-labelledby="sv-dname" aria-invalid={!!bad.displayName} />
             </div>
           {/if}
-          <div class="field">
-            <span class="label" id="sv-pass">{SERVER.password}</span>
-            <input class="input" type="password" bind:value={pass} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-labelledby="sv-pass" aria-invalid={!!bad.password} />
+          <div class="flex flex-col gap-1.5">
+            <Label id="sv-pass">{SERVER.password}</Label>
+            <Input type="password" bind:value={pass} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} aria-labelledby="sv-pass" aria-invalid={!!bad.password} />
           </div>
           {#if mode === 'signup'}
-            <div class="field">
-              <span class="label" id="sv-pass2">{SERVER.password_confirm}</span>
-              <input class="input" type="password" bind:value={pass2} autocomplete="new-password" aria-labelledby="sv-pass2" aria-invalid={!!bad.confirm} />
+            <div class="flex flex-col gap-1.5">
+              <Label id="sv-pass2">{SERVER.password_confirm}</Label>
+              <Input type="password" bind:value={pass2} autocomplete="new-password" aria-labelledby="sv-pass2" aria-invalid={!!bad.confirm} />
               <p class="muted small">{SERVER.signup_hint}</p>
             </div>
           {/if}
           {#if server.totpPrompt && mode === 'signin'}
-            <div class="field">
-              <span class="label" id="sv-code">{SERVER.code}</span>
-              <input class="input" type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
+            <div class="flex flex-col gap-1.5">
+              <Label id="sv-code">{SERVER.code}</Label>
+              <Input type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
               <p class="muted small">{SERVER.code_hint}</p>
             </div>
           {/if}
-          {#if server.error}<div class="notice danger" role="alert"><span>{server.error}</span></div>{/if}
-          <div class="actions">
+          {#if server.error}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{server.error}</span></Alert.Description></Alert.Root>{/if}
+          <div class="flex items-center gap-2.5">
             {#if mode === 'signup'}
-              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignUp}>{server.busy ? SERVER.signing_up : SERVER.signup}</button>
+              <Button disabled={server.busy} onclick={doSignUp}>{server.busy ? SERVER.signing_up : SERVER.signup}</Button>
             {:else}
-              <button class="btn primary" type="button" disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</button>
+              <Button disabled={server.busy} onclick={doSignIn}>{server.busy ? SERVER.signing_in : SERVER.signin}</Button>
             {/if}
           </div>
-        </div>
+        </Card.Content></Card.Root>
       {/if}
 
     {:else if app.settingsSection === 'marki'}
-      <div class="h"><h2>Watermarks</h2><span class="spacer"></span>
+      <div class="flex items-center gap-2.5"><h2>Watermarks</h2><span class="spacer"></span>
         {#if !server.signedIn}
-          <button class="btn" type="button" onclick={() => openPacks('add')}>Watermark wieħed</button>
-          <button class="btn" type="button" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</button>
+          <Button variant="outline" onclick={() => openPacks('add')}>Watermark wieħed</Button>
+          <Button variant="outline" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</Button>
         {/if}
-        <button class="btn primary" type="button" onclick={() => openPacks('list')}>Immaniġġja l-watermarks</button></div>
-      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
+        <Button onclick={() => openPacks('list')}>Immaniġġja l-watermarks</Button></div>
+      <p class="text-muted-foreground text-xs leading-snug">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
       {#if server.signedIn}
-        <div class="h"><h2>{PACKS_SERVER.list_title}</h2></div>
-        <p class="help">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
-        {#if srvPacks.error}<div class="notice danger" role="alert"><span>{srvPacks.error}</span></div>{/if}
-        <div class="card list">
+        <div class="flex items-center gap-2.5"><h2>{PACKS_SERVER.list_title}</h2></div>
+        <p class="text-muted-foreground text-xs leading-snug">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
+        {#if srvPacks.error}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{srvPacks.error}</span></Alert.Description></Alert.Root>{/if}
+        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4.5 py-2">
           {#each srvPacks.packs as p (p.id)}
             <div class="srow"><span><strong>{p.name}</strong> <span class="muted small">· {PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</span></span></div>
           {:else}
             <div class="empty">{srvPacks.loaded ? PACKS_SERVER.empty : 'Qed jgħabbi…'}</div>
           {/each}
-        </div>
+        </Card.Content></Card.Root>
       {/if}
-      <div class="card list">
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4.5 py-2">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
         {:else}
           <div class="empty">{marks.loaded ? 'L-ebda pack installat.' : 'Qed jgħabbi…'}</div>
         {/each}
-      </div>
+      </Card.Content></Card.Root>
       <p class="muted small">{markCount()} watermarks installati b'kollox.</p>
 
-      <div class="h"><h2>Album cover</h2></div>
-      <p class="help">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
-      <div class="card form">
+      <div class="flex items-center gap-2.5"><h2>Album cover</h2></div>
+      <p class="text-muted-foreground text-xs leading-snug">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
         <div class="cover-row">
           <div class="cover-thumb" aria-label="L-overlay tal-album cover">
             {#if album.url}<img src={album.url} alt="Overlay tal-album cover" />{:else}<span class="muted small">{album.loaded ? 'L-ebda overlay' : 'Qed jgħabbi…'}</span>{/if}
           </div>
           <div class="cover-actions">
             <p class="muted small">PNG, preferibbilment 1080 × 1080 bi trasparenza; kull daqs kwadru jiġi skalat.</p>
-            <div class="actions">
-              <button class="btn" type="button" disabled={album.busy} onclick={pickOverlay}>Agħżel overlay…</button>
-              {#if album.path}<button class="btn" type="button" disabled={album.busy} onclick={removeOverlay}>Neħħi</button>{/if}
+            <div class="flex items-center gap-2.5">
+              <Button variant="outline" disabled={album.busy} onclick={pickOverlay}>Agħżel overlay…</Button>
+              {#if album.path}<Button variant="outline" disabled={album.busy} onclick={removeOverlay}>Neħħi</Button>{/if}
             </div>
           </div>
         </div>
-        <div class="field">
-          <span class="label" id="ac-pos">Pożizzjoni tat-test</span>
-          <div class="seg" role="group" aria-labelledby="ac-pos">
-            {#each POSITIONS as [v, label]}<button type="button" aria-pressed={album.style.pos === v} onclick={() => setStyle({ pos: v })}>{label}</button>{/each}
-          </div>
+        <div class="flex flex-col gap-1.5">
+          <Label id="ac-pos">Pożizzjoni tat-test</Label>
+          <ToggleGroup.Root type="single" variant="outline" aria-labelledby="ac-pos" value={album.style.pos} onValueChange={(v) => v && setStyle({ pos: v })}>
+            {#each POSITIONS as [v, label]}<ToggleGroup.Item value={v}>{label}</ToggleGroup.Item>{/each}
+          </ToggleGroup.Root>
         </div>
-        <div class="field">
-          <span class="label" id="ac-size">Daqs tat-titlu</span>
-          <div class="seg" role="group" aria-labelledby="ac-size">
-            {#each Object.keys(TITLE_SIZES) as v}<button type="button" aria-pressed={album.style.size === v} onclick={() => setStyle({ size: v })}>{v}</button>{/each}
-          </div>
+        <div class="flex flex-col gap-1.5">
+          <Label id="ac-size">Daqs tat-titlu</Label>
+          <ToggleGroup.Root type="single" variant="outline" aria-labelledby="ac-size" value={album.style.size} onValueChange={(v) => v && setStyle({ size: v })}>
+            {#each Object.keys(TITLE_SIZES) as v}<ToggleGroup.Item value={v}>{v}</ToggleGroup.Item>{/each}
+          </ToggleGroup.Root>
         </div>
         <label class="check"><input type="color" value={album.style.color} oninput={(e) => setStyle({ color: e.currentTarget.value })} aria-label="Kulur tat-test" />Kulur tat-test<span class="muted small"> · Montserrat, titlu ExtraBold u data SemiBold, f’nofs</span></label>
-      </div>
+      </Card.Content></Card.Root>
 
     {:else if app.settingsSection === 'aggornamenti'}
-      <div class="h"><h2>{UPD.title}</h2><span class="spacer"></span>
-        <button class="btn" type="button" disabled={upd.checking || upd.running} onclick={checkUpdates}><Icon name="refresh" size={14} />{upd.checking ? UPD.checking : UPD.check}</button>
-        <button class="btn primary" type="button" disabled={upBtn.disabled} onclick={startUpdate}>{upBtn.label}</button>
+      <div class="flex items-center gap-2.5"><h2>{UPD.title}</h2><span class="spacer"></span>
+        <Button variant="outline" disabled={upd.checking || upd.running} onclick={checkUpdates}><Icon name="refresh" size={14} />{upd.checking ? UPD.checking : UPD.check}</Button>
+        <Button disabled={upBtn.disabled} onclick={startUpdate}>{upBtn.label}</Button>
       </div>
-      <div class="card form">
-        <label class="check">
-          <input type="checkbox" checked={betaOn} onchange={(e) => toggleBeta(e.currentTarget.checked)} />
-          <span>{BETA.label}</span>
-        </label>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+        <Label class="font-normal"><Checkbox checked={betaOn} onCheckedChange={(v) => toggleBeta(!!v)} /><span>{BETA.label}</span></Label>
         <p class="muted small">{BETA.hint}</p>
-        {#if betaOn}<div class="notice warn" role="status"><span>{BETA.on_note}</span></div>{/if}
+        {#if betaOn}<Alert.Root class={TONE.warn} role="status"><Alert.Description class="text-inherit"><span>{BETA.on_note}</span></Alert.Description></Alert.Root>{/if}
         {#if upd.status?.configured}
           <p><strong>{UPD.versions(upd.status.current, upd.status.latest)}</strong></p>
         {/if}
         {#if UPD.core_note && upd.status?.pieces?.core && (upState === 'available' || upState === 'pending')}
           <p class="muted small">{UPD.core_note}</p>
         {/if}
-        <div class="notice {upTone}" role="status">
+        <Alert.Root class={TONE[upTone]} role="status"><Alert.Description class="text-inherit">
           <span>{#if upd.running}{upd.progress || UPD.updating}{:else}{#each upLines as line}{line}{' '}{/each}{/if}</span>
-        </div>
+        </Alert.Description></Alert.Root>
         {#if upd.running}<div class="progress indeterminate" aria-hidden="true"><span></span></div>{/if}
-        {#if upBtn.reason}<p class="help">{upBtn.reason}</p>{/if}
+        {#if upBtn.reason}<p class="text-muted-foreground text-xs leading-snug">{upBtn.reason}</p>{/if}
         {#if upState === 'available'}
           <p class="muted small">{piecesText(upd.status.pieces)}{upSize ? ` · ${UPD.size(upSize)}` : ''}</p>
         {/if}
@@ -366,18 +377,18 @@
           </div>
         {/if}
         {#if upd.error}
-          <div class="notice danger" role="alert">
+          <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit">
             <div>
               <strong>{UPD.failed_title}</strong>
               <div>{upd.error.msg}</div>
-              <p class="help">{UPD.log_hint}</p>
+              <p class="text-muted-foreground text-xs leading-snug">{UPD.log_hint}</p>
             </div>
-          </div>
+          </Alert.Description></Alert.Root>
         {/if}
-      </div>
+      </Card.Content></Card.Root>
 
-      <div class="h"><h2>Komponenti</h2></div>
-      <div class="card form">
+      <div class="flex items-center gap-2.5"><h2>Komponenti</h2></div>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
         <p>Banditur <span class="mono">{app.version ? `v${app.version}` : ''}</span></p>
         {#if comps}
           <table class="pieces">
@@ -388,24 +399,24 @@
               {#each Object.entries(models).filter(([id]) => id !== NEMOTRON || awdjoOk()) as [id, m] (id)}
                 <tr><td>{MD.names[id]}</td>
                   <td class:bad={m.error}>{modelText(m)}{#if m.error} · {m.error}{/if}</td>
-                  <td>{#if modelAction(m) === 'remove'}<button class="btn sm" type="button" onclick={() => dropModel(id)}>{MD.remove}</button>
-                    {:else if modelAction(m) === 'download'}<button class="btn sm" type="button" onclick={() => getModel(id)}>{MD.download}</button>{/if}</td></tr>
+                  <td>{#if modelAction(m) === 'remove'}<Button variant="outline" size="sm" onclick={() => dropModel(id)}>{MD.remove}</Button>
+                    {:else if modelAction(m) === 'download'}<Button variant="outline" size="sm" onclick={() => getModel(id)}>{MD.download}</Button>{/if}</td></tr>
               {/each}
             </tbody>
           </table>
-          <p class="help">{MD.help} {AW.settingsHelp}</p>
-          <p class="help">Il-komponenti (interface, engine) jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna.</p>
+          <p class="text-muted-foreground text-xs leading-snug">{MD.help} {AW.settingsHelp}</p>
+          <p class="text-muted-foreground text-xs leading-snug">Il-komponenti (interface, engine) jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna.</p>
         {/if}
-        {#if comps}<div class="actions"><button class="btn" type="button" disabled={reloading} onclick={reloadUi}>Erġa’ ikkarga l-interface</button></div>{/if}
-      </div>
+        {#if comps}<div class="flex items-center gap-2.5"><Button variant="outline" disabled={reloading} onclick={reloadUi}>Erġa’ ikkarga l-interface</Button></div>{/if}
+      </Card.Content></Card.Root>
 
     {:else}
-      <div class="h"><h2>Shortcuts</h2></div>
-      <div class="card keys">
+      <div class="flex items-center gap-2.5"><h2>Shortcuts</h2></div>
+      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4 py-2 ">
         {#each [['⌘1', 'Kalendarju (u t-tab To-do)'], ['⌘2', 'Pjana'], ...TOOLS.filter(t => t.key).map(t => [`⌘${t.key}`, t.label]), ['⌘B', 'Uri jew aħbi s-sidebar'], ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
           <div class="krow"><kbd>{keys(k)}</kbd><span>{d}</span></div>
         {/each}
-      </div>
+      </Card.Content></Card.Root>
     {/if}
   </section>
 </div>
@@ -414,13 +425,7 @@
 
 <style>
   .settings { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 40px; padding: 28px 40px 0; }
-  .side { width: 200px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; }
-  .side h1 { margin: 0 0 14px 10px; }
-  .sec { text-align: left; padding: 7px 10px; border-radius: 7px; border: 0; background: transparent; color: var(--fg-2); }
-  .sec:hover { background: var(--hover); }
-  .sec[aria-current="page"] { background: var(--accent-soft-2); color: var(--fg); font-weight: 600; }
   .content { width: 760px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 44px 2px 32px; }
-  .h { display: flex; align-items: center; gap: 10px; }
   .checks { overflow: hidden; }
   .chk { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-bottom: 1px solid var(--line-soft); }
   .chk:last-child { border-bottom: 0; }
@@ -428,14 +433,12 @@
   .chk.warn { background: var(--warn-bg); } .chk.warn .dot { background: var(--warn); }
   .chk.error { background: var(--danger-bg); } .chk.error .dot { background: var(--danger); }
   .ct { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .form { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
   .pieces { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
   .pieces th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line-soft); }
   .pieces td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
   .pieces td:first-child { color: var(--muted); font-weight: 500; }
   .pieces td.bad { color: var(--danger-fg); }
   .dev { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
-  .actions { display: flex; gap: 10px; align-items: center; }
   .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
   .list { overflow: hidden; }
   .srow { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
@@ -444,9 +447,6 @@
   .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; background: repeating-conic-gradient(var(--bg-sunken) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }
   .cover-actions { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .themes { display: flex; gap: 12px; }
-  .theme { width: 160px; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-align: left; }
-  .theme[aria-checked="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 600; }
   .sw { height: 64px; border-radius: 7px; border: 1px solid var(--line); }
   .sw.light { background: #F1EDE8; }
   .sw.dark { background: #1B1917; }

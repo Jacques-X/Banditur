@@ -2,8 +2,7 @@
 // the Tauri commands it calls live in src-tauri/src (see lib.rs).
 
 import './styles/tokens.css';
-import './styles/base.css';
-import './styles/legacy-tools.css';
+import './styles/shadcn.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { installColorPicker } from './lib/colorpicker.js';
