@@ -17,6 +17,12 @@
   import { baseUrl } from '../../lib/server/client.js';
   import { serverError, POSTS_UPLOAD as SU } from '../../strings.js';
   import { uploadAllowed, uploadedMedia, stampMedia, mediaOf } from './media-link.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 
   /**
    * maker: { state(), loadPhoto, renderBlob, reload, overlayFor, restore, setFormat, setBatch, newProject }
@@ -402,46 +408,82 @@
   });
 </script>
 
-<button class="btn-link pm-batchlink" type="button" aria-expanded={panelOpen} onclick={() => (panelOpen = !panelOpen)}>{panelOpen ? 'Aħbi l-batch' : 'Ħafna ismijiet (batch)…'}</button>
+<Button variant="link" size="sm" class="h-auto w-fit px-0" aria-expanded={panelOpen} onclick={() => (panelOpen = !panelOpen)}>{panelOpen ? 'Aħbi l-batch' : 'Ħafna ismijiet (batch)…'}</Button>
 {#if panelOpen}
-<div class="form-card pm-card">
-  <div class="pm-card-title">Proġetti, templates u batch</div>
-  <div class="pm-field"><label class="form-label" for="pm-work-format">Format</label>
-    <select id="pm-work-format" class="form-input" disabled={busy} bind:value={format} onchange={changeFormat}>
-      <option value="1350">Portrait · 4:5</option><option value="1080">Square · 1:1</option><option value="1920">Story · 9:16</option>
-    </select></div>
-  <div class="pm-row">
-    <button class="btn sm" type="button" disabled={busy} onclick={newProject}>Proġett ġdid</button>
-    <button class="btn sm" type="button" disabled={busy} onclick={() => exportProj(false)}>Save project…</button>
-    <button class="btn sm" type="button" disabled={busy} onclick={() => exportProj(true)}>Bil-media…</button>
-    <button class="btn sm" type="button" disabled={busy} onclick={openProj}>Iftaħ…</button>
-  </div>
-  <div class="pm-field"><label class="form-label" for="pm-work-caption">Caption · [ISEM]</label>
-    <textarea id="pm-work-caption" class="form-input" placeholder="Awguri [ISEM]…" disabled={busy} bind:value={captionText}></textarea></div>
-  <div class="pm-field"><label class="form-label" for="pm-work-media">{SU.title}</label>
-    <input id="pm-work-media" class="form-input" type="url" bind:value={mediaUrl} placeholder={SU.url_placeholder} maxlength="500" />
-    {#if mediaUrl}<input class="form-input" aria-label={SU.name_label} bind:value={mediaName} placeholder={SU.name_placeholder} maxlength="120" />{/if}
-    {#if uploadAllowed(server.signedIn)}
-      <div class="pm-row">
-        <button class="btn sm" type="button" disabled={busy || uploadBusy} onclick={pickUpload}>{SU.upload}</button>
-        {#if uploadBusy}<button class="btn sm" type="button" onclick={cancelUpload}>{SU.cancel}</button>{/if}
+<Card.Root class="shrink-0">
+  <Card.Header><Card.Title>Proġetti, templates u batch</Card.Title></Card.Header>
+  <Card.Content>
+    <Field.Group class="gap-4">
+      <Field.Field>
+        <Field.Label for="pm-work-format">Format</Field.Label>
+        <NativeSelect.Root id="pm-work-format" class="w-full" disabled={busy} bind:value={format} onchange={changeFormat}>
+          <NativeSelect.Option value="1350">Portrait · 4:5</NativeSelect.Option><NativeSelect.Option value="1080">Square · 1:1</NativeSelect.Option><NativeSelect.Option value="1920">Story · 9:16</NativeSelect.Option>
+        </NativeSelect.Root>
+      </Field.Field>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" disabled={busy} onclick={newProject}>Proġett ġdid</Button>
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => exportProj(false)}>Save project…</Button>
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => exportProj(true)}>Bil-media…</Button>
+        <Button variant="outline" size="sm" disabled={busy} onclick={openProj}>Iftaħ…</Button>
       </div>
-    {/if}
-    {#if upload}<p class="pm-hint" role="status">{SU.sending(Math.round((upload.done / (upload.total || 1)) * 100))}</p>{/if}
-    <p class="pm-hint">{SU.hint}</p></div>
-  <div class="pm-row">
-    <button class="btn sm" type="button" disabled={busy} onclick={addStarter}>Żid template tal-bidu</button>
-    <button class="btn sm" type="button" disabled={busy} onclick={exportPack}>Export templates…</button>
-    <button class="btn sm" type="button" disabled={busy} onclick={importPack}>Import templates…</button>
-  </div>
-  <div class="pm-field"><label class="form-label" for="pm-work-brand">Brand</label><input id="pm-work-brand" class="form-input" placeholder="Isem" disabled={busy} bind:value={brandName} /><input type="color" aria-label="Kulur tal-brand" disabled={busy} bind:value={brandColor} /><button class="btn sm" type="button" disabled={busy} onclick={pickLogo}>Agħżel logo…</button><button class="btn sm" type="button" disabled={busy} onclick={saveBrand}>Żomm il-brand</button></div>
-  <div class="pm-field"><label class="form-label" for="pm-work-names">Batch · isem wieħed kull linja, fl-ordni tar-ritratti</label><textarea id="pm-work-names" class="form-input" disabled={busy} bind:value={names} oninput={invalidateBatch}></textarea><div class="pm-row"><button class="btn sm" type="button" disabled={busy} onclick={pickBatch}>Agħżel ritratti…</button><button class="btn sm" type="button" disabled={busy} onclick={importCsv}>Importa CSV…</button><button class="btn sm" type="button" disabled={busy} onclick={review}>Ivverifika</button></div><div role="status">
-      {#if batchRows.length}
-        {#each batchRows as r, i}
-          <div class="pm-batch-item"><img src={r.preview} alt="Preview" /><button class="btn sm" type="button" disabled={busy} onclick={() => editRow(i)}>{i + 1}. {r.name} · {baseName(r.file)}{r.bad ? ' · IT-TEST MA JIDĦOLX' : r.soft ? ' · Riżoluzzjoni baxxa' : ' · ✓'}</button></div>
-        {/each}
-      {:else}{batchNote}{/if}
-    </div><div class="pm-row"><button class="btn sm" type="button" disabled={busy || !batchRows.length || batchBad} onclick={runBatch}>Export batch…</button><button class="btn sm" type="button" hidden={!running} onclick={() => (cancelled = true)}>Ikkanċella</button></div></div>
-  <p class="pm-hint" role="status">{status}</p>
-</div>
+      <Field.Field>
+        <Field.Label for="pm-work-caption">Caption · [ISEM]</Field.Label>
+        <Textarea id="pm-work-caption" placeholder="Awguri [ISEM]…" disabled={busy} bind:value={captionText} />
+      </Field.Field>
+      <Field.Field>
+        <Field.Label for="pm-work-media">{SU.title}</Field.Label>
+        <Input id="pm-work-media" type="url" bind:value={mediaUrl} placeholder={SU.url_placeholder} maxlength="500" />
+        {#if mediaUrl}<Input aria-label={SU.name_label} bind:value={mediaName} placeholder={SU.name_placeholder} maxlength="120" />{/if}
+        {#if uploadAllowed(server.signedIn)}
+          <div class="flex gap-2">
+            <Button variant="outline" size="sm" disabled={busy || uploadBusy} onclick={pickUpload}>{SU.upload}</Button>
+            {#if uploadBusy}<Button variant="outline" size="sm" onclick={cancelUpload}>{SU.cancel}</Button>{/if}
+          </div>
+        {/if}
+        {#if upload}<Field.Description role="status">{SU.sending(Math.round((upload.done / (upload.total || 1)) * 100))}</Field.Description>{/if}
+        <Field.Description>{SU.hint}</Field.Description>
+      </Field.Field>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" disabled={busy} onclick={addStarter}>Żid template tal-bidu</Button>
+        <Button variant="outline" size="sm" disabled={busy} onclick={exportPack}>Export templates…</Button>
+        <Button variant="outline" size="sm" disabled={busy} onclick={importPack}>Import templates…</Button>
+      </div>
+      <Field.Field>
+        <Field.Label for="pm-work-brand">Brand</Field.Label>
+        <div class="flex gap-2">
+          <Input id="pm-work-brand" placeholder="Isem" disabled={busy} bind:value={brandName} />
+          <Input type="color" class="w-12 shrink-0 p-1" aria-label="Kulur tal-brand" disabled={busy} bind:value={brandColor} />
+        </div>
+        <div class="flex gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onclick={pickLogo}>Agħżel logo…</Button>
+          <Button variant="outline" size="sm" disabled={busy} onclick={saveBrand}>Żomm il-brand</Button>
+        </div>
+      </Field.Field>
+      <Field.Field>
+        <Field.Label for="pm-work-names">Batch · isem wieħed kull linja, fl-ordni tar-ritratti</Field.Label>
+        <Textarea id="pm-work-names" disabled={busy} bind:value={names} oninput={invalidateBatch} />
+        <div class="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onclick={pickBatch}>Agħżel ritratti…</Button>
+          <Button variant="outline" size="sm" disabled={busy} onclick={importCsv}>Importa CSV…</Button>
+          <Button variant="outline" size="sm" disabled={busy} onclick={review}>Ivverifika</Button>
+        </div>
+        <div role="status" class="text-muted-foreground flex flex-col gap-2 text-sm">
+          {#if batchRows.length}
+            {#each batchRows as r, i}
+              <div class="flex items-center gap-2">
+                <img src={r.preview} alt="Preview" class="h-14 w-11 shrink-0 rounded-md border object-cover" />
+                <Button variant="ghost" size="sm" class="h-auto min-w-0 flex-1 justify-start py-1 text-left whitespace-normal {r.bad ? 'text-destructive' : ''}" disabled={busy} onclick={() => editRow(i)}>{i + 1}. {r.name} · {baseName(r.file)}{r.bad ? ' · IT-TEST MA JIDĦOLX' : r.soft ? ' · Riżoluzzjoni baxxa' : ' · ✓'}</Button>
+              </div>
+            {/each}
+          {:else}{batchNote}{/if}
+        </div>
+        <div class="flex gap-2">
+          <Button size="sm" disabled={busy || !batchRows.length || batchBad} onclick={runBatch}>Export batch…</Button>
+          {#if running}<Button variant="outline" size="sm" onclick={() => (cancelled = true)}>Ikkanċella</Button>{/if}
+        </div>
+      </Field.Field>
+      <Field.Description role="status">{status}</Field.Description>
+    </Field.Group>
+  </Card.Content>
+</Card.Root>
 {/if}

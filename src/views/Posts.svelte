@@ -22,11 +22,6 @@
   });
 </script>
 
-<div class="posts">
-  <div class="pm-host"><PostMaker bind:this={maker} {ontoast} /></div>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col overflow-y-auto p-5" data-sc>
+  <PostMaker bind:this={maker} {ontoast} />
 </div>
-
-<style>
-  .posts { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .pm-host { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 16px; overflow-y: auto; }
-</style>
