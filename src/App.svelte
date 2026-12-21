@@ -2,12 +2,13 @@
   import { onMount, untrack } from 'svelte';
   import { loadProjects } from './lib/projects.svelte.js';
   import Sidebar from './components/Sidebar.svelte';
+  import { Provider } from '$lib/components/ui/sidebar/index.js';
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import UpdatePrompt from './components/UpdatePrompt.svelte';
   import { anyModalOpen } from './components/Modal.svelte';
-  import { app, go, openTool, openSettings, toggleSidebar, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
+  import { app, ls, go, openTool, openSettings, toggleSidebar, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
   import { startUpdateChecks } from './lib/updates.svelte.js';
   import { restore, meta } from './lib/server/session.svelte.js';
@@ -139,7 +140,6 @@
     const mod = modKey(e);
     if (anyModalOpen()) return;
     if (mod && e.key === ',') { e.preventDefault(); openSettings(); return; }
-    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); app.palette = true; return; }
     if (mod && !e.shiftKey && !e.altKey) {
       const tool = TOOLS.find(x => x.key === e.key);
@@ -163,7 +163,7 @@
     <div class="dz card"><strong>Waqqa' hawn</strong><span class="muted">Video → Traskrittura (Murtali, Awdjo: iftaħ Video → Murtali / Awdjo) · RAW jew folder → Album</span></div>
   </div>
 {/if}
-<div class="shell">
+<Provider bind:open={app.sidebar} onOpenChange={(v) => ls.set('banditur_sidebar', v ? '1' : '0')} class="shell min-h-0 flex-1">
   <Sidebar />
   <div class="content">
     {#if !app.sidebar}
@@ -195,13 +195,12 @@
   {/if}
 </main>
   </div>
-</div>
+</Provider>
 <Toasts />
 <ConfirmDialog />
 <UpdatePrompt />
 
 <style>
-  .shell { flex: 1; min-height: 0; display: flex; }
   .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
   /* A Mac window has no title bar of its own: a thin strip along the top still drags it. */
   .dragstrip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 5; }

@@ -138,7 +138,7 @@
 
 <div class="settings bg-background text-foreground" data-sc>
   <nav class="flex w-[200px] shrink-0 flex-col gap-0.5" aria-label="Taqsimiet tas-Settings">
-    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Settings</h1>
+    <h1 class="mb-4 text-xl font-semibold tracking-tight">Settings</h1>
     <Tabs.Root orientation="vertical" value={app.settingsSection} onValueChange={(v) => (app.settingsSection = v)}>
       <Tabs.List class="h-auto w-full flex-col items-stretch">
         {#each SECTIONS as [id, label]}<Tabs.Trigger value={id} class="justify-start">{label}</Tabs.Trigger>{/each}
@@ -148,7 +148,7 @@
 
   <section class="content scroll">
     {#if app.settingsSection === 'sistema'}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Sistema</h2><span class="text-muted-foreground text-sm">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="flex-1"></span>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Sistema</h2><span class="text-muted-foreground text-sm">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="flex-1"></span>
         <Button variant="outline" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</Button>
         <Button variant="outline" onclick={async () => {
      const text = [`Banditur ${app.version || '?'} · ${navigator.userAgent}`, ...health.checks.map(c => `[${c.tone}] ${c.name}: ${c.detail}${c.ver ? ` (${c.ver})` : ''}`)].join('\n');
@@ -180,7 +180,7 @@
       <p class="text-muted-foreground text-sm">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
 
     {:else if app.settingsSection === 'dehra'}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Dehra</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Dehra</h2></div>
       <RadioGroup.Root value={app.theme} onValueChange={(v) => setTheme(v)} aria-label="Tema" class="flex gap-3">
         {#each [['light', 'Light'], ['dark', 'Dark'], ['system', `System (${isWindows() ? 'bħal Windows' : 'bħall-Mac'})`]] as [id, label]}
           <Label for="theme-{id}" class="has-data-[state=checked]:border-primary w-40 flex-col items-stretch gap-2 rounded-lg border p-2 font-normal">
@@ -192,7 +192,7 @@
       <Label class="font-normal"><Checkbox checked={app.studioDark} onCheckedChange={(v) => setStudioDark(!!v)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</Label>
 
     {:else if app.settingsSection === 'server'}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{SERVER.title}</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{SERVER.title}</h2></div>
 
       {#if server.needsUpdate}
         <Alert.Root role="status"><Alert.Description><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></Alert.Description></Alert.Root>
@@ -220,7 +220,7 @@
         <ImportCard />
         <SocialCard />
 
-        <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{PUBLISH.title}</h2><span class="flex-1"></span>
+        <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{PUBLISH.title}</h2><span class="flex-1"></span>
           <Button variant="outline" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</Button>
         </div>
         {#if publishError}
@@ -291,7 +291,7 @@
       {/if}
 
     {:else if app.settingsSection === 'marki'}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Watermarks</h2><span class="flex-1"></span>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Watermarks</h2><span class="flex-1"></span>
         {#if !server.signedIn}
           <Button variant="outline" onclick={() => openPacks('add')}>Watermark wieħed</Button>
           <Button variant="outline" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</Button>
@@ -299,7 +299,7 @@
         <Button onclick={() => openPacks('list')}>Immaniġġja l-watermarks</Button></div>
       <p class="text-muted-foreground text-sm">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
       {#if server.signedIn}
-        <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{PACKS_SERVER.list_title}</h2></div>
+        <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{PACKS_SERVER.list_title}</h2></div>
         <p class="text-muted-foreground text-sm">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
         {#if srvPacks.error}<Alert.Root variant="destructive" role="alert"><Alert.Description><span>{srvPacks.error}</span></Alert.Description></Alert.Root>{/if}
         <Card.Root class="shrink-0"><Card.Content class="grid gap-2">
@@ -319,7 +319,7 @@
       </Card.Content></Card.Root>
       <p class="text-muted-foreground text-sm">{markCount()} watermarks installati b'kollox.</p>
 
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Album cover</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Album cover</h2></div>
       <p class="text-muted-foreground text-sm">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
       <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <div class="cover-row">
@@ -350,7 +350,7 @@
       </Card.Content></Card.Root>
 
     {:else if app.settingsSection === 'aggornamenti'}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{UPD.title}</h2><span class="flex-1"></span>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{UPD.title}</h2><span class="flex-1"></span>
         <Button variant="outline" disabled={upd.checking || upd.running} onclick={checkUpdates}><Icon name="refresh" size={14} />{upd.checking ? UPD.checking : UPD.check}</Button>
         <Button disabled={upBtn.disabled} onclick={startUpdate}>{upBtn.label}</Button>
       </div>
@@ -389,7 +389,7 @@
         {/if}
       </Card.Content></Card.Root>
 
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Komponenti</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Komponenti</h2></div>
       <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <p>Banditur <span class="font-mono text-xs">{app.version ? `v${app.version}` : ''}</span></p>
         {#if comps}
@@ -413,7 +413,7 @@
       </Card.Content></Card.Root>
 
     {:else}
-      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Shortcuts</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Shortcuts</h2></div>
       <Card.Root class="shrink-0"><Card.Content><Table.Root><Table.Body>
         {#each [['⌘1', 'Kalendarju (u t-tab To-do)'], ['⌘2', 'Pjana'], ...TOOLS.filter(t => t.key).map(t => [`⌘${t.key}`, t.label]), ['⌘B', 'Uri jew aħbi s-sidebar'], ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
           <Table.Row><Table.Cell class="w-32"><kbd class="bg-muted rounded border px-1.5 py-0.5 font-mono text-xs">{keys(k)}</kbd></Table.Cell><Table.Cell>{d}</Table.Cell></Table.Row>
@@ -426,8 +426,8 @@
 {#if packsOpen}<WatermarkPacks start={packsStart} onclose={() => (packsOpen = false)} />{/if}
 
 <style>
-  .settings { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 40px; padding: 28px 40px 0; }
-  .content { width: 760px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 44px 2px 32px; }
+  .settings { flex: 1; min-height: 0; display: flex; justify-content: flex-start; gap: 32px; padding: 16px 20px 0; }
+  .content { flex: 1; max-width: 820px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 32px; }
   .cover-row { display: flex; gap: 16px; align-items: center; }
   .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }

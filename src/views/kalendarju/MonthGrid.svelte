@@ -41,7 +41,7 @@
   }
 </script>
 
-<Card.Root class="min-h-0 flex-1 gap-0 overflow-hidden py-0">
+<Card.Root data-sc class="min-h-0 flex-1 gap-0 overflow-hidden py-0">
   <div class="bg-muted/50 grid grid-cols-7 border-b">{#each head as h}<span class="text-muted-foreground h-9 px-2 text-xs leading-9 font-medium">{h}</span>{/each}</div>
   <div class="grid min-h-0 flex-1 grid-cols-7 overflow-hidden" style:grid-template-rows="repeat({weeks.length}, minmax(0, 1fr))">
     {#each weeks as week}

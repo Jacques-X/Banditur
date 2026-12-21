@@ -7,6 +7,9 @@
   import { keys } from '../lib/platform.js';
   import Icon from '../components/Icon.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import { Separator } from '$lib/components/ui/separator/index.js';
   import * as Select from '$lib/components/ui/select/index.js';
   import * as Tabs from '$lib/components/ui/tabs/index.js';
   import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
@@ -330,26 +333,32 @@
 
 <svelte:window onkeydown={panelKeys} />
 
-<div class="cal">
-  <section class="main bg-background text-foreground rounded-xl p-4" data-sc>
-    <div class="head">
-      {#if cal.view !== 'todo'}<h1 class="title text-xl font-semibold tracking-tight" title={title}>{title}</h1>{/if}
+<div class="cal bg-[var(--sc-bg)]">
+  <section class="main">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-sc>
+      {#if cal.view !== 'todo'}<h1 class="mr-auto text-xl font-semibold tracking-tight" title={title}>{title}</h1>{:else}<span class="mr-auto"></span>{/if}
+      {#if cal.view !== 'todo'}
+        <div class="flex items-center gap-1">
+          <Button variant="outline" size="icon" aria-label="Ta' qabel" onclick={() => step(-1)}><ChevronLeft /></Button>
+          <Button variant="outline" onclick={() => (cal.day = today())}>Illum</Button>
+          <Button variant="outline" size="icon" aria-label="Li jmiss" onclick={() => step(1)}><ChevronRight /></Button>
+        </div>
+      {/if}
+      <div class="flex items-center gap-2">
+        {#if cal.view !== 'todo'}<Button variant="outline" onclick={() => openCreate()}><Plus />Avveniment</Button>{/if}
+        <Button variant="outline" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Plus />Post</Button>
+        <Button onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Send />Poste issa</Button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-sc>
       <Tabs.Root value={cal.view} onValueChange={(v) => v && setView(v)}>
         <Tabs.List aria-label="Veduta">
           {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<Tabs.Trigger value={v}>{label}</Tabs.Trigger>{/each}
           <Tabs.Trigger value="todo" title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</Tabs.Trigger>
         </Tabs.List>
       </Tabs.Root>
-      <span class="spacer"></span>
-      <Button variant="outline" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Plus />Post</Button>
-      <Button onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Send />Poste issa</Button>
       {#if cal.view !== 'todo'}
-      <div class="filters">
-        <div class="nav">
-          <Button variant="outline" size="icon" aria-label="Ta' qabel" onclick={() => step(-1)}><ChevronLeft /></Button>
-          <Button variant="outline" onclick={() => (cal.day = today())}>Illum</Button>
-          <Button variant="outline" size="icon" aria-label="Li jmiss" onclick={() => step(1)}><ChevronRight /></Button>
-        </div>
+        <span class="flex-1"></span>
         {#if cal.campaigns.length}
           <Select.Root type="single" value={filterC?.id || 'all'} onValueChange={(v) => setCampaignFilter(v === 'all' ? '' : v)}>
             <Select.Trigger class="w-44" aria-label="Kampanja">{filterC ? filterC.name : 'Kampanji kollha'}</Select.Trigger>
@@ -359,14 +368,11 @@
             </Select.Content>
           </Select.Root>
         {/if}
-        <ToggleGroup.Root type="single" variant="outline" spacing={2} aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
+        <ToggleGroup.Root type="single" variant="outline" aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
           {#each FORMATS as [f, label]}
             <ToggleGroup.Item value={f} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})">{#if f === 'video'}<Video />{:else}<Image />{/if}{label}</ToggleGroup.Item>
           {/each}
         </ToggleGroup.Root>
-        <span class="spacer"></span>
-        <Button variant="outline" onclick={() => openCreate()}><Plus />Avveniment</Button>
-      </div>
       {/if}
     </div>
     {#if cal.view === 'todo'}
@@ -445,53 +451,77 @@
     {:else if pageEvent}
       <EventPage event={pageEvent} onedit={() => openEdit(pageEvent)} onclose={() => (page = null)} {...todoProps('event', pageEvent.id)} />
     {:else}
-      <div><div class="muted small">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</div><h2 class="day">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
-        {#each campaignsOn(cal.campaigns, cal.day) as c (c.id)}<button class="cchip" type="button" style:--c={c.color} onclick={() => openCampaign(c)}>{c.name}</button>{/each}
-        {#if gaps.has(cal.day)}<div class="notice warn small gapnote">Xejn ippjanat għal dan il-jum, u l-ġimgħa għadha taħt il-mira tal-kampanja.</div>{/if}</div>
-      <div class="sec">
-        <div class="sec-h">Avvenimenti</div>
-        {#each dayEvents as it (it.key)}
-          <button class="ev" type="button" onclick={() => openItem(it)}>
-            <span class="bar" style="background: {it.color}"></span>
-            <span class="ev-t"><b>{it.title}</b><span class="mono muted">{it.allDay ? 'Il-jum kollu' : timeOf(it.start)}{it.repeat ? ' · ↻' : ''}</span></span>
-          </button>
-        {:else}
-          <p class="muted small">L-ebda avveniment f'dan il-jum.</p>
-        {/each}
-      </div>
-      <div class="sec">
-        <div class="sec-h">Ippjanati</div>
-        {#each daySlots as s (s.id)}
-          <button class="ev" type="button" onclick={() => openSlot(s)}>
-            <span class="bar" style="background: {slotColor(s)}"></span>
-            <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if counts(cal.todos, 'slot', s.id).open}<span class="pill" title="Kompiti miftuħa">☐ {counts(cal.todos, 'slot', s.id).open}</span>{/if}{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
-          </button>
-        {:else}
-          <p class="muted small">Xejn ippjanat.</p>
-        {/each}
-        <button class="link small" type="button" onclick={() => newSlot()}>+ Ippjana post għal dan il-jum</button>
-      </div>
-      <div class="sec">
-        <div class="sec-h">Kampanji</div>
-        {#each currentCampaigns as c (c.id)}
-          <div class="camp-row" class:on={cal.campaign === c.id}>
-            <button class="ev" type="button" onclick={() => openCampaign(c)}>
-              <span class="bar" style="background: {c.color}"></span>
-              <span class="ev-t"><b>{c.name}</b><span class="mono muted">{shortDay(c.from)} – {shortDay(c.to)}{c.from <= todayStr ? ' · għaddejja' : ''}</span></span>
-            </button>
-            <button class="btn ghost sm" type="button" aria-pressed={cal.campaign === c.id} title="Uri biss din il-kampanja" onclick={() => toggleFilter(c.id)}>{cal.campaign === c.id ? 'Kollox' : 'Biss'}</button>
+      <div data-sc class="bg-background text-foreground grid gap-5">
+        <div class="grid gap-2">
+          <p class="text-muted-foreground text-sm">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</p>
+          <h2 class="text-base font-semibold tracking-tight">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {#each campaignsOn(cal.campaigns, cal.day) as c (c.id)}
+              <Badge variant="outline" class="cursor-pointer gap-1.5" role="button" tabindex="0" onclick={() => openCampaign(c)} onkeydown={(e) => e.key === 'Enter' && openCampaign(c)}><span class="size-2 rounded-full" style:background={c.color}></span>{c.name}</Badge>
+            {/each}
           </div>
-        {:else}
-          <p class="muted small">L-ebda kampanja għaddejja jew li ġejja.</p>
-        {/each}
-        {#if pastCampaigns.length}
-          <button class="link small" type="button" onclick={() => (showPast = !showPast)}>{showPast ? 'Aħbi' : 'Uri'} dawk li għaddew ({pastCampaigns.length})</button>
-          {#if showPast}{#each pastCampaigns as c (c.id)}
-            <button class="ev past" type="button" onclick={() => openCampaign(c)}><span class="bar" style="background: {c.color}"></span><span class="ev-t"><b>{c.name}</b><span class="mono muted">{shortDay(c.from)} – {shortDay(c.to)} {c.to.slice(0, 4)}</span></span></button>
-          {/each}{/if}
-        {/if}
-        <button class="link small" type="button" onclick={() => newCampaign()}>+ Kampanja ġdida</button>
+          {#if gaps.has(cal.day)}<Alert.Root><Alert.Description>Xejn ippjanat għal dan il-jum, u l-ġimgħa għadha taħt il-mira tal-kampanja.</Alert.Description></Alert.Root>{/if}
+        </div>
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Avvenimenti</h3>
+          {#each dayEvents as it (it.key)}
+            <Button variant="ghost" class="h-auto w-full justify-start gap-3 py-2 text-left font-normal" onclick={() => openItem(it)}>
+              <span class="h-8 w-1 shrink-0 rounded-full" style:background={it.color}></span>
+              <span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{it.title}</span><span class="text-muted-foreground font-mono text-xs">{it.allDay ? 'Il-jum kollu' : timeOf(it.start)}{it.repeat ? ' · ↻' : ''}</span></span>
+            </Button>
+          {:else}
+            <p class="text-muted-foreground text-sm">L-ebda avveniment f'dan il-jum.</p>
+          {/each}
+        </div>
+
+        <Separator />
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Ippjanati</h3>
+          {#each daySlots as s (s.id)}
+            <Button variant="ghost" class="h-auto w-full items-start justify-start gap-3 py-2 text-left font-normal" onclick={() => openSlot(s)}>
+              <span class="h-8 w-1 shrink-0 rounded-full" style:background={slotColor(s)}></span>
+              <span class="grid min-w-0 flex-1 gap-1">
+                <span class="truncate text-sm font-medium">{s.title}</span>
+                <span class="text-muted-foreground font-mono text-xs">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>
+                {#if s.owner || s.due}<span class="text-muted-foreground text-xs">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}
+                <span class="flex flex-wrap gap-1">
+                  <Badge variant={s.status === 'done' ? 'default' : s.status === 'idea' ? 'outline' : 'secondary'}>{STATUS_NAMES[s.status]}</Badge>
+                  {#if counts(cal.todos, 'slot', s.id).open}<Badge variant="outline" title="Kompiti miftuħa">☐ {counts(cal.todos, 'slot', s.id).open}</Badge>{/if}
+                  {#if isQueued(s)}<Badge variant="secondary" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</Badge>{/if}
+                </span>
+              </span>
+            </Button>
+          {:else}
+            <p class="text-muted-foreground text-sm">Xejn ippjanat.</p>
+          {/each}
+          <Button variant="link" size="sm" class="justify-start px-2" onclick={() => newSlot()}>+ Ippjana post għal dan il-jum</Button>
+        </div>
+
+        <Separator />
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Kampanji</h3>
+          {#each currentCampaigns as c (c.id)}
+            <div class="flex items-center gap-1 rounded-lg {cal.campaign === c.id ? 'bg-accent' : ''}">
+              <Button variant="ghost" class="h-auto min-w-0 flex-1 justify-start gap-3 py-2 text-left font-normal" onclick={() => openCampaign(c)}>
+                <span class="h-8 w-1 shrink-0 rounded-full" style:background={c.color}></span>
+                <span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{c.name}</span><span class="text-muted-foreground font-mono text-xs">{shortDay(c.from)} – {shortDay(c.to)}{c.from <= todayStr ? ' · għaddejja' : ''}</span></span>
+              </Button>
+              <Button variant="outline" size="sm" aria-pressed={cal.campaign === c.id} title="Uri biss din il-kampanja" onclick={() => toggleFilter(c.id)}>{cal.campaign === c.id ? 'Kollox' : 'Biss'}</Button>
+            </div>
+          {:else}
+            <p class="text-muted-foreground text-sm">L-ebda kampanja għaddejja jew li ġejja.</p>
+          {/each}
+          {#if pastCampaigns.length}
+            <Button variant="link" size="sm" class="justify-start px-2" onclick={() => (showPast = !showPast)}>{showPast ? 'Aħbi' : 'Uri'} dawk li għaddew ({pastCampaigns.length})</Button>
+            {#if showPast}{#each pastCampaigns as c (c.id)}
+              <Button variant="ghost" class="h-auto w-full justify-start gap-3 py-2 text-left font-normal opacity-60" onclick={() => openCampaign(c)}><span class="h-8 w-1 shrink-0 rounded-full" style:background={c.color}></span><span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{c.name}</span><span class="text-muted-foreground font-mono text-xs">{shortDay(c.from)} – {shortDay(c.to)} {c.to.slice(0, 4)}</span></span></Button>
+            {/each}{/if}
+          {/if}
+          <Button variant="link" size="sm" class="justify-start px-2" onclick={() => newCampaign()}>+ Kampanja ġdida</Button>
+        </div>
       </div>
     {/if}
   </aside>
@@ -513,7 +543,7 @@
   .foot { margin: 0; text-align: right; }
   .nav { display: flex; gap: 4px; }
   .spacer { flex: 1; }
-  .side { width: 300px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .side { width: 296px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
   .day { margin: 0; font-size: 20px; }
   .sec { display: flex; flex-direction: column; gap: 6px; }
   .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

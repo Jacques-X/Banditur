@@ -1,8 +1,10 @@
 <script>
-  // The sidebar: Home and Kalendarju at the top, then the groups Admin, Video and Photo (lib/nav-sections.js), search
-  // and Settings at the bottom. ⌘B (or the button) hides it completely, like the Claude app; a group's name folds it.
-  import Icon from './Icon.svelte';
-  import { app, ls, openTool, openPage, openSettings, toggleSidebar } from '../lib/app.svelte.js';
+  // The sidebar, built from shadcn-svelte's Sidebar: Home and Kalendarju at the top, then the groups Admin, Video and Photo
+  // (lib/nav-sections.js), search and Settings at the bottom. ⌘B (or the button) hides it completely; a group's name folds it.
+  import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+  import * as Collapsible from '$lib/components/ui/collapsible/index.js';
+  import { Calendar, LayoutGrid, Flag, Captions, Video, Download, Camera, Image, LayoutTemplate, SlidersHorizontal, Search, PanelLeft, ChevronRight } from '@lucide/svelte';
+  import { app, ls, openPage, openSettings, toggleSidebar } from '../lib/app.svelte.js';
   import { TOP, GROUPS, itemActive, activeGroup } from '../lib/nav-sections.js';
   import { awdjoOk } from '../lib/capabilities.svelte.js';
   import { keys, isMac } from '../lib/platform.js';
@@ -10,6 +12,7 @@
   import { needsAttention } from '../lib/updates.js';
 
   const drag = isMac() ? '' : undefined;   // data-tauri-drag-region only with the overlay title bar
+  const ICONS = { calendar: Calendar, grid: LayoutGrid, flag: Flag, captions: Captions, video: Video, download: Download, camera: Camera, image: Image, template: LayoutTemplate };
 
   // A dot on the Settings button while commits wait on GitHub or an update was built but not installed.
   const update = $derived(needsAttention(upd.status) && !upd.running);
@@ -32,80 +35,74 @@
   const tip = (t) => (t.key ? `${t.label} (${keys('⌘' + t.key)}): ${t.desc}` : `${t.label}: ${t.desc}`);
 </script>
 
-<aside class="side" class:hidden={!app.sidebar} inert={!app.sidebar} aria-label="Navigazzjoni">
-  <div class="inner">
-    <div class="head" data-tauri-drag-region={drag}>
-      <div class="lights" data-tauri-drag-region={drag} aria-hidden="true"></div>
-      <span class="brand" data-tauri-drag-region={drag}><span class="truncate">Banditur</span></span>
-      <button class="icon-btn" type="button" title="Aħbi l-sidebar ({keys('⌘B')})" aria-label="Aħbi l-sidebar" onclick={toggleSidebar}><Icon name="panel" size={17} /></button>
-    </div>
+<div data-sc style="display: contents">
+  <Sidebar.Root aria-label="Navigazzjoni">
+    <Sidebar.Header>
+      <div class="flex items-center gap-2" data-tauri-drag-region={drag}>
+        {#if isMac()}<div class="w-16 self-stretch" data-tauri-drag-region={drag} aria-hidden="true"></div>{/if}
+        <span class="flex-1 truncate pl-1 text-sm font-semibold" data-tauri-drag-region={drag}>Banditur</span>
+        <Sidebar.Trigger title="Aħbi l-sidebar ({keys('⌘B')})" aria-label="Aħbi l-sidebar" />
+      </div>
+      <Sidebar.Menu>
+        <Sidebar.MenuItem>
+          <Sidebar.MenuButton variant="outline" title="Mur fejn trid ({keys('⌘K')})" aria-label="Mur fejn trid ({keys('⌘K')})" onclick={() => (app.palette = true)}>
+            <Search /><span>Fittex</span><kbd class="text-muted-foreground ml-auto font-mono text-xs">{keys('⌘K')}</kbd>
+          </Sidebar.MenuButton>
+        </Sidebar.MenuItem>
+      </Sidebar.Menu>
+    </Sidebar.Header>
 
-    <button class="find" type="button" title="Mur fejn trid ({keys('⌘K')})" aria-label="Mur fejn trid ({keys('⌘K')})" onclick={() => (app.palette = true)}>
-      <Icon name="search" size={14} /><span>Fittex</span><kbd>{keys('⌘K')}</kbd>
-    </button>
-
-    <nav class="list">
-      {#each TOP as t (t.id)}
-        <button type="button" class="row" aria-current={itemActive(t, app) ? 'page' : undefined} title={tip(t)} onclick={() => openPage(t)}>
-          <Icon name={t.icon} size={16} /><span class="lbl">{t.label}</span>
-        </button>
-      {/each}
+    <Sidebar.Content>
+      <Sidebar.Group>
+        <Sidebar.Menu>
+          {#each TOP as t (t.id)}
+            {@const Ico = ICONS[t.icon]}
+            <Sidebar.MenuItem>
+              <Sidebar.MenuButton isActive={itemActive(t, app)} title={tip(t)} onclick={() => openPage(t)}><Ico /><span>{t.label}</span></Sidebar.MenuButton>
+            </Sidebar.MenuItem>
+          {/each}
+        </Sidebar.Menu>
+      </Sidebar.Group>
 
       {#each groups as g (g.id)}
-        {@const open = !folded.has(g.id)}
-        <div class="group">
-          <button type="button" class="ghead" aria-expanded={open} onclick={() => toggle(g.id)}>
-            <Icon name="chevronRight" size={12} cls="chev" /><span>{g.label}</span>
-          </button>
-          {#if open}
-            {#each g.items as t (t.id)}
-              <button type="button" class="row sub" aria-current={itemActive(t, app) ? 'page' : undefined} title={tip(t)} onclick={() => openPage(t)}>
-                <Icon name={t.icon} size={16} /><span class="lbl">{t.label}</span>
-              </button>
-            {/each}
-          {/if}
-        </div>
+        <Collapsible.Root open={!folded.has(g.id)} onOpenChange={() => toggle(g.id)} class="group/collapsible">
+          <Sidebar.Group>
+            <Sidebar.GroupLabel>
+              {#snippet child({ props })}
+                <Collapsible.Trigger {...props}>
+                  {g.label}
+                  <ChevronRight class="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                </Collapsible.Trigger>
+              {/snippet}
+            </Sidebar.GroupLabel>
+            <Collapsible.Content>
+              <Sidebar.GroupContent>
+                <Sidebar.Menu>
+                  {#each g.items as t (t.id)}
+                    {@const Ico = ICONS[t.icon]}
+                    <Sidebar.MenuItem>
+                      <Sidebar.MenuButton isActive={itemActive(t, app)} title={tip(t)} onclick={() => openPage(t)}><Ico /><span>{t.label}</span></Sidebar.MenuButton>
+                    </Sidebar.MenuItem>
+                  {/each}
+                </Sidebar.Menu>
+              </Sidebar.GroupContent>
+            </Collapsible.Content>
+          </Sidebar.Group>
+        </Collapsible.Root>
       {/each}
-    </nav>
+    </Sidebar.Content>
 
-    <div class="foot">
-      <button type="button" class="row" aria-current={app.view === 'settings' ? 'page' : undefined}
-              title={update ? `Settings (${keys('⌘,')}): hemm aġġornament li jistenna` : `Settings (${keys('⌘,')})`}
-              aria-label={update ? `Settings (${keys('⌘,')}): hemm aġġornament` : `Settings (${keys('⌘,')})`} onclick={() => openSettings()}>
-        <span class="gear"><Icon name="sliders" size={16} />{#if update}<span class="updot" aria-hidden="true"></span>{/if}</span><span class="lbl">Settings</span>
-      </button>
-    </div>
-  </div>
-</aside>
-
-<style>
-  .side { width: 232px; flex-shrink: 0; overflow: hidden; background: var(--bar); border-right: 1px solid var(--line); transition: width .2s ease, border-color .2s ease; }
-  .side.hidden { width: 0; border-right-color: transparent; }
-  .inner { width: 232px; height: 100%; display: flex; flex-direction: column; padding: 0 10px 10px; box-sizing: border-box; }
-  .head { height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
-  .lights { width: 64px; align-self: stretch; margin-left: -2px; }
-  :global(:root[data-os="windows"]) .lights { display: none; }
-  .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; padding-left: 4px; }
-  .icon-btn { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
-  .icon-btn:hover { background: var(--track); color: var(--fg); }
-  .find { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; text-align: left; }
-  .find:hover { color: var(--fg); border-color: var(--line-strong); }
-  .find span { flex: 1; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-  .row, .ghead { flex-shrink: 0; }
-  .row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; white-space: nowrap; cursor: pointer; }
-  .row.sub { padding-left: 14px; }
-  .row :global(svg) { flex-shrink: 0; }
-  .row:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
-  .row[aria-current="page"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm), inset 3px 0 0 var(--accent); }
-  :global(:root[data-theme="dark"]) .row[aria-current="page"] { background: #3A3631; }
-  .group { display: flex; flex-direction: column; gap: 1px; margin-top: 12px; }
-  .ghead { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; text-align: left; }
-  .ghead:hover { color: var(--fg); }
-  .ghead :global(.chev) { transition: transform .15s ease; }
-  .ghead[aria-expanded="true"] :global(.chev) { transform: rotate(90deg); }
-  .foot { padding-top: 8px; border-top: 1px solid var(--line); }
-  .gear { position: relative; display: grid; place-items: center; }
-  .updot { position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); border: 1.5px solid var(--bar, var(--card)); }
-  @media (prefers-reduced-motion: reduce) { .side, .ghead :global(.chev) { transition: none; } }
-</style>
+    <Sidebar.Footer>
+      <Sidebar.Menu>
+        <Sidebar.MenuItem>
+          <Sidebar.MenuButton isActive={app.view === 'settings'}
+            title={update ? `Settings (${keys('⌘,')}): hemm aġġornament li jistenna` : `Settings (${keys('⌘,')})`}
+            aria-label={update ? `Settings (${keys('⌘,')}): hemm aġġornament` : `Settings (${keys('⌘,')})`} onclick={() => openSettings()}>
+            <SlidersHorizontal /><span>Settings</span>
+            {#if update}<span class="bg-primary ml-auto size-2 rounded-full" aria-hidden="true"></span>{/if}
+          </Sidebar.MenuButton>
+        </Sidebar.MenuItem>
+      </Sidebar.Menu>
+    </Sidebar.Footer>
+  </Sidebar.Root>
+</div>

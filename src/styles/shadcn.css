@@ -31,8 +31,14 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  background: var(--background);
-  color: var(--foreground);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: #830026;
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 }
 :root[data-theme='dark'] [data-sc] {
   --background: oklch(0.145 0 0);
@@ -53,6 +59,14 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: #C2325A;
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @theme inline {
@@ -74,6 +88,14 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -84,15 +106,26 @@
 }
 
 /* bits-ui writes data-state="active"; the registry classes test data-active. */
-@custom-variant data-active (&:is([data-state='active'], [data-active]));
-@custom-variant data-checked (&:is([data-state='checked'], [data-checked]));
+@custom-variant data-active (&:is([data-state='active'], [data-active]:not([data-active='false'])));
+@custom-variant data-checked (&:is([data-state='checked'], [data-checked]:not([data-checked='false'])));
 @custom-variant data-horizontal (&:is([data-orientation='horizontal'], [data-horizontal]));
 @custom-variant data-vertical (&:is([data-orientation='vertical'], [data-vertical]));
-@custom-variant data-on (&:is([data-state='on'], [data-on]));
+@custom-variant data-on (&:is([data-state='on'], [data-on]:not([data-on='false'])));
 
 /* No Tailwind preflight, so borders would be currentColor: give the converted screens the brand line colour. */
 @layer base {
-  [data-sc], [data-sc] * { border-color: var(--color-border); }
+  [data-sc] { background-color: var(--background); color: var(--foreground); }
+  /* A scoped slice of Tailwind's preflight (the full one would restyle the screens not converted yet). */
+  [data-sc] *, [data-sc] *::before, [data-sc] *::after { box-sizing: border-box; border: 0 solid; border-color: var(--color-border); }
+  [data-sc] :where(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
+  [data-sc] :where(h1, h2, h3, h4, p) { margin: 0; font-size: inherit; font-weight: inherit; }
+  [data-sc] :where(button, input, select, textarea) { font: inherit; color: inherit; margin: 0; padding: 0; background: transparent; }
+  [data-sc] :where(svg, img) { display: block; }
+  [data-sc] :where(a) { color: inherit; text-decoration: inherit; }
   /* what preflight would have reset: a bare button has no browser grey */
   [data-sc] button, [data-slot='tabs-trigger'] { background-color: transparent; }
 }
+
+/* Page background of converted screens (the app shell around them is shadcn too). */
+:root { --sc-bg: oklch(1 0 0); }
+:root[data-theme='dark'] { --sc-bg: oklch(0.145 0 0); }
