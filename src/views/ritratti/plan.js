@@ -10,7 +10,7 @@
 //   both kinds in the folder → the user picks which to use (`use`)
 //   with a culling grid (`cull` = { include, rejected, gamma, warm, contrast } from cull.js `runSelection`): the decisions are
 //     frozen, so the run is always process_images with `includeFiles`, no duplicate/blur checks of its own, a gamma per photo
-//     with a manual brightness, and a warmth / contrast per photo that has one (all by file name). Without a scan (`cull`
+//     with a manual brightness, a warmth / contrast / shadows value, an angle or a crop per photo that has one (all by file name). Without a scan (`cull`
 //     null) it behaves as before, with Rust deciding
 
 export { RAW_EXT };
@@ -60,6 +60,7 @@ export function planRun(o) {
     if (!cull) return {};
     const byName = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [rename(k, true), v]));
     const gamma = byName(cull.gamma), warm = byName(cull.warm), contrast = byName(cull.contrast);
+    const angle = byName(cull.angle), crop = byName(cull.crop), shadows = byName(cull.shadows);
     return {
       includeFiles: cull.include.map((p) => rename(p)),
       skipDuplicates: false,
@@ -67,15 +68,18 @@ export function planRun(o) {
       ...(Object.keys(gamma).length ? { gamma } : {}),
       ...(Object.keys(warm).length ? { warm } : {}),
       ...(Object.keys(contrast).length ? { contrast } : {}),
+      ...(Object.keys(angle).length ? { angle } : {}),
+      ...(Object.keys(crop).length ? { crop } : {}),
+      ...(Object.keys(shadows).length ? { shadows } : {}),
       ...(cull.rejected?.length ? { rejected: [...cull.rejected] } : {}),
     };
   };
   const process = (inputDir, extra = {}) => ({
     kind: 'marka', cmd: 'process_images',
-    args: { inputDir, outputDir: output, watermarkId: o.watermark ? o.watermarkId || '' : '', watermark: !!o.watermark, quality, maxDim, skipDuplicates: !!o.dedupe, minSharpness: o.blur ? BLUR_LEVELS[o.blur] ?? null : null, autoBright: !!o.bright, ...extra },
+    args: { inputDir, outputDir: output, watermarkId: o.watermark ? o.watermarkId || '' : '', watermark: !!o.watermark, quality, maxDim, skipDuplicates: !!o.dedupe, minSharpness: o.blur ? BLUR_LEVELS[o.blur] ?? null : null, autoBright: !!o.bright, ...(o.straighten ? { straighten: true } : {}), ...extra },
   });
   if (source === 'jpg') return { steps: [process(o.input, { source: 'jpg', ...culled() })] };
-  if (!cull && !o.watermark && !o.dedupe && !o.blur && !o.bright) {
+  if (!cull && !o.watermark && !o.dedupe && !o.blur && !o.bright && !o.straighten) {
     return { steps: [{ kind: 'raw', cmd: 'convert_raw_batch', args: { inputDir: o.input, outputDir: output, quality, maxDim } }] };
   }
   if (!o.keepJpg) return { steps: [process(o.input, { source: 'raw', ...culled() })] };

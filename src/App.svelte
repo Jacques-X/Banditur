@@ -10,13 +10,13 @@
   import { app, go, openTool, openSettings, toggleSidebar, effectiveTheme, confirm, toast, TOOLS } from './lib/app.svelte.js';
   import { runHealth } from './lib/health.svelte.js';
   import { startUpdateChecks } from './lib/updates.svelte.js';
-  import { restore, meta } from './lib/server/session.svelte.js';
   import { guardClose, invoke, isTauri, onDragDrop } from './lib/tauri.js';
   import { routeDrop } from './lib/drop-route.js';
   import { handoff } from './lib/handoff.svelte.js';
   import { handoffTx } from './views/traskrittura/handoff.svelte.js';
   import { CONFIRM } from './strings.js';
-  import { modKey, isMac } from './lib/platform.js';
+  import { modKey, isMac, keys } from './lib/platform.js';
+  import Icon from './components/Icon.svelte';
   const drag = isMac() ? '' : undefined;
   import { refreshCapabilities } from './lib/capabilities.svelte.js';
   import { settleCapabilities } from './lib/app.svelte.js';
@@ -106,9 +106,6 @@
     // Tell the app this interface drew (otherwise it falls back to the previous one next launch).
     if (isTauri) invoke('interface_ready').catch(() => {});
     runHealth();
-    // Server: nothing is sent while signed out (no token → no request). A stored token is restored,
-    // and only a signed-in app reads the server meta (the needs-update notice).
-    restore().then((r) => { if (r?.signedIn) meta().catch(() => {}); }).catch(() => {});
     guardClose(
       () => Object.values(app.busy).some(Boolean),
       () => confirm(CONFIRM.quit_busy, { yes: 'Agħlaq xorta', no: 'Ibqa hawn', danger: true }),
@@ -165,6 +162,12 @@
 <div class="shell">
   <Sidebar />
   <div class="content">
+    {#if !app.sidebar}
+      <!-- Sidebar hidden: a 52 px band above the page holds the button (right of the traffic lights on a Mac), so no title sits under them. -->
+      <div class="band" class:mac={isMac()} data-tauri-drag-region={drag}>
+        <button class="reveal" type="button" title="Uri l-sidebar ({keys('⌘B')})" aria-label="Uri l-sidebar" onclick={toggleSidebar}><Icon name="panel" size={17} /></button>
+      </div>
+    {/if}
     <div class="dragstrip" data-tauri-drag-region={drag} aria-hidden="true"></div>
 <main class="views">
   {#if ready}
@@ -198,6 +201,10 @@
   .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
   /* A Mac window has no title bar of its own: a thin strip along the top still drags it. */
   .dragstrip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 5; }
+  .band { flex-shrink: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; background: var(--bg); }
+  .band.mac { padding-left: 78px; }
+  .reveal { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
+  .reveal:hover { background: var(--track); color: var(--fg); }
   :global(:root[data-os="macos"]) .dragstrip { display: block; }
   .dropzone { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); border: 2px dashed var(--accent); pointer-events: none; }
   .dz { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 20px 28px; }

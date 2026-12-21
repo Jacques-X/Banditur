@@ -1,31 +1,24 @@
 <script>
   // Installed watermark packs: import / export / delete a pack, add or remove
   // single watermarks, or add many photographers in one go from their PNGs.
-  // While signed in to the own server the list is the server's (zip packs uploaded to
-  // /v1/admin/watermark-packs); the local packs and this add/bulk flow are the signed-out behaviour.
-  import { untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import Modal from '../../components/Modal.svelte';
   import Icon from '../../components/Icon.svelte';
   import { invoke, openDialog, saveDialog, fileSrc, allowFolder } from '../../lib/tauri.js';
   import { toast, confirm } from '../../lib/app.svelte.js';
   import { groupWatermarks, baseName as wmBaseName } from '../../wm-bulk.js';
-  import { WM, PACKS_SERVER } from '../../strings.js';
-  import { server } from '../../lib/server/session.svelte.js';
-  import { marks, refreshPacks, srvPacks, refreshServerPacks, uploadServerPack, downloadServerPack, deleteServerPack } from './packs.svelte.js';
+  import { WM } from '../../strings.js';
+  import { marks, refreshPacks } from './packs.svelte.js';
 
-  let { onclose } = $props();
+  // `start`: 'list' (default), 'add' (one watermark) or 'bulk' (many at once) — opened straight into that screen.
+  let { onclose, start = 'list' } = $props();
   let mode = $state('list');           // list | add | bulk
   let busy = $state('');
   const NEW = '__new__';
-
-  $effect(() => { if (server.signedIn) untrack(refreshServerPacks); });
-
-  async function uploadPackZip() {
-    const path = await openDialog({ multiple: false, directory: false, filters: [{ name: 'Zip', extensions: ['zip'] }] });
-    if (!path) return;
-    await allowFolder(path);
-    await uploadServerPack(path);
-  }
+  onMount(() => {
+    if (start === 'add') openAdd();
+    else if (start === 'bulk') openBulk();
+  });
 
   // ── List ─────────────────────────────────────────────────────────────────
   async function exportPack(p) {
@@ -134,58 +127,33 @@
 </script>
 
 {#if mode === 'list'}
-  <Modal title={server.signedIn ? PACKS_SERVER.list_title : 'Watermarks (packs)'} width={640} {onclose}>
-    {#if server.signedIn}
-      <div class="actions">
-        <button class="btn" type="button" disabled={srvPacks.busy} onclick={uploadPackZip}><Icon name="plus" size={15} />{PACKS_SERVER.add}</button>
-        <button class="btn" type="button" disabled={srvPacks.busy} onclick={refreshServerPacks}><Icon name="refresh" size={15} />Aġġorna</button>
-      </div>
-      <p class="help">{PACKS_SERVER.add_hint}</p>
-      {#if srvPacks.error}
-        <div class="notice danger" role="alert"><span>{srvPacks.error}</span></div>
-      {/if}
-      {#if !srvPacks.packs.length && !srvPacks.busy}
-        <div class="empty"><strong>{PACKS_SERVER.empty}</strong></div>
-      {:else}
-        {#each srvPacks.packs as p (p.id)}
-          <div class="pack">
-            <div class="pack-h">
-              <div><strong>{p.name}</strong><div class="muted small">{PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</div>{#if p.description}<div class="muted small">{p.description}</div>{/if}</div>
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" disabled={srvPacks.busy} onclick={() => downloadServerPack(p)}><Icon name="download" size={13} />{PACKS_SERVER.download}</button>
-              <button class="btn sm" type="button" onclick={() => deleteServerPack(p)}>{PACKS_SERVER.delete}</button>
-            </div>
-          </div>
-        {/each}
-      {/if}
+  <Modal title="Watermarks (packs)" width={640} {onclose}>
+    <div class="actions">
+      <button class="btn" type="button" disabled={busy === 'import'} onclick={importPack}><Icon name="download" size={15} />Import pack (.bwpack)</button>
+      <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
+      <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
+    </div>
+    {#if !marks.packs.length}
+      <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
     {:else}
-      <div class="actions">
-        <button class="btn" type="button" disabled={busy === 'import'} onclick={importPack}><Icon name="download" size={15} />Import pack (.bwpack)</button>
-        <button class="btn" type="button" onclick={openAdd}><Icon name="plus" size={15} />Watermark wieħed</button>
-        <button class="btn" type="button" onclick={openBulk}><Icon name="plus" size={15} />Ħafna f'daqqa</button>
-      </div>
-      {#if !marks.packs.length}
-        <div class="empty"><strong>L-ebda pack installat għadu.</strong>{WM.empty_list}</div>
-      {:else}
-        {#each marks.packs as p (p.id)}
-          <div class="pack">
-            <div class="pack-h">
-              <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
-              <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
-            </div>
-            {#if p.watermarks.length}
-              <ul>
-                {#each p.watermarks as w (w.id)}
-                  <li><span>{w.name}</span><span class="muted small">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
-                    <button class="x" type="button" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><Icon name="x" size={12} /></button></li>
-                {/each}
-              </ul>
-            {/if}
+      {#each marks.packs as p (p.id)}
+        <div class="pack">
+          <div class="pack-h">
+            <div><strong>{p.name}</strong><div class="muted small">{WM.meta(p.version, p.watermarks.length)}</div></div>
+            <span class="spacer"></span>
+            <button class="btn sm" type="button" disabled={busy === p.id} onclick={() => exportPack(p)}>Export</button>
+            <button class="btn sm" type="button" onclick={() => deletePack(p)}>Ħassar</button>
           </div>
-        {/each}
-      {/if}
+          {#if p.watermarks.length}
+            <ul>
+              {#each p.watermarks as w (w.id)}
+                <li><span>{w.name}</span><span class="muted small">{[w.portrait && WM.portrait, w.landscape && WM.landscape].filter(Boolean).join(' · ')}</span>
+                  <button class="x" type="button" aria-label="Neħħi {w.name}" title="Neħħi" onclick={() => removeMark(p, w)}><Icon name="x" size={12} /></button></li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/each}
     {/if}
   </Modal>
 {:else if mode === 'add'}
@@ -202,7 +170,7 @@
         <div class="field"><span class="label">Portrait (PNG)</span><button class="btn" type="button" onclick={() => pickPng('portrait')}>{add.portrait ? wmBaseName(add.portrait) : 'Agħżel…'}</button></div>
         <div class="field"><span class="label">Landscape (PNG)</span><button class="btn" type="button" onclick={() => pickPng('landscape')}>{add.landscape ? wmBaseName(add.landscape) : 'Agħżel…'}</button></div>
       </div>
-      <p class="help">Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt.</p>
+      <p class="help">Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt. Kull PNG irid ikollu sfond trasparenti u proporzjon <strong>3:2</strong> (portrait: 2:3, eż. 6000×4000); inkella ma jiġix miżjud.</p>
     </div>
     {#snippet footer()}
       <button class="btn" type="button" onclick={() => (mode = 'list')}>Lura</button>
@@ -212,7 +180,7 @@
 {:else}
   <Modal title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
     <div class="form">
-      <p class="help">Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="mono">Ganni-portrait.png</span> u <span class="mono">Ganni-landscape.png</span>).</p>
+      <p class="help">Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="mono">Ganni-portrait.png</span> u <span class="mono">Ganni-landscape.png</span>). Kull PNG irid ikollu sfond trasparenti u proporzjon 3:2 / 2:3.</p>
       <div class="two">
         <div class="field"><label class="label" for="wb-pack">Fil-pack</label>
           <select id="wb-pack" class="select" bind:value={bulk.pack} disabled={!!busy}>

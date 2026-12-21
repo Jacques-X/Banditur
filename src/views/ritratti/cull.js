@@ -204,22 +204,28 @@ export function contrastCurve(x, c) {
  *   k: brightness (2^-EV, as `gamma`), warm / contrast: slider values −100..100.
  * Exposure per channel (gain = 1/k; R × 2^(+0.25 w), B × 2^(−0.25 w), w = warm/100), then contrast on the sRGB value.
  */
-export function lookTables({ k = 1, warm = 0, contrast = 0 } = {}) {
+export function lookTables({ k = 1, warm = 0, contrast = 0, shadows = 0 } = {}) {
   const gain = 1 / Math.max(k, 1e-3);
   const w = Math.min(1, Math.max(-1, warm / 100)), c = Math.min(1, Math.max(-1, contrast / 100));
+  const s = Math.min(1, Math.max(-1, shadows / 100));
   const gains = [gain * 2 ** (WARM_EV * w), gain, gain * 2 ** (-WARM_EV * w)];
   return gains.map((g) => {
     const t = exposureChannel(g);
+    // Shadows (Ombri): the lift runs after the exposure, before the contrast; the ends stay exact, as in Rust.
+    if (s !== 0) for (let i = 1; i < t.length - 1; i++) t[i] = unit(t[i] + s * SHADOW_LIFT * (1 - t[i]) ** 3);
     return c === 0 ? t : t.map((y) => unit(contrastCurve(y, c)));
   });
 }
+/** Shadows lift at the slider's end, as `SHADOW_LIFT` in image_processor.rs. */
+export const SHADOW_LIFT = 0.25;
 /** The brightness curve alone (the G table with no warmth and no contrast). */
 export const exposureTable = (k) => lookTables({ k })[1];
 
 /** True when a look changes nothing. */
-export const isNeutralLook = ({ k = 1, warm = 0, contrast = 0 } = {}) => Math.abs(k - 1) < 1e-4 && !warm && !contrast;
+export const isNeutralLook = ({ k = 1, warm = 0, contrast = 0, shadows = 0 } = {}) => Math.abs(k - 1) < 1e-4 && !warm && !contrast && !shadows;
 /** One id per distinct look on screen: the rounded triple (k in thousandths). */
-export const lookKey = ({ k = 1, warm = 0, contrast = 0 } = {}) => `${Math.round(k * 1000)}_${Math.round(warm)}_${Math.round(contrast)}`;
+export const lookKey = ({ k = 1, warm = 0, contrast = 0, shadows = 0 } = {}) =>
+  `${Math.round(k * 1000)}_${Math.round(warm)}_${Math.round(contrast)}${shadows ? `_${Math.round(shadows)}` : ''}`;
 
 /** Tables → three 256-entry byte LUTs, interpolated piecewise-linearly exactly like Rust's `apply_look`. */
 export function lutsFromTables(tables) {
@@ -267,9 +273,22 @@ export const gammaLabel = (g) => { const v = sliderOf(g); return v > 0 ? `+${v}`
 // Warmth (Sħana) and contrast (Kuntrast): whole numbers −100..+100 in steps of 5, 0 = unchanged.
 export const cleanLook = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(SLIDER_MAX, Math.max(SLIDER_MIN, n)) : 0; };
 export const signed = (v) => (v > 0 ? `+${v}` : String(v));
+/** Straighten (Angolu): degrees counter-clockwise, −10..+10 in steps of 0.25; 0 = none (null). */
+export const cleanAngle = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(Math.min(10, Math.max(-10, n)) * 4) / 4;
+  return r === 0 ? 0 : r;
+};
+/** Crop (Qtugħ): insets [left, top, right, bottom] each 0..0.4 (so at most 0.8 of a side goes); null when none is set. */
+export const cleanCrop = (c) => {
+  if (!Array.isArray(c) || c.length !== 4) return null;
+  const v = c.map((x) => Math.min(0.4, Math.max(0, Number(x) || 0)));
+  return v.every((x) => x === 0) ? null : v;
+};
 /** The look a photo is shown with: its own brightness (or the automatic one), warmth and contrast. */
 export function previewLook(item, st, autoOn) {
-  return { k: previewGamma(item, st?.gamma ?? null, autoOn), warm: st?.warm ?? 0, contrast: st?.contrast ?? 0 };
+  return { k: previewGamma(item, st?.gamma ?? null, autoOn), warm: st?.warm ?? 0, contrast: st?.contrast ?? 0, shadows: st?.shadows ?? 0 };
 }
 /** "Dawl +20 · Sħana +10 · Kuntrast −5", the values a photo has of its own ('' when none). */
 export function ownValues(st) {
@@ -277,6 +296,9 @@ export function ownValues(st) {
   if (st?.gamma != null) out.push(`Dawl ${gammaLabel(st.gamma)}`);
   if (st?.warm) out.push(`Sħana ${signed(st.warm)}`);
   if (st?.contrast) out.push(`Kuntrast ${signed(st.contrast)}`);
+  if (st?.shadows) out.push(`Ombri ${signed(st.shadows)}`);
+  if (st?.angle) out.push(`Angolu ${st.angle > 0 ? '+' : ''}${st.angle.toFixed(1)}°`);
+  if (st?.crop) out.push('Qtugħ');
   return out.join(' · ');
 }
 
@@ -284,16 +306,20 @@ export function ownValues(st) {
 /** Everything about a photo for the grid: automatic verdict + manual choice + own brightness, warmth and contrast. */
 export function buildStates(items, decisions, edits = {}) {
   const manual = edits.manual || {}, gamma = edits.gamma || {}, warm = edits.warm || {}, contrast = edits.contrast || {};
+  const angle = edits.angle || {}, crop = edits.crop || {}, shadows = edits.shadows || {};
   return items.map((it, i) => ({
     ...decisions[i],
     manual: manual[it.name] === 'keep' || manual[it.name] === 'reject' ? manual[it.name] : null,
     gamma: typeof gamma[it.name] === 'number' ? gamma[it.name] : null,
     warm: typeof warm[it.name] === 'number' ? warm[it.name] : 0,
     contrast: typeof contrast[it.name] === 'number' ? contrast[it.name] : 0,
+    shadows: typeof shadows[it.name] === 'number' ? shadows[it.name] : 0,
+    angle: typeof angle[it.name] === 'number' ? angle[it.name] : 0,
+    crop: Array.isArray(crop[it.name]) ? crop[it.name] : null,
   }));
 }
-/** True when a photo has any value of its own (brightness, warmth or contrast): it gets the ☀ badge. */
-export const hasOwnLook = (st) => st?.gamma != null || !!st?.warm || !!st?.contrast;
+/** True when a photo has any value of its own (brightness, warmth, contrast, shadows, angle or crop): the ☀ badge. */
+export const hasOwnLook = (st) => st?.gamma != null || !!st?.warm || !!st?.contrast || !!st?.shadows || !!st?.angle || !!st?.crop;
 /** Manual choice wins; otherwise the automatic one. A photo that could not be read is never kept. */
 export function isKept(st) {
   if (st.auto === 'error') return false;
@@ -334,32 +360,39 @@ export function visible(states, filter, hideOff = false) {
 /** What to hand to `process_images`: the kept photos, the rejected names, and per kept photo with its own value a gamma,
  *  a warmth and a contrast (only non-zero warmth and contrast are listed). */
 export function runSelection(items, states) {
-  const include = [], rejected = [], gamma = {}, warm = {}, contrast = {};
+  const include = [], rejected = [], gamma = {}, warm = {}, contrast = {}, angle = {}, crop = {}, shadows = {};
   items.forEach((it, i) => {
     if (isKept(states[i])) {
       include.push(it.path);
       if (states[i].gamma != null) gamma[it.name] = Math.round(states[i].gamma * 1000) / 1000;
       if (states[i].warm) warm[it.name] = states[i].warm;
       if (states[i].contrast) contrast[it.name] = states[i].contrast;
+      if (states[i].angle) angle[it.name] = states[i].angle;
+      if (states[i].crop) crop[it.name] = states[i].crop.map((v) => Math.round(v * 1000) / 1000);
+      if (states[i].shadows) shadows[it.name] = states[i].shadows;
     } else if (states[i].manual === 'reject') rejected.push(it.name);
   });
-  return { include, rejected, gamma, warm, contrast };
+  return { include, rejected, gamma, warm, contrast, angle, crop, shadows };
 }
 
-export const emptyEdits = () => ({ manual: {}, gamma: {}, warm: {}, contrast: {}, cover: null });
+export const emptyEdits = () => ({ manual: {}, gamma: {}, warm: {}, contrast: {}, angle: {}, crop: {}, shadows: {}, cover: null });
 
 /** Apply a choice to some photos (by name) on a copy of the edits.
  *  action: { manual?: 'keep'|'reject'|null, gamma?: number|null, warm?: number|null, contrast?: number|null } (null or 0 = back to none) */
 export function applyEdit(edits, names, action) {
   const manual = { ...(edits.manual || {}) }, gamma = { ...(edits.gamma || {}) };
   const warm = { ...(edits.warm || {}) }, contrast = { ...(edits.contrast || {}) };
+  const angle = { ...(edits.angle || {}) }, crop = { ...(edits.crop || {}) }, shadows = { ...(edits.shadows || {}) };
   for (const n of names) {
+    if ('angle' in action) { const v = cleanAngle(action.angle); if (v) angle[n] = v; else delete angle[n]; }
+    if ('crop' in action) { const v = cleanCrop(action.crop); if (v) crop[n] = v; else delete crop[n]; }
+    if ('shadows' in action) { const v = cleanLook(action.shadows); if (v) shadows[n] = v; else delete shadows[n]; }
     if ('manual' in action) { if (action.manual) manual[n] = action.manual; else delete manual[n]; }
     if ('gamma' in action) { if (action.gamma != null) gamma[n] = action.gamma; else delete gamma[n]; }
     if ('warm' in action) { const v = cleanLook(action.warm); if (v) warm[n] = v; else delete warm[n]; }
     if ('contrast' in action) { const v = cleanLook(action.contrast); if (v) contrast[n] = v; else delete contrast[n]; }
   }
-  return { manual, gamma, warm, contrast, cover: edits.cover ?? null };
+  return { manual, gamma, warm, contrast, angle, crop, shadows, cover: edits.cover ?? null };
 }
 /** The edits with another album cover setting (null = none). */
 export const setCover = (edits, cover) => ({ ...edits, cover: cover ? cleanCover(cover) : null });
@@ -379,17 +412,21 @@ export function cleanCover(c) {
 
 /** Saved per folder (app data): only what the user changed, keyed by file name. */
 export const serializeEdits = (edits) => JSON.stringify({
-  v: 1, manual: edits.manual || {}, gamma: edits.gamma || {}, warm: edits.warm || {}, contrast: edits.contrast || {}, cover: edits.cover ?? null,
+  v: 1, manual: edits.manual || {}, gamma: edits.gamma || {}, warm: edits.warm || {}, contrast: edits.contrast || {},
+  angle: edits.angle || {}, crop: edits.crop || {}, shadows: edits.shadows || {}, cover: edits.cover ?? null,
 });
 export function parseEdits(text) {
   try {
     const o = JSON.parse(text);
-    const manual = {}, gamma = {}, warm = {}, contrast = {};
+    const manual = {}, gamma = {}, warm = {}, contrast = {}, angle = {}, crop = {}, shadows = {};
+    for (const [k, v] of Object.entries(o?.angle || {})) if (cleanAngle(v)) angle[k] = cleanAngle(v);
+    for (const [k, v] of Object.entries(o?.crop || {})) if (cleanCrop(v)) crop[k] = cleanCrop(v);
+    for (const [k, v] of Object.entries(o?.shadows || {})) if (typeof v === 'number' && cleanLook(v)) shadows[k] = cleanLook(v);
     for (const [k, v] of Object.entries(o?.manual || {})) if (v === 'keep' || v === 'reject') manual[k] = v;
     for (const [k, v] of Object.entries(o?.gamma || {})) if (typeof v === 'number' && v >= 0.125 && v <= 8) gamma[k] = v;
     for (const [k, v] of Object.entries(o?.warm || {})) if (typeof v === 'number' && cleanLook(v)) warm[k] = cleanLook(v);
     for (const [k, v] of Object.entries(o?.contrast || {})) if (typeof v === 'number' && cleanLook(v)) contrast[k] = cleanLook(v);
-    return { manual, gamma, warm, contrast, cover: cleanCover(o?.cover) };
+    return { manual, gamma, warm, contrast, angle, crop, shadows, cover: cleanCover(o?.cover) };
   } catch { return emptyEdits(); }
 }
 

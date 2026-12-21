@@ -13,6 +13,8 @@ test('file names, slugs, orientation and ratio', () => {
   assert.equal(orientationOf(6000, 4000), 'landscape');
   assert.equal(orientationOf(10, 10), null);
   assert.ok(ratioOk(6000, 4000) && ratioOk(4000, 6000) && !ratioOk(6000, 3375));
+  // Same 1% tolerance as the backend (wm_pack.rs): 1.505 passes, 1.52 is refused.
+  assert.ok(ratioOk(1505, 1000) && !ratioOk(1520, 1000));
 });
 
 test('groupWatermarks pairs portrait and landscape and flags problems', () => {
