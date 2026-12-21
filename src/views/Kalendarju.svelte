@@ -343,7 +343,7 @@
 <div class="cal bg-[var(--sc-bg)]">
   <section class="main">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-sc>
-      {#if cal.view !== 'todo'}<h1 class="mr-auto text-xl font-semibold tracking-tight" title={title}>{title}</h1>{:else}<span class="mr-auto"></span>{/if}
+      {#if cal.view !== 'todo'}<h1 class="mr-auto text-xl font-semibold tracking-tight" title={title}>{title}</h1>{:else}<h1 class="mr-auto text-xl font-semibold tracking-tight">To-do</h1>{/if}
       {#if cal.view !== 'todo'}
         <div class="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Ta' qabel" onclick={() => step(-1)}><ChevronLeft /></Button>
@@ -386,9 +386,9 @@
       <div class="todo"><TodoView todos={cal.todos} slots={cal.slots} events={cal.events} campaigns={cal.campaigns} today={todayStr} owners={usedOwners}
         onadd={(input) => { createTodo(input).catch((e) => toast(e.message, 'error')); }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
     {:else}
-    {#if cal.loading}<div class="notice info" role="status">{KALENDARJU_SERVER.loading}</div>{/if}
-    {#if cal.error}<div class="notice danger" role="status">{cal.error}</div>{/if}
-    {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
+    {#if cal.loading}<p class="text-muted-foreground text-sm" role="status" data-sc>{KALENDARJU_SERVER.loading}</p>{/if}
+    {#if cal.error}<div data-sc><Alert.Root variant="destructive" role="status"><Alert.Description>{cal.error}</Alert.Description></Alert.Root></div>{/if}
+    {#if filterC}<div data-sc><Alert.Root role="status"><Alert.Description class="flex items-center gap-2"><span class="size-2.5 shrink-0 rounded-sm" style:background={filterC.color}></span><span>Qed turi biss <b class="text-foreground">{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).</span><Button variant="link" size="sm" class="ml-auto h-auto px-0" onclick={() => setCampaignFilter('')}>Uri kollox</Button></Alert.Description></Alert.Root></div>{/if}
     {#if cal.view === 'month'}
       <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} />
     {:else if cal.view === 'plan'}
@@ -551,6 +551,5 @@
   .nav { display: flex; gap: 4px; }
   .spacer { flex: 1; }
   .side { width: 296px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-  .sw { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
   .camp { max-width: 180px; border-left: 4px solid var(--c); }
 </style>
