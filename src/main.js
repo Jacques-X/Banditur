@@ -8,6 +8,9 @@ import App from './App.svelte';
 import { installColorPicker } from './lib/colorpicker.js';
 import { loadPlatform } from './lib/platform.svelte.js';
 
+// Portal target for shadcn popups (Select), themed like the converted screens.
+const portal = document.createElement('div'); portal.id = 'sc-portal'; portal.setAttribute('data-sc', ''); document.body.appendChild(portal);
+
 async function start() {
   // Dev only: open http://127.0.0.1:5173/?mock in a browser to click through
   // every screen with sample data (no Tauri, no backend needed).

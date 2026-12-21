@@ -7,6 +7,7 @@
   import { keys } from '../lib/platform.js';
   import Icon from '../components/Icon.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import * as Select from '$lib/components/ui/select/index.js';
   import * as Tabs from '$lib/components/ui/tabs/index.js';
   import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
   import { Plus, Send, ChevronLeft, ChevronRight, Video, Image } from '@lucide/svelte';
@@ -330,9 +331,9 @@
 <svelte:window onkeydown={panelKeys} />
 
 <div class="cal">
-  <section class="main">
-    <div class="head" data-sc>
-      {#if cal.view !== 'todo'}<h1 class="title" title={title}>{title}</h1>{/if}
+  <section class="main bg-background text-foreground rounded-xl p-4" data-sc>
+    <div class="head">
+      {#if cal.view !== 'todo'}<h1 class="title text-xl font-semibold tracking-tight" title={title}>{title}</h1>{/if}
       <Tabs.Root value={cal.view} onValueChange={(v) => v && setView(v)}>
         <Tabs.List aria-label="Veduta">
           {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<Tabs.Trigger value={v}>{label}</Tabs.Trigger>{/each}
@@ -350,12 +351,15 @@
           <Button variant="outline" size="icon" aria-label="Li jmiss" onclick={() => step(1)}><ChevronRight /></Button>
         </div>
         {#if cal.campaigns.length}
-          <select class="camp border-input bg-background text-foreground h-8 rounded-lg border px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
-            <option value="">Kampanji kollha</option>
-            {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-          </select>
+          <Select.Root type="single" value={filterC?.id || 'all'} onValueChange={(v) => setCampaignFilter(v === 'all' ? '' : v)}>
+            <Select.Trigger class="w-44" aria-label="Kampanja">{filterC ? filterC.name : 'Kampanji kollha'}</Select.Trigger>
+            <Select.Content portalProps={{ to: '#sc-portal' }}>
+              <Select.Item value="all" label="Kampanji kollha">Kampanji kollha</Select.Item>
+              {#each cal.campaigns as c (c.id)}<Select.Item value={c.id} label={c.name}>{c.name}</Select.Item>{/each}
+            </Select.Content>
+          </Select.Root>
         {/if}
-        <ToggleGroup.Root type="single" variant="outline" aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
+        <ToggleGroup.Root type="single" variant="outline" spacing={2} aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
           {#each FORMATS as [f, label]}
             <ToggleGroup.Item value={f} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})">{#if f === 'video'}<Video />{:else}<Image />{/if}{label}</ToggleGroup.Item>
           {/each}
@@ -381,7 +385,7 @@
     {:else}
       <TimeGrid {days} {items} today={todayStr} selected={cal.day} onselect={pick} onopen={openItem} onmove={moveItem} oncreate={(d, m) => openCreate(d, m)} />
     {/if}
-    <p class="foot muted small">Ħin ta’ Malta · {server.signedIn ? KALENDARJU_SERVER.server_hint : KALENDARJU_SERVER.local_hint}</p>
+    <p class="foot text-muted-foreground text-sm">Ħin ta’ Malta · {server.signedIn ? KALENDARJU_SERVER.server_hint : KALENDARJU_SERVER.local_hint}</p>
     {/if}
   </section>
 

@@ -10,6 +10,9 @@
   import { Label } from '$lib/components/ui/label/index.js';
   import { Checkbox } from '$lib/components/ui/checkbox/index.js';
   import { Separator } from '$lib/components/ui/separator/index.js';
+  import * as Table from '$lib/components/ui/table/index.js';
+  import * as RadioGroup from '$lib/components/ui/radio-group/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
   import WatermarkPacks from './marka/WatermarkPacks.svelte';
   import { marks, refreshPacks, markCount, srvPacks, refreshServerPacks, downloadServerPack, deleteServerPack } from './marka/packs.svelte.js';
   import { photoCache, refreshPhotoCache, clearPhotoCache } from './ritratti/scan.svelte.js';
@@ -131,121 +134,120 @@
   $effect(() => { if (active && app.settingsSection === 'server' && server.signedIn && !publish) untrack(refreshPublish); });
 
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
-  const TONE = {
-    ok: 'border-[var(--ok)]/30 bg-[var(--ok-bg)] text-[var(--ok-fg)]',
-    warn: 'border-[var(--warn)]/30 bg-[var(--warn-bg)] text-[var(--warn-fg)]',
-    danger: 'border-[var(--danger-line)] bg-[var(--danger-bg)] text-[var(--danger-fg)]',
-    info: 'border-transparent bg-accent text-foreground',
-  };
 </script>
 
-<div class="settings" data-sc>
+<div class="settings bg-background text-foreground" data-sc>
   <nav class="flex w-[200px] shrink-0 flex-col gap-0.5" aria-label="Taqsimiet tas-Settings">
-    <h1 class="mb-3.5 ml-2.5">Settings</h1>
-    {#each SECTIONS as [id, label]}
-      <Button variant={app.settingsSection === id ? 'secondary' : 'ghost'} class="justify-start {app.settingsSection === id ? 'bg-[var(--accent-soft-2)] text-foreground font-semibold' : 'text-muted-foreground'}" aria-current={app.settingsSection === id ? 'page' : undefined} onclick={() => (app.settingsSection = id)}>{label}</Button>
-    {/each}
+    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Settings</h1>
+    <Tabs.Root orientation="vertical" value={app.settingsSection} onValueChange={(v) => (app.settingsSection = v)}>
+      <Tabs.List class="h-auto w-full flex-col items-stretch">
+        {#each SECTIONS as [id, label]}<Tabs.Trigger value={id} class="justify-start">{label}</Tabs.Trigger>{/each}
+      </Tabs.List>
+    </Tabs.Root>
   </nav>
 
   <section class="content scroll">
     {#if app.settingsSection === 'sistema'}
-      <div class="flex items-center gap-2.5"><h2>Sistema</h2><span class="muted small">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="spacer"></span>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Sistema</h2><span class="text-muted-foreground text-sm">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="flex-1"></span>
         <Button variant="outline" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</Button>
         <Button variant="outline" onclick={async () => {
      const text = [`Banditur ${app.version || '?'} · ${navigator.userAgent}`, ...health.checks.map(c => `[${c.tone}] ${c.name}: ${c.detail}${c.ver ? ` (${c.ver})` : ''}`)].join('\n');
      try { await navigator.clipboard.writeText(text); toast('Ir-rapport ġie kkupjat. Waħħlu f\'email jew messaġġ.', 'ok'); } catch { toast('Ma stajtx nikkopja.', 'error'); }
     }}>Ikkopja rapport għall-appoġġ</Button>
       </div>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="">
-        {#each health.checks as c (c.id)}
-          <div class="chk {c.tone}">
-            <span class="dot" aria-hidden="true">{c.tone === 'ok' ? '✓' : '!'}</span>
-            <span class="ct"><strong>{c.name}</strong><span class="muted small">{c.detail}</span></span>
-            <span class="mono muted">{c.ver || ''}</span>
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-0">
+        {#each health.checks as c, i (c.id)}
+          {@const first = i === 0}
+          {#if !first}<Separator />{/if}
+          <div class="flex items-center gap-3 py-3">
+            <Badge variant={c.tone === 'ok' ? 'secondary' : c.tone === 'error' ? 'destructive' : 'outline'}>{c.tone === 'ok' ? '✓' : '!'}</Badge>
+            <span class="grid flex-1 gap-0.5"><strong class="text-sm font-medium">{c.name}</strong><span class="text-muted-foreground text-sm">{c.detail}</span></span>
+            <span class="text-muted-foreground font-mono text-xs">{c.ver || ''}</span>
             {#if c.fix}<Button size="sm" onclick={() => (app.settingsSection = c.fix)}>Irranġa</Button>{/if}
           </div>
         {:else}
-          <div class="empty">Qed niċċekkja…</div>
+          <div class="text-muted-foreground text-sm">Qed niċċekkja…</div>
         {/each}
       </Card.Content></Card.Root>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <div style="display:flex;align-items:center;gap:8px">
-          <span><strong>Cache tar-ritratti</strong> <span class="muted small">· {photoCache.loaded ? `${sizeText(photoCache.bytes) || '0 MB'} minn massimu ta’ ${sizeText(photoCache.limit)}` : 'qed jgħabbi…'}</span></span>
-          <span class="spacer"></span>
+          <span><strong>Cache tar-ritratti</strong> <span class="text-muted-foreground text-sm">· {photoCache.loaded ? `${sizeText(photoCache.bytes) || '0 MB'} minn massimu ta’ ${sizeText(photoCache.limit)}` : 'qed jgħabbi…'}</span></span>
+          <span class="flex-1"></span>
           <Button variant="outline" size="sm" disabled={photoCache.busy || !photoCache.bytes} onclick={clearCache}>Naddaf</Button>
         </div>
-        <p class="muted small">Thumbnails u previews ta’ Ritratti. Dejjem jistgħu jinbnew mill-ġdid mir-ritratti; l-eqdem jitneħħew waħedhom meta tinqabeż il-limitu.</p>
+        <p class="text-muted-foreground text-sm">Thumbnails u previews ta’ Ritratti. Dejjem jistgħu jinbnew mill-ġdid mir-ritratti; l-eqdem jitneħħew waħedhom meta tinqabeż il-limitu.</p>
       </Card.Content></Card.Root>
-      <p class="text-muted-foreground text-xs leading-snug">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
+      <p class="text-muted-foreground text-sm">yt-dlp, ffmpeg u il-model tat-traskrizzjoni jiġu ċċekkjati meta tużahom: jekk xi ħaġa nieqsa, l-għodda tgħidlek x'għandek tagħmel.</p>
 
     {:else if app.settingsSection === 'dehra'}
-      <div class="flex items-center gap-2.5"><h2>Dehra</h2></div>
-      <ToggleGroup.Root type="single" variant="outline" spacing={3} class="w-auto" aria-label="Tema" value={app.theme} onValueChange={(v) => v && setTheme(v)}>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Dehra</h2></div>
+      <RadioGroup.Root value={app.theme} onValueChange={(v) => setTheme(v)} aria-label="Tema" class="flex gap-3">
         {#each [['light', 'Light'], ['dark', 'Dark'], ['system', `System (${isWindows() ? 'bħal Windows' : 'bħall-Mac'})`]] as [id, label]}
-          <ToggleGroup.Item value={id} class="data-[state=on]:border-primary data-[state=on]:bg-accent h-auto w-40 flex-col items-stretch gap-2 rounded-xl border p-2 text-left font-normal data-[state=on]:font-semibold">
-            <span class="sw {id}" aria-hidden="true"></span><span>{label}{app.theme === id ? ' ✓' : ''}</span>
-          </ToggleGroup.Item>
+          <Label for="theme-{id}" class="has-data-[state=checked]:border-primary w-40 flex-col items-stretch gap-2 rounded-lg border p-2 font-normal">
+            <span class="sw {id}" aria-hidden="true"></span>
+            <span class="flex items-center gap-2"><RadioGroup.Item value={id} id="theme-{id}" />{label}</span>
+          </Label>
         {/each}
-      </ToggleGroup.Root>
+      </RadioGroup.Root>
       <Label class="font-normal"><Checkbox checked={app.studioDark} onCheckedChange={(v) => setStudioDark(!!v)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</Label>
 
     {:else if app.settingsSection === 'server'}
-      <div class="flex items-center gap-2.5"><h2>{SERVER.title}</h2></div>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{SERVER.title}</h2></div>
 
       {#if server.needsUpdate}
-        <Alert.Root class={TONE.warn} role="status"><Alert.Description class="text-inherit"><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></Alert.Description></Alert.Root>
+        <Alert.Root role="status"><Alert.Description><span>{SERVER.needs_update(server.meta?.minimumAppVersion)}</span></Alert.Description></Alert.Root>
       {/if}
 
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <div class="flex flex-col gap-1.5">
           <Label>{SERVER.url_label}</Label>
           <div class="flex items-center gap-2">
             <Input type="text" bind:value={urlDraft} placeholder="https://api.stcatherineband.org.mt" />
             <Button variant="outline" onclick={saveUrl}>{SERVER.save_url}</Button>
           </div>
-          <p class="muted small">{SERVER.url_hint}</p>
+          <p class="text-muted-foreground text-sm">{SERVER.url_hint}</p>
         </div>
       </Card.Content></Card.Root>
 
       {#if server.signedIn}
-        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+        <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
           <p><strong>{SERVER.signed_in_as(server.user?.displayName || server.user?.username || '')}</strong></p>
-          <p class="muted small">{SERVER.status_signed_in}</p>
-          <div class="flex items-center gap-2.5"><Button variant="outline" onclick={doSignOut}>{SERVER.signout}</Button></div>
+          <p class="text-muted-foreground text-sm">{SERVER.status_signed_in}</p>
+          <div class="flex items-center gap-2"><Button variant="outline" onclick={doSignOut}>{SERVER.signout}</Button></div>
         </Card.Content></Card.Root>
 
         <AccountCard />
         <ImportCard />
         <SocialCard />
 
-        <div class="flex items-center gap-2.5"><h2>{PUBLISH.title}</h2><span class="spacer"></span>
+        <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{PUBLISH.title}</h2><span class="flex-1"></span>
           <Button variant="outline" disabled={publishBusy} onclick={refreshPublish}><Icon name="refresh" size={14} />{publishBusy ? PUBLISH.checking : PUBLISH.refresh}</Button>
         </div>
         {#if publishError}
-          <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{publishError}</span></Alert.Description></Alert.Root>
+          <Alert.Root variant="destructive" role="alert"><Alert.Description><span>{publishError}</span></Alert.Description></Alert.Root>
         {:else if publish}
-          <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
-            <Alert.Root class={TONE[publish.state === 'failed' ? 'danger' : publish.state === 'building' ? 'info' : 'ok']} role="status"><Alert.Description class="text-inherit">
+          <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
+            <Alert.Root variant={publish.state === 'failed' ? 'destructive' : 'default'} role="status"><Alert.Description>
               <span>{publish.state === 'failed' ? PUBLISH.state_failed : publish.state === 'building' ? PUBLISH.state_building : PUBLISH.state_idle}</span>
             </Alert.Description></Alert.Root>
-            <p class="muted small">{publish.pendingChanges ? PUBLISH.pending_yes : PUBLISH.pending_no}</p>
-            <p class="muted small">{publishTime(publish.lastPublishedAt) ? PUBLISH.published(ago(publishTime(publish.lastPublishedAt))) : PUBLISH.never}</p>
-            {#if publish.lastError}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{publish.lastError}</span></Alert.Description></Alert.Root>{/if}
-            <p class="muted small">{PUBLISH.display_only}</p>
+            <p class="text-muted-foreground text-sm">{publish.pendingChanges ? PUBLISH.pending_yes : PUBLISH.pending_no}</p>
+            <p class="text-muted-foreground text-sm">{publishTime(publish.lastPublishedAt) ? PUBLISH.published(ago(publishTime(publish.lastPublishedAt))) : PUBLISH.never}</p>
+            {#if publish.lastError}<Alert.Root variant="destructive" role="alert"><Alert.Description><span>{publish.lastError}</span></Alert.Description></Alert.Root>{/if}
+            <p class="text-muted-foreground text-sm">{PUBLISH.display_only}</p>
           </Card.Content></Card.Root>
         {:else}
-          <Alert.Root class={TONE.info} role="status"><Alert.Description class="text-inherit"><span>{PUBLISH.checking}</span></Alert.Description></Alert.Root>
+          <Alert.Root role="status"><Alert.Description><span>{PUBLISH.checking}</span></Alert.Description></Alert.Root>
         {/if}
 
       {:else if server.status === 'pending'}
-        <Alert.Root class={TONE.info} role="status"><Alert.Description class="text-inherit"><span>{SERVER.pending}</span></Alert.Description></Alert.Root>
-        <div class="flex items-center gap-2.5"><Button variant="outline" onclick={backToSignIn}>{SERVER.back_signin}</Button></div>
+        <Alert.Root role="status"><Alert.Description><span>{SERVER.pending}</span></Alert.Description></Alert.Root>
+        <div class="flex items-center gap-2"><Button variant="outline" onclick={backToSignIn}>{SERVER.back_signin}</Button></div>
       {:else if server.status === 'rejected'}
-        <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{SERVER.rejected}</span></Alert.Description></Alert.Root>
+        <Alert.Root variant="destructive" role="alert"><Alert.Description><span>{SERVER.rejected}</span></Alert.Description></Alert.Root>
       {:else if server.status === 'disabled'}
-        <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{SERVER.disabled}</span></Alert.Description></Alert.Root>
+        <Alert.Root variant="destructive" role="alert"><Alert.Description><span>{SERVER.disabled}</span></Alert.Description></Alert.Root>
       {:else}
-        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+        <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
           <Tabs.Root value={mode} onValueChange={(v) => { mode = v; server.error = ''; bad = {}; }}>
             <Tabs.List class="w-full"><Tabs.Trigger value="signin">{SERVER.tab_signin}</Tabs.Trigger><Tabs.Trigger value="signup">{SERVER.tab_signup}</Tabs.Trigger></Tabs.List>
           </Tabs.Root>
@@ -267,18 +269,18 @@
             <div class="flex flex-col gap-1.5">
               <Label id="sv-pass2">{SERVER.password_confirm}</Label>
               <Input type="password" bind:value={pass2} autocomplete="new-password" aria-labelledby="sv-pass2" aria-invalid={!!bad.confirm} />
-              <p class="muted small">{SERVER.signup_hint}</p>
+              <p class="text-muted-foreground text-sm">{SERVER.signup_hint}</p>
             </div>
           {/if}
           {#if server.totpPrompt && mode === 'signin'}
             <div class="flex flex-col gap-1.5">
               <Label id="sv-code">{SERVER.code}</Label>
               <Input type="text" inputmode="numeric" bind:value={code} aria-labelledby="sv-code" />
-              <p class="muted small">{SERVER.code_hint}</p>
+              <p class="text-muted-foreground text-sm">{SERVER.code_hint}</p>
             </div>
           {/if}
-          {#if server.error}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{server.error}</span></Alert.Description></Alert.Root>{/if}
-          <div class="flex items-center gap-2.5">
+          {#if server.error}<Alert.Root variant="destructive" role="alert"><Alert.Description><span>{server.error}</span></Alert.Description></Alert.Root>{/if}
+          <div class="flex items-center gap-2">
             {#if mode === 'signup'}
               <Button disabled={server.busy} onclick={doSignUp}>{server.busy ? SERVER.signing_up : SERVER.signup}</Button>
             {:else}
@@ -289,44 +291,44 @@
       {/if}
 
     {:else if app.settingsSection === 'marki'}
-      <div class="flex items-center gap-2.5"><h2>Watermarks</h2><span class="spacer"></span>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Watermarks</h2><span class="flex-1"></span>
         {#if !server.signedIn}
           <Button variant="outline" onclick={() => openPacks('add')}>Watermark wieħed</Button>
           <Button variant="outline" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</Button>
         {/if}
         <Button onclick={() => openPacks('list')}>Immaniġġja l-watermarks</Button></div>
-      <p class="text-muted-foreground text-xs leading-snug">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
+      <p class="text-muted-foreground text-sm">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
       {#if server.signedIn}
-        <div class="flex items-center gap-2.5"><h2>{PACKS_SERVER.list_title}</h2></div>
-        <p class="text-muted-foreground text-xs leading-snug">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
-        {#if srvPacks.error}<Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit"><span>{srvPacks.error}</span></Alert.Description></Alert.Root>{/if}
-        <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4.5 py-2">
+        <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{PACKS_SERVER.list_title}</h2></div>
+        <p class="text-muted-foreground text-sm">{PACKS_SERVER.add_hint} Iżżid, niżżel u ħassar mill-modal "Immaniġġja l-watermarks".</p>
+        {#if srvPacks.error}<Alert.Root variant="destructive" role="alert"><Alert.Description><span>{srvPacks.error}</span></Alert.Description></Alert.Root>{/if}
+        <Card.Root class="shrink-0"><Card.Content class="grid gap-2">
           {#each srvPacks.packs as p (p.id)}
-            <div class="srow"><span><strong>{p.name}</strong> <span class="muted small">· {PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</span></span></div>
+            <div class="text-sm"><span><strong>{p.name}</strong> <span class="text-muted-foreground text-sm">· {PACKS_SERVER.meta(p.version, p.fileCount, p.bytes)}</span></span></div>
           {:else}
-            <div class="empty">{srvPacks.loaded ? PACKS_SERVER.empty : 'Qed jgħabbi…'}</div>
+            <div class="text-muted-foreground text-sm">{srvPacks.loaded ? PACKS_SERVER.empty : 'Qed jgħabbi…'}</div>
           {/each}
         </Card.Content></Card.Root>
       {/if}
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4.5 py-2">
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-2">
         {#each marks.packs as p (p.id)}
-          <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
+          <div class="text-sm"><span><strong>{p.name}</strong> <span class="text-muted-foreground text-sm">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
         {:else}
-          <div class="empty">{marks.loaded ? 'L-ebda pack installat.' : 'Qed jgħabbi…'}</div>
+          <div class="text-muted-foreground text-sm">{marks.loaded ? 'L-ebda pack installat.' : 'Qed jgħabbi…'}</div>
         {/each}
       </Card.Content></Card.Root>
-      <p class="muted small">{markCount()} watermarks installati b'kollox.</p>
+      <p class="text-muted-foreground text-sm">{markCount()} watermarks installati b'kollox.</p>
 
-      <div class="flex items-center gap-2.5"><h2>Album cover</h2></div>
-      <p class="text-muted-foreground text-xs leading-snug">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Album cover</h2></div>
+      <p class="text-muted-foreground text-sm">Album jista’ jagħmel cover kwadru (1080 × 1080) minn ritratt, taħt overlay PNG fiss, b’titlu u data. Agħżel l-overlay hawn; il-cover jinħadem mill-grid ta’ Ritratti (it-tast <kbd>C</kbd>).</p>
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <div class="cover-row">
           <div class="cover-thumb" aria-label="L-overlay tal-album cover">
-            {#if album.url}<img src={album.url} alt="Overlay tal-album cover" />{:else}<span class="muted small">{album.loaded ? 'L-ebda overlay' : 'Qed jgħabbi…'}</span>{/if}
+            {#if album.url}<img src={album.url} alt="Overlay tal-album cover" />{:else}<span class="text-muted-foreground text-sm">{album.loaded ? 'L-ebda overlay' : 'Qed jgħabbi…'}</span>{/if}
           </div>
           <div class="cover-actions">
-            <p class="muted small">PNG, preferibbilment 1080 × 1080 bi trasparenza; kull daqs kwadru jiġi skalat.</p>
-            <div class="flex items-center gap-2.5">
+            <p class="text-muted-foreground text-sm">PNG, preferibbilment 1080 × 1080 bi trasparenza; kull daqs kwadru jiġi skalat.</p>
+            <div class="flex items-center gap-2">
               <Button variant="outline" disabled={album.busy} onclick={pickOverlay}>Agħżel overlay…</Button>
               {#if album.path}<Button variant="outline" disabled={album.busy} onclick={removeOverlay}>Neħħi</Button>{/if}
             </div>
@@ -344,79 +346,79 @@
             {#each Object.keys(TITLE_SIZES) as v}<ToggleGroup.Item value={v}>{v}</ToggleGroup.Item>{/each}
           </ToggleGroup.Root>
         </div>
-        <label class="check"><input type="color" value={album.style.color} oninput={(e) => setStyle({ color: e.currentTarget.value })} aria-label="Kulur tat-test" />Kulur tat-test<span class="muted small"> · Montserrat, titlu ExtraBold u data SemiBold, f’nofs</span></label>
+        <Label class="font-normal"><Input type="color" class="h-8 w-12 p-1" value={album.style.color} oninput={(e) => setStyle({ color: e.currentTarget.value })} aria-label="Kulur tat-test" />Kulur tat-test<span class="text-muted-foreground text-sm"> · Montserrat, titlu ExtraBold u data SemiBold, f’nofs</span></Label>
       </Card.Content></Card.Root>
 
     {:else if app.settingsSection === 'aggornamenti'}
-      <div class="flex items-center gap-2.5"><h2>{UPD.title}</h2><span class="spacer"></span>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">{UPD.title}</h2><span class="flex-1"></span>
         <Button variant="outline" disabled={upd.checking || upd.running} onclick={checkUpdates}><Icon name="refresh" size={14} />{upd.checking ? UPD.checking : UPD.check}</Button>
         <Button disabled={upBtn.disabled} onclick={startUpdate}>{upBtn.label}</Button>
       </div>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
         <Label class="font-normal"><Checkbox checked={betaOn} onCheckedChange={(v) => toggleBeta(!!v)} /><span>{BETA.label}</span></Label>
-        <p class="muted small">{BETA.hint}</p>
-        {#if betaOn}<Alert.Root class={TONE.warn} role="status"><Alert.Description class="text-inherit"><span>{BETA.on_note}</span></Alert.Description></Alert.Root>{/if}
+        <p class="text-muted-foreground text-sm">{BETA.hint}</p>
+        {#if betaOn}<Alert.Root role="status"><Alert.Description><span>{BETA.on_note}</span></Alert.Description></Alert.Root>{/if}
         {#if upd.status?.configured}
           <p><strong>{UPD.versions(upd.status.current, upd.status.latest)}</strong></p>
         {/if}
         {#if UPD.core_note && upd.status?.pieces?.core && (upState === 'available' || upState === 'pending')}
-          <p class="muted small">{UPD.core_note}</p>
+          <p class="text-muted-foreground text-sm">{UPD.core_note}</p>
         {/if}
-        <Alert.Root class={TONE[upTone]} role="status"><Alert.Description class="text-inherit">
+        <Alert.Root role="status"><Alert.Description>
           <span>{#if upd.running}{upd.progress || UPD.updating}{:else}{#each upLines as line}{line}{' '}{/each}{/if}</span>
         </Alert.Description></Alert.Root>
         {#if upd.running}<div class="progress indeterminate" aria-hidden="true"><span></span></div>{/if}
-        {#if upBtn.reason}<p class="text-muted-foreground text-xs leading-snug">{upBtn.reason}</p>{/if}
+        {#if upBtn.reason}<p class="text-muted-foreground text-sm">{upBtn.reason}</p>{/if}
         {#if upState === 'available'}
-          <p class="muted small">{piecesText(upd.status.pieces)}{upSize ? ` · ${UPD.size(upSize)}` : ''}</p>
+          <p class="text-muted-foreground text-sm">{piecesText(upd.status.pieces)}{upSize ? ` · ${UPD.size(upSize)}` : ''}</p>
         {/if}
         {#if upd.status?.configured && upd.status.notes && (upState === 'available' || upState === 'pending')}
           <div>
-            <p class="muted small">{UPD.notes}</p>
+            <p class="text-muted-foreground text-sm">{UPD.notes}</p>
             <p class="notes">{upd.status.notes}</p>
           </div>
         {/if}
         {#if upd.error}
-          <Alert.Root class={TONE.danger} role="alert"><Alert.Description class="text-inherit">
+          <Alert.Root variant="destructive" role="alert"><Alert.Description>
             <div>
               <strong>{UPD.failed_title}</strong>
               <div>{upd.error.msg}</div>
-              <p class="text-muted-foreground text-xs leading-snug">{UPD.log_hint}</p>
+              <p class="text-muted-foreground text-sm">{UPD.log_hint}</p>
             </div>
           </Alert.Description></Alert.Root>
         {/if}
       </Card.Content></Card.Root>
 
-      <div class="flex items-center gap-2.5"><h2>Komponenti</h2></div>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="flex flex-col gap-3.5 p-4.5 ">
-        <p>Banditur <span class="mono">{app.version ? `v${app.version}` : ''}</span></p>
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Komponenti</h2></div>
+      <Card.Root class="shrink-0"><Card.Content class="grid gap-4">
+        <p>Banditur <span class="font-mono text-xs">{app.version ? `v${app.version}` : ''}</span></p>
         {#if comps}
-          <table class="pieces">
-            <thead><tr><th>Isem</th><th>Stat</th><th>Azzjoni</th></tr></thead>
-            <tbody>
-              {#if comps.uiBad?.length}<tr><td>Interface (screens)</td><td class="bad">ma ħdimtx: {comps.uiBad.join(', ')}</td><td></td></tr>{/if}
-              <tr><td>Transcription engine</td><td class:bad={comps.engine === 'missing'}>{pieceText(comps.engine)}{#if deviceLabel(caps.value)}{' · '}<span class="dev" title={MD.deviceTip}>{deviceLabel(caps.value)}</span>{/if}</td><td></td></tr>
+          <Table.Root>
+            <Table.Header><Table.Row><Table.Head>Isem</Table.Head><Table.Head>Stat</Table.Head><Table.Head>Azzjoni</Table.Head></Table.Row></Table.Header>
+            <Table.Body>
+              {#if comps.uiBad?.length}<Table.Row><Table.Cell>Interface (screens)</Table.Cell><Table.Cell class="text-destructive">ma ħdimtx: {comps.uiBad.join(', ')}</Table.Cell><Table.Cell></Table.Cell></Table.Row>{/if}
+              <Table.Row><Table.Cell class="text-muted-foreground">Transcription engine</Table.Cell><Table.Cell class={comps.engine === 'missing' ? 'text-destructive' : ''}>{pieceText(comps.engine)}{#if deviceLabel(caps.value)}{' · '}<Badge variant="secondary" title={MD.deviceTip}>{deviceLabel(caps.value)}</Badge>{/if}</Table.Cell><Table.Cell></Table.Cell></Table.Row>
               {#each Object.entries(models).filter(([id]) => id !== NEMOTRON || awdjoOk()) as [id, m] (id)}
-                <tr><td>{MD.names[id]}</td>
-                  <td class:bad={m.error}>{modelText(m)}{#if m.error} · {m.error}{/if}</td>
-                  <td>{#if modelAction(m) === 'remove'}<Button variant="outline" size="sm" onclick={() => dropModel(id)}>{MD.remove}</Button>
-                    {:else if modelAction(m) === 'download'}<Button variant="outline" size="sm" onclick={() => getModel(id)}>{MD.download}</Button>{/if}</td></tr>
+                <Table.Row><Table.Cell class="text-muted-foreground">{MD.names[id]}</Table.Cell>
+                  <Table.Cell class={m.error ? 'text-destructive' : ''}>{modelText(m)}{#if m.error} · {m.error}{/if}</Table.Cell>
+                  <Table.Cell>{#if modelAction(m) === 'remove'}<Button variant="outline" size="sm" onclick={() => dropModel(id)}>{MD.remove}</Button>
+                    {:else if modelAction(m) === 'download'}<Button variant="outline" size="sm" onclick={() => getModel(id)}>{MD.download}</Button>{/if}</Table.Cell></Table.Row>
               {/each}
-            </tbody>
-          </table>
-          <p class="text-muted-foreground text-xs leading-snug">{MD.help} {AW.settingsHelp}</p>
-          <p class="text-muted-foreground text-xs leading-snug">Il-komponenti (interface, engine) jinsabu barra mill-app (<span class="mono">{comps.dir}</span>) u jinbidlu meta taġġorna.</p>
+            </Table.Body>
+          </Table.Root>
+          <p class="text-muted-foreground text-sm">{MD.help} {AW.settingsHelp}</p>
+          <p class="text-muted-foreground text-sm">Il-komponenti (interface, engine) jinsabu barra mill-app (<span class="font-mono text-xs">{comps.dir}</span>) u jinbidlu meta taġġorna.</p>
         {/if}
-        {#if comps}<div class="flex items-center gap-2.5"><Button variant="outline" disabled={reloading} onclick={reloadUi}>Erġa’ ikkarga l-interface</Button></div>{/if}
+        {#if comps}<div class="flex items-center gap-2"><Button variant="outline" disabled={reloading} onclick={reloadUi}>Erġa’ ikkarga l-interface</Button></div>{/if}
       </Card.Content></Card.Root>
 
     {:else}
-      <div class="flex items-center gap-2.5"><h2>Shortcuts</h2></div>
-      <Card.Root class="shrink-0 gap-0 py-0 shadow-xs"><Card.Content class="px-4 py-2 ">
+      <div class="flex items-center gap-2"><h2 class="text-lg font-semibold tracking-tight">Shortcuts</h2></div>
+      <Card.Root class="shrink-0"><Card.Content><Table.Root><Table.Body>
         {#each [['⌘1', 'Kalendarju (u t-tab To-do)'], ['⌘2', 'Pjana'], ...TOOLS.filter(t => t.key).map(t => [`⌘${t.key}`, t.label]), ['⌘B', 'Uri jew aħbi s-sidebar'], ['⌘K', 'Mur fejn trid: screens, avvenimenti, proġetti'], ['⌘,', 'Settings'], ['Esc', 'Agħlaq dijalogu jew menu'], ['?', 'Ix-shortcuts tal-editur tas-subtitles']] as [k, d]}
-          <div class="krow"><kbd>{keys(k)}</kbd><span>{d}</span></div>
+          <Table.Row><Table.Cell class="w-32"><kbd class="bg-muted rounded border px-1.5 py-0.5 font-mono text-xs">{keys(k)}</kbd></Table.Cell><Table.Cell>{d}</Table.Cell></Table.Row>
         {/each}
-      </Card.Content></Card.Root>
+      </Table.Body></Table.Root></Card.Content></Card.Root>
     {/if}
   </section>
 </div>
@@ -426,33 +428,13 @@
 <style>
   .settings { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 40px; padding: 28px 40px 0; }
   .content { width: 760px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 44px 2px 32px; }
-  .checks { overflow: hidden; }
-  .chk { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-bottom: 1px solid var(--line-soft); }
-  .chk:last-child { border-bottom: 0; }
-  .chk .dot { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--ok); flex-shrink: 0; }
-  .chk.warn { background: var(--warn-bg); } .chk.warn .dot { background: var(--warn); }
-  .chk.error { background: var(--danger-bg); } .chk.error .dot { background: var(--danger); }
-  .ct { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .pieces { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
-  .pieces th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line-soft); }
-  .pieces td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
-  .pieces td:first-child { color: var(--muted); font-weight: 500; }
-  .pieces td.bad { color: var(--danger-fg); }
-  .dev { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
-  .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
-  .list { overflow: hidden; }
-  .srow { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
-  .srow:last-child { border-bottom: 0; }
   .cover-row { display: flex; gap: 16px; align-items: center; }
-  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; background: repeating-conic-gradient(var(--bg-sunken) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
+  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }
   .cover-actions { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .sw { height: 64px; border-radius: 7px; border: 1px solid var(--line); }
+  .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
+  .sw { height: 64px; border-radius: 6px; border: 1px solid var(--border); display: block; }
   .sw.light { background: #F1EDE8; }
   .sw.dark { background: #1B1917; }
   .sw.system { background: linear-gradient(90deg, #F1EDE8 50%, #1B1917 50%); }
-  .keys { padding: 8px 16px; }
-  .krow { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
-  .krow:last-child { border-bottom: 0; }
-  .krow kbd { justify-self: start; }
 </style>
