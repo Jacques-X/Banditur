@@ -172,5 +172,3 @@ input[type="color"] { cursor: pointer; }
 .vhead { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); flex-shrink: 0; background: var(--bg); }
 .vhead .spacer { flex: 1; }
 /* The drop screens of Traskrittura, Murtali and Awdjo start at the same height and share a size. */
-.vdrop { width: min(720px, 100%); height: 220px; flex-shrink: 0; }
-.vdrop-wrap { padding-top: 48px; }

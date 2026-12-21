@@ -4,6 +4,7 @@
 /* The old global CSS goes into the lowest layer, otherwise its unlayered `button { color: inherit }` would beat every Tailwind class. */
 @import './base.css' layer(legacy);
 @import './legacy-tools.css' layer(legacy);
+@import '../subtitles/editor.css';
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import 'tw-animate-css';
