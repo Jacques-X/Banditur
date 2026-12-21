@@ -1,7 +1,7 @@
 // node:test for social.js, driven with a fake request that records calls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountRow, splitAccounts, linkView, listAccounts, startLink, readLink, chooseLink, removeAccount, waitForLink, POLL_MS } from './social.js';
+import { accountRow, splitAccounts, linkView, listAccounts, startLink, readLink, chooseLink, removeAccount, waitForLink, POLL_MS, stepParts, validatePaste, pasteAccount, META_LINKS } from './social.js';
 
 function fake(answers = {}) {
   const calls = [];
@@ -90,4 +90,24 @@ test('waitForLink stops when cancelled, when time runs out and after repeated fa
   const expired = fake({ 'GET /v1/admin/social/link/l1': gone });
   await assert.rejects(waitForLink(expired.request, 'l1', { sleep: async () => {} }), gone);
   assert.equal(expired.calls.length, 1);
+});
+
+test('stepParts splits the link placeholders and keeps the rest', () => {
+  assert.deepEqual(stepParts('Mur fuq {apps} u ħu {explorer}.'), [{ text: 'Mur fuq ' }, { link: 'apps' }, { text: ' u ħu ' }, { link: 'explorer' }, { text: '.' }]);
+  assert.deepEqual(stepParts('{page-id}?fields=x'), [{ text: '{page-id}?fields=x' }]);
+  assert.ok(Object.values(META_LINKS).every((u) => u.startsWith('https://developers.facebook.com/')));
+});
+
+test('validatePaste wants a numeric page id, an optional numeric Instagram id and a long token', () => {
+  assert.deepEqual(validatePaste({ pageId: '100200300400', token: 'x'.repeat(30) }), {});
+  assert.deepEqual(validatePaste({ pageId: 'abc', instagramId: '12', token: 'short' }), { pageId: true, instagramId: true, token: true });
+  assert.deepEqual(validatePaste({ pageId: ' 100200300400 ', instagramId: ' ', token: ' ' + 'x'.repeat(25) }), {});
+});
+
+test('pasteAccount posts a personal account, leaves the Instagram id out when empty, and returns rows', async () => {
+  const f = fake({ 'POST /v1/admin/social/accounts/paste': { accounts: [acc({ id: 'n1', scope: 'personal', canRemove: true }), { bad: 1 }] } });
+  const rows = await pasteAccount(f.request, { pageId: ' 100200300400 ', instagramId: '', token: ' ' + 'T'.repeat(25) + ' ' });
+  assert.deepEqual(f.calls[0].opts.body, { provider: 'meta', pageId: '100200300400', token: 'T'.repeat(25), shared: false });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].shared, false);
 });
