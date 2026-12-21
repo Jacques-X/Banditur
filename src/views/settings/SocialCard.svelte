@@ -4,7 +4,7 @@
   import { toast, confirm } from '../../lib/app.svelte.js';
   import { openUrl } from '../../lib/tauri.js';
   import { SOCIAL, serverError } from '../../strings.js';
-  import { listAccounts, startLink, waitForLink, chooseLink, removeAccount } from './social.js';
+  import { listAccounts, startLink, waitForLink, chooseLink, removeAccount, pasteAccount, validatePaste, stepParts, META_LINKS } from './social.js';
 
   let shared = $state([]);
   let mine = $state([]);
@@ -14,6 +14,29 @@
   let choosing = $state(null); // { linkId, pages }
   let picked = $state({});
   let stop = false;
+
+  let pasting = $state(false);
+  let pageId = $state('');
+  let instagramId = $state('');
+  let token = $state('');
+  let bad = $state({});
+  const LINK_LABEL = { apps: SOCIAL.link_apps, explorer: SOCIAL.link_explorer, debugger: SOCIAL.link_debugger };
+
+  async function savePaste() {
+    bad = validatePaste({ pageId, instagramId, token });
+    if (Object.keys(bad).length) return;
+    busy = true;
+    try {
+      await pasteAccount(request, { pageId, instagramId, token });
+      token = ''; pageId = ''; instagramId = ''; pasting = false;
+      toast(SOCIAL.linked, 'ok');
+      await load();
+    } catch (e) {
+      toast(e?.status === 422 ? SOCIAL.paste_rejected : problem(e), 'error');
+    } finally {
+      busy = false;
+    }
+  }
 
   async function load() {
     try {
@@ -124,10 +147,43 @@
   {:else if waiting}
     <p class="muted small" role="status">{SOCIAL.waiting}</p>
     <div class="actions"><button class="btn" type="button" onclick={cancel}>{SOCIAL.cancel}</button></div>
+  {:else if pasting}
+    <div class="field">
+      <span class="label" id="so-tok">{SOCIAL.paste_token}</span>
+      <input class="input" type="password" autocomplete="off" bind:value={token} aria-labelledby="so-tok" aria-invalid={!!bad.token} />
+    </div>
+    <div class="field">
+      <span class="label" id="so-page">{SOCIAL.paste_page}</span>
+      <input class="input" inputmode="numeric" bind:value={pageId} aria-labelledby="so-page" aria-invalid={!!bad.pageId} />
+    </div>
+    <div class="field">
+      <span class="label" id="so-ig">{SOCIAL.paste_ig}</span>
+      <input class="input" inputmode="numeric" bind:value={instagramId} aria-labelledby="so-ig" aria-invalid={!!bad.instagramId} />
+    </div>
+    {#if Object.keys(bad).length}<p class="muted small" role="alert">{SOCIAL.paste_bad}</p>{/if}
+    <p class="muted small">{SOCIAL.paste_hint}</p>
+    <div class="actions">
+      <button class="btn primary" type="button" disabled={busy} onclick={savePaste}>{SOCIAL.paste_save}</button>
+      <button class="btn" type="button" disabled={busy} onclick={() => { pasting = false; bad = {}; }}>{SOCIAL.paste_close}</button>
+    </div>
   {:else}
     <div class="actions">
       <button class="btn" type="button" disabled={busy} onclick={() => link('meta')}>{SOCIAL.link_meta}</button>
       <button class="btn" type="button" disabled={busy} onclick={() => link('tiktok')}>{SOCIAL.link_tiktok}</button>
+      <button class="btn" type="button" disabled={busy} onclick={() => { pasting = true; }}>{SOCIAL.paste_open}</button>
     </div>
   {/if}
+
+  <details class="steps">
+    <summary>{SOCIAL.steps_title}</summary>
+    <ol class="small">
+      {#each SOCIAL.steps as step}
+        <li>
+          {#each stepParts(step) as part}
+            {#if part.link}<a href={META_LINKS[part.link]} onclick={(e) => { e.preventDefault(); openUrl(META_LINKS[part.link]); }}>{LINK_LABEL[part.link]}</a>{:else}{part.text}{/if}
+          {/each}
+        </li>
+      {/each}
+    </ol>
+  </details>
 </div>

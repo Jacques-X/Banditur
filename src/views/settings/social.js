@@ -94,3 +94,35 @@ export async function waitForLink(request, linkId, { cancelled = () => false, sl
   }
   return null;
 }
+
+/** The Meta pages the steps point to (the https addresses are fixed here, never read from the server). */
+export const META_LINKS = {
+  apps: 'https://developers.facebook.com/apps/',
+  explorer: 'https://developers.facebook.com/tools/explorer/',
+  debugger: 'https://developers.facebook.com/tools/debug/accesstoken/',
+};
+
+/** A step's text → parts: `{ text }` or `{ link: key }` for {apps}, {explorer}, {debugger}. */
+export function stepParts(text) {
+  return String(text).split(/(\{(?:apps|explorer|debugger)\})/).filter(Boolean).map((p) => {
+    const m = /^\{(apps|explorer|debugger)\}$/.exec(p);
+    return m ? { link: m[1] } : { text: p };
+  });
+}
+
+/** The pasted-token form → `{}` when fine, else which fields are wrong (`pageId`, `instagramId`, `token`). */
+export function validatePaste({ pageId = '', instagramId = '', token = '' } = {}) {
+  const bad = {};
+  if (!/^\d{5,25}$/.test(String(pageId).trim())) bad.pageId = true;
+  if (String(instagramId).trim() && !/^\d{5,25}$/.test(String(instagramId).trim())) bad.instagramId = true;
+  if (String(token).trim().length < 20) bad.token = true;
+  return bad;
+}
+
+/** Adds a Facebook page (and its Instagram) the person owns, with a pasted token. The server checks it with Meta, keeps it encrypted and never returns it. → the added accounts. */
+export async function pasteAccount(request, { pageId, instagramId, token }) {
+  const body = { provider: 'meta', pageId: String(pageId).trim(), token: String(token).trim(), shared: false };
+  if (String(instagramId ?? '').trim()) body.instagramId = String(instagramId).trim();
+  const r = await request('POST', '/v1/admin/social/accounts/paste', { body });
+  return (Array.isArray(r?.accounts) ? r.accounts : []).map(accountRow).filter(Boolean);
+}
