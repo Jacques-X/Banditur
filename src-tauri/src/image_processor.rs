@@ -1019,8 +1019,7 @@ fn clean_angle(m: std::collections::HashMap<String, f32>) -> std::collections::H
         .collect()
 }
 
-/// Crop insets from the webview: finite, each 0..0.4; a photo with no crop, or whose insets leave less than a tenth,
-/// is dropped.
+/// Crop insets from the webview: finite, each 0..0.4 (at most 0.8 of a side goes); a photo with no crop is dropped.
 fn clean_crop(m: std::collections::HashMap<String, [f32; 4]>) -> std::collections::HashMap<String, [f32; 4]> {
     m.into_iter()
         .filter_map(|(k, c)| {
@@ -1028,8 +1027,7 @@ fn clean_crop(m: std::collections::HashMap<String, [f32; 4]>) -> std::collection
                 return None;
             }
             let c = c.map(|v| v.clamp(0.0, 0.4));
-            let [l, t, r, b] = c;
-            if c.iter().all(|v| *v == 0.0) || l + r >= 0.9 || t + b >= 0.9 {
+            if c.iter().all(|v| *v == 0.0) {
                 return None;
             }
             Some((k, c))

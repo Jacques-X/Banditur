@@ -34,6 +34,7 @@
   let dedupe = $state(ls.get('banditur_dedupe', '0') === '1');
   let bright = $state(ls.get('banditur_bright', '0') === '1');
   let keepJpg = $state(ls.get('banditur_keep_jpg', '0') === '1');
+  let straighten = $state(ls.get('banditur_straighten', '0') === '1');
   let blur = $state(['light', 'normal', 'strict'].includes(ls.get('banditur_blur', '')) ? ls.get('banditur_blur', '') : null);
   let packsOpen = $state(false);
   let errors = $state({});
@@ -44,6 +45,7 @@
   $effect(() => { ls.set('banditur_blur', blur || ''); });
   $effect(() => { ls.set('banditur_bright', bright ? '1' : '0'); });
   $effect(() => { ls.set('banditur_keep_jpg', keepJpg ? '1' : '0'); });
+  $effect(() => { ls.set('banditur_straighten', straighten ? '1' : '0'); });
 
   // The scan starts by itself when a folder (or RAW/JPG) is chosen; the grid shows it, the run reuses its decisions.
   $effect(() => { const d = input, s = source; void scan.epoch; if (d && s) untrack(() => ensureScan(d, s)); });
@@ -97,8 +99,8 @@
   const count = $derived(cull ? cull.include.length : source === 'raw' ? counts?.raw || 0 : source === 'jpg' ? counts?.images || 0 : 0);
   const shown = $derived(previewFiles(files, source));
   const picked = $derived(marks.packs.flatMap(p => p.watermarks.map(w => ({ ...w, pack: p.name, v: `${p.id}/${w.id}` }))).find(m => m.v === marks.selected));
-  const SIZES = [[1080, '1080'], [1600, '1600'], [2048, '2048'], [4096, '4096'], [0, 'Original']];
-  const plan = $derived(planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg, cull }));
+  const SIZES = [[1080, '1080'], [1600, '1600'], [2048, '2048'], [4096, '4096'], [0, 'Oriġinali']];
+  const plan = $derived(planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, straighten, keepJpg, cull }));
 
   async function run() {
     errors = {};
@@ -107,7 +109,7 @@
     if (watermark && !marks.selected) { errors.mark = markCount() ? ERR.no_photographer : WM.none_installed; return; }
     // A scan still running holds the photo lane: stop it, and the run decides for itself (as before the grid existed).
     if (scan.running) await stopScan();
-    const r = planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, keepJpg, cull });
+    const r = planRun({ input, output, counts: counts || { raw: 0, images: 1 }, use, watermark, watermarkId: marks.selected, quality, maxDim, dedupe, blur, bright, straighten, keepJpg, cull });
     if (r.error) { errors.input = r.error; return; }
     const [first, ...rest] = r.steps;
     pane = 'job';
@@ -158,7 +160,7 @@
         <div class="lrow">
           <label class="check"><input type="checkbox" bind:checked={watermark} /><span class="label">Żid watermark</span></label>
           <span class="spacer"></span>
-          <button class="link small" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button>
+          <button class="link small" type="button" onclick={() => (packsOpen = true)}>Immaniġġja l-watermarks</button>
         </div>
         {#if watermark}
           {#if !marks.loaded}
@@ -171,9 +173,9 @@
                 {#each marks.packs.filter(p => p.watermarks.length) as p (p.id)}
                   {#each p.watermarks as w (w.id)}
                     {@const v = `${p.id}/${w.id}`}
-                    <button type="button" role="radio" aria-checked={marks.selected === v} class="mark" onclick={() => { select(v); errors.mark = ''; }}>
-                      <strong class="truncate">{w.name}</strong>
-                      <span class="muted small truncate">{p.name}</span>
+                    <button type="button" role="radio" aria-checked={marks.selected === v} class="mark" title={`${p.name}: ${w.name}`} onclick={() => { select(v); errors.mark = ''; }}>
+                      <strong class="truncate">{p.name}</strong>
+                      <span class="muted small truncate">{w.name}</span>
                     </button>
                   {/each}
                 {/each}
@@ -188,10 +190,11 @@
 
       <fieldset class="also">
         <legend class="label">Ukoll</legend>
-        <label class="check"><input type="checkbox" bind:checked={dedupe} />Aqbeż duplikati<span class="muted small"> · fil-folder kollu</span></label>
-        <label class="check"><input type="checkbox" bind:checked={bright} />Dawwal ir-ritratti skuri<span class="muted small"> · lejn neutral</span></label>
+        <label class="check" title="Jaqbeż ritratt li jixbah ieħor fl-istess folder"><input type="checkbox" bind:checked={dedupe} />Aqbeż duplikati<span class="muted small"> · fil-folder kollu</span></label>
+        <label class="check" title="Ritratti skuri jitqabblu ma’ dawl normali; tista’ tagħmel dan ukoll ħdejn kull ritratt fil-grid"><input type="checkbox" bind:checked={bright} />Dawwal ir-ritratti skuri<span class="muted small"> · lejn neutral</span></label>
+        <label class="check" title="Iddawwar ir-ritratt sa fejn l-orizzont ikun ixxell, u jaqta’ l-kantunieri sewda. Tista’ tikkoreġi ħdejn kull ritratt fil-grid, b’Angolu u Qtugħ"><input type="checkbox" bind:checked={straighten} />Iddawwar ir-ritratti mejlin<span class="muted small"> · ixxell l-orizzont</span></label>
+        <label class="check" title="Ritratti mċajpra jitneħħew mill-għażla awtomatika (ara Aqbeż mċajpra)"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż mċajpra<span class="muted small"> · barra mill-fokus</span></label>
         {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. Id-dawl jidher fil-grid.</p>{/if}
-        <label class="check"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż mċajpra<span class="muted small"> · barra mill-fokus</span></label>
         {#if blur}
           <div class="seg" role="group" aria-label="Sensittività tal-mċajpar">
             {#each Object.entries(BLUR_NAMES) as [k, l]}<button type="button" aria-pressed={blur === k} onclick={() => { blur = k; }}>{l}</button>{/each}
@@ -199,7 +202,7 @@
           <p class="muted small">Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx.</p>
         {/if}
         <p class="muted small">Tista’ tibdel kull ritratt fil-grid.</p>
-        {#if source === 'raw' && (watermark || dedupe || blur || bright)}
+        {#if source === 'raw' && (watermark || dedupe || blur || bright || straighten)}
           <label class="check"><input type="checkbox" bind:checked={keepJpg} />Żomm JPGs sħaħ tar-RAW<span class="muted small"> · aktar bil-mod</span></label>
           {#if plan.keptJpg}<p class="muted small">L-ewwel ir-RAW isiru JPG f’<span class="mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</p>{/if}
         {/if}
@@ -207,7 +210,7 @@
     </div>
     <footer class="foot">
       <button class="btn primary lg" type="button" disabled={grouping || (!!cull && !cull.include.length)} onclick={run}>
-        {grouping ? 'Qed jiċċekkja r-ritratti…' : runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright) })}
+        {grouping ? 'Qed jiċċekkja r-ritratti…' : runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright || straighten) })}
       </button>
     </footer>
   </section>

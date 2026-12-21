@@ -132,8 +132,8 @@
       <div class="h"><h2>Watermarks</h2><span class="spacer"></span>
         <button class="btn" type="button" onclick={() => openPacks('add')}>Watermark wieħed</button>
         <button class="btn" type="button" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</button>
-        <button class="btn primary" type="button" onclick={() => openPacks('list')}>Manage watermarks</button></div>
-      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Manage watermarks". Dan jista' jsir ukoll minn Album.</p>
+        <button class="btn primary" type="button" onclick={() => openPacks('list')}>Immaniġġja l-watermarks</button></div>
+      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Immaniġġja l-watermarks". Dan jista' jsir ukoll minn Album.</p>
       <div class="card list">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>

@@ -131,7 +131,7 @@ export const MD = {
 
 // ── Watermark packs (Ritratti) ────────────────────────────────────────
 export const WM = {
-  none_installed:  'L-ebda watermark installat — importa pack minn "Manage watermarks".',
+  none_installed:  'L-ebda watermark installat — importa pack minn "Immaniġġja l-watermarks".',
   status: (packs, marks) => packs ? `Packs: ${packs} · Watermarks: ${marks}` : 'L-ebda pack installat.',
   empty_list:      'L-ebda pack installat għadu. Importa file .bwpack jew żid watermark ġdid.',
   meta:  (v, n) => `Version ${v} · Watermarks: ${n}`,
