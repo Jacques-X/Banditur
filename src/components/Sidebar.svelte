@@ -36,7 +36,7 @@
   <div class="inner">
     <div class="head" data-tauri-drag-region={drag}>
       <div class="lights" data-tauri-drag-region={drag} aria-hidden="true"></div>
-      <span class="brand" data-tauri-drag-region={drag}><span class="swatch" aria-hidden="true">B</span><span class="truncate">Banditur</span></span>
+      <span class="brand" data-tauri-drag-region={drag}><span class="truncate">Banditur</span></span>
       <button class="icon-btn" type="button" title="Aħbi l-sidebar ({keys('⌘B')})" aria-label="Aħbi l-sidebar" onclick={toggleSidebar}><Icon name="panel" size={17} /></button>
     </div>
 
@@ -81,10 +81,6 @@
   </div>
 </aside>
 
-{#if !app.sidebar}
-  <button class="reveal" class:mac={isMac()} type="button" title="Uri l-sidebar ({keys('⌘B')})" aria-label="Uri l-sidebar" onclick={toggleSidebar}><Icon name="panel" size={17} /></button>
-{/if}
-
 <style>
   .side { width: 232px; flex-shrink: 0; overflow: hidden; background: var(--bar); border-right: 1px solid var(--line); transition: width .2s ease, border-color .2s ease; }
   .side.hidden { width: 0; border-right-color: transparent; }
@@ -93,12 +89,8 @@
   .lights { width: 64px; align-self: stretch; margin-left: -2px; }
   :global(:root[data-os="windows"]) .lights { display: none; }
   .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; padding-left: 4px; }
-  .swatch { width: 20px; height: 20px; border-radius: 5px; background: var(--accent-fill); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
-  .icon-btn, .reveal { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
-  .icon-btn:hover, .reveal:hover { background: var(--track); color: var(--fg); }
-  /* With the sidebar hidden, its button floats at the top left (right of the traffic lights on a Mac). */
-  .reveal { position: fixed; top: 11px; left: 12px; z-index: 30; }
-  .reveal.mac { left: 78px; }
+  .icon-btn { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; flex-shrink: 0; cursor: pointer; }
+  .icon-btn:hover { background: var(--track); color: var(--fg); }
   .find { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; text-align: left; }
   .find:hover { color: var(--fg); border-color: var(--line-strong); }
   .find span { flex: 1; }
