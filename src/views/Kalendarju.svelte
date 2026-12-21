@@ -15,11 +15,12 @@
   import CampaignPage from './kalendarju/CampaignPage.svelte';
   import PlanView from './kalendarju/PlanView.svelte';
   import TodoView from './kalendarju/TodoView.svelte';
-  import { isQueued, postNowRequest, submitSchedule } from './kalendarju/scheduling.js';
+  import { isQueued } from './kalendarju/scheduling.js';
+  import PostNowDialog from './kalendarju/PostNowDialog.svelte';
   import { campaignsOn, campaignWeeks, defaultCampaign, slotTimes, movedSlot, emptyDays, dueOf, STATUS_NAMES, FORMATS, formatOf } from './kalendarju/campaigns.js';
   import { app, toast, go, ls } from '../lib/app.svelte.js';
   import { server } from '../lib/server/session.svelte.js';
-  import { KALENDARJU_SERVER } from '../strings.js';
+  import { KALENDARJU_SERVER, POSTNOW } from '../strings.js';
   import { DAYS_LONG, MONTHS, MONTHS_SHORT } from '../lib/format.js';
   import { MONTHS_SHORT as MS } from '../lib/format.js';
   import { todosFor, counts, linkFields } from './kalendarju/todos.js';
@@ -216,15 +217,16 @@
     slotForm = { id: '', title: '', day, time: '', platforms: ['fb', 'ig'], status: 'idea', campaign: filterC?.id || ev?.campaign || defaultCampaign(cal.campaigns, day), event: ev?.id || '', notes: '', owner: '', due: '', category: '', caption: '', media_url: '', media_name: '' };
     slotKey++;
   }
-  /** "Poste issa": a new post for today; its form has the Poste issa action (refused until the server exists). */
+  /** "Poste issa": a new post for today; its form has the Poste issa action. */
   function postNowStart() { newSlot(todayStr); }
+  let postingSlot = $state(null); // the saved post whose "where to post" dialog is open
   async function postNowSlot(f) {
     const s = await storeSlot(f);
     if (!s) return;
     cal.day = s.day;
     slotForm = null;
-    try { await submitSchedule(postNowRequest(s)); toast('Il-post ippubblikat.', 'ok'); }
-    catch (e) { toast(`Il-post issejvjat, imma ma ppubblikax: ${e.message}`, 'error'); }
+    if (!server.signedIn) { toast(POSTNOW.signin, 'error'); return; }
+    postingSlot = s;
   }
   /** Save the form; returns the saved slot (or null after an error toast). */
   async function storeSlot(f, extra = {}) {
@@ -337,7 +339,7 @@
       </div>
       <span class="spacer"></span>
       <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
-      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ is-server tagħna)"><Icon name="send" size={15} />Poste issa</button>
+      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Icon name="send" size={15} />Poste issa</button>
       {#if cal.view !== 'todo'}
       <div class="filters">
         <div class="nav">
@@ -487,6 +489,8 @@
   </aside>
   {/if}
 </div>
+
+{#if postingSlot}<PostNowDialog slot={postingSlot} onclose={() => (postingSlot = null)} />{/if}
 
 <style>
   .todo { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

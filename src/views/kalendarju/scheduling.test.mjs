@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missingForSchedule, isScheduleReady, isQueued, scheduleRequest, DEFAULT_POST_TIME, submitSchedule } from './scheduling.js';
+import { missingForSchedule, isScheduleReady, isQueued, scheduleRequest, DEFAULT_POST_TIME, submitSchedule, isDirectMediaUrl, accountsForSlot, socialPostBody, postToAccounts } from './scheduling.js';
 import { formatOf, typeOfFormat, isPrepared, comingDue, CONTENT_TYPES } from './campaigns.js';
 import { cleanSlot } from '../../../shared/event-rules.js';
 
@@ -68,4 +68,40 @@ test('post now is the schedule request with when "now", and is refused until the
   assert.equal(postNowRequest({ ...base, caption: '' }), null);
   assert.deepEqual(postNowRequest(base), { ...scheduleRequest(base), when: 'now' });
   await assert.rejects(() => submitSchedule(postNowRequest(base)));
+});
+
+test('only a direct https media address can be posted; sharing pages cannot', () => {
+  assert.equal(isDirectMediaUrl('https://api.example.org/media/a.mp4'), true);
+  for (const bad of ['http://x.org/a.mp4', 'https://drive.google.com/file/d/x/view', 'https://www.dropbox.com/s/x/a.mp4', 'https://x.sharepoint.com/a', 'nope', '']) assert.equal(isDirectMediaUrl(bad), false, bad);
+});
+
+test('accountsForSlot lists accounts per named platform, skipping the website and accounts that need linking again', () => {
+  const a = (id, platform, o = {}) => ({ id, platform, needsReauth: false, ...o });
+  const accs = { shared: [a('f1', 'facebook'), a('i1', 'instagram', { needsReauth: true })], mine: [a('f2', 'facebook'), a('t1', 'tiktok')] };
+  const r = accountsForSlot({ platforms: ['fb', 'ig', 'web'] }, accs);
+  assert.deepEqual(Object.keys(r), ['fb', 'ig']);
+  assert.deepEqual(r.fb.map((x) => x.id), ['f1', 'f2']);
+  assert.deepEqual(r.ig, []);
+});
+
+const direct = { ...base, media_url: 'https://api.example.org/media/a.mp4' };
+
+test('socialPostBody builds the server body and refuses a sharing link', () => {
+  assert.deepEqual(socialPostBody(direct, 'acc-1'), { accountId: 'acc-1', text: 'Bonġu', mediaUrl: 'https://api.example.org/media/a.mp4', mediaKind: 'video' });
+  assert.equal(socialPostBody(base, 'acc-1'), null);
+  assert.equal(socialPostBody({ ...direct, caption: '' }, 'acc-1'), null);
+});
+
+test('postToAccounts posts to each account and one failure does not stop the others', async () => {
+  const calls = [];
+  const request = async (method, path, opts) => {
+    calls.push(opts.body.accountId);
+    if (opts.body.accountId === 'bad') throw Object.assign(new Error('x'), { status: 502 });
+    return { url: `https://p/${opts.body.accountId}`, sentToDrafts: opts.body.accountId === 'tt' };
+  };
+  const r = await postToAccounts(request, direct, ['a', 'bad', 'tt']);
+  assert.deepEqual(calls, ['a', 'bad', 'tt']);
+  assert.deepEqual(r.map((x) => x.ok), [true, false, true]);
+  assert.equal(r[2].sentToDrafts, true);
+  assert.equal(r[1].error.status, 502);
 });

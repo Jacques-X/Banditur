@@ -875,6 +875,30 @@ export const PUBLISH = {
 };
 
 
+// ── Poste issa (Kalendarju; views/kalendarju/PostNowDialog.svelte) ───
+export const POSTNOW = {
+  title:       'Poste issa',
+  signin:      'Il-post issejvjat. Biex tippubblika, idħol fis-server (Settings → Server).',
+  intro:       'Agħżel fejn jitpoġġa dan il-post. Jitpoġġa minnufih.',
+  none:        'M’hemm l-ebda kont imqabbad għal din il-pjattaforma. Qabbad wieħed f’Settings → Server → Kontijiet soċjali.',
+  shared:      'Soċjetà',
+  mine:        'tiegħi',
+  web:         'Il-websajt u l-iskrins ma jitqiegħdux minn hawn.',
+  drive:       'Il-fajl huwa link ta’ sharing (Drive, Dropbox…): Facebook, Instagram u TikTok ma jistgħux jniżżluh. Poġġi l-fajl fil-librerija tas-server (Posts → Fajl tal-post) u uża l-adirizz dirett tiegħu.',
+  tiktok:      'TikTok: il-vidjo jintbagħat fid-drafts tat-TikTok tiegħek; inti tagħfas “Post” fl-app.',
+  tiktok_video:'TikTok jeħtieġ vidjo.',
+  publish:     'Ippubblika',
+  close:       'Agħlaq',
+  cancel:      'Ikkanċella',
+  pick_one:    'Agħżel mill-inqas kont wieħed.',
+  done:        (n) => (n === 1 ? 'Il-post ippubblikat.' : `Il-post ippubblikat f’${n} kontijiet.`),
+  drafts:      'Il-vidjo qiegħed fid-drafts tat-TikTok.',
+  failed:      (name, why) => `${name}: ${why}`,
+  open:        'Iftaħ il-post',
+  reauth:      'Dan il-kont jeħtieġ jiġi mqabbad mill-ġdid (Settings → Server).',
+  platform:    { fb: 'Facebook', ig: 'Instagram', tt: 'TikTok' },
+};
+
 // ── Kontijiet soċjali (Settings → Server, signed in; views/settings/SocialCard.svelte) ───
 export const SOCIAL = {
   title:        'Kontijiet soċjali',
