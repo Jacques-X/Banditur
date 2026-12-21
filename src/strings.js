@@ -875,6 +875,32 @@ export const PUBLISH = {
 };
 
 
+// ── Kontijiet soċjali (Settings → Server, signed in; views/settings/SocialCard.svelte) ───
+export const SOCIAL = {
+  title:        'Kontijiet soċjali',
+  hint:         'Is-server iżomm it-tokens u jagħmel is-sign-in mal-pjattaforma. Il-kontijiet tas-Soċjetà huma konnessi mill-websajt tal-admin; dawk personali taqrahom int biss.',
+  shared:       'Soċjetà (komuni)',
+  mine:         'Il-kontijiet tiegħi',
+  none_shared:  'Għad m’hemm l-ebda kont komuni konness.',
+  none_mine:    'Għadek ma qabbadt l-ebda kont personali.',
+  link_meta:    'Qabbad Facebook / Instagram',
+  link_tiktok:  'Qabbad TikTok',
+  waiting:      'Kompli fil-browser… nistennew li tispiċċa.',
+  cancel:       'Ikkanċella',
+  choose:       'Agħżel liema paġni tixtieq tuża',
+  choose_save:  'Qabbad l-għażla',
+  with_ig:      (u) => `Instagram: @${u}`,
+  reauth:       'Jeħtieġ sign-in mill-ġdid',
+  remove:       'Neħħi',
+  remove_ask:   (n) => `Tneħħi “${n}” minn Banditur?`,
+  removed:      'Il-kont tneħħa.',
+  linked:       'Il-kont ġie konness.',
+  failed:       'Ma sirx il-konnessjoni. Erġa’ pprova.',
+  not_configured: 'Is-server għadu m’huwiex mibni biex jaqbad din il-pjattaforma (ara l-websajt tal-admin).',
+  expired:      'Il-konnessjoni skadiet. Erġa’ ibda.',
+  platform:     { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' },
+};
+
 // ── Kont fuq is-server (Settings → Server, signed in; views/settings/AccountCard.svelte) ───
 export const ACCOUNT = {
   password_title: 'Biddel il-password',
