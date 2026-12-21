@@ -163,7 +163,7 @@
 
 {#if app.palette}<CommandPalette onclose={() => (app.palette = false)} />{/if}
 {#if dragging}
-  <div class="dropzone" data-sc aria-hidden="true">
+  <div class="dropzone" aria-hidden="true">
     <Card.Root class="items-center text-center">
       <Card.Header class="justify-items-center">
         <Card.Title>Waqqa' hawn</Card.Title>
@@ -177,7 +177,7 @@
   <div class="content">
     {#if !app.sidebar}
       <!-- Sidebar hidden: a 52 px band above the page holds the button (right of the traffic lights on a Mac), so no title sits under them. -->
-      <div class="band" class:mac={isMac()} data-tauri-drag-region={drag} data-sc>
+      <div class="band" class:mac={isMac()} data-tauri-drag-region={drag}>
         <Button variant="ghost" size="icon-sm" title="Uri l-sidebar ({keys('⌘B')})" aria-label="Uri l-sidebar" onclick={toggleSidebar}><PanelLeftIcon /></Button>
       </div>
     {/if}
@@ -191,14 +191,14 @@
           {#if Screen}
             <Screen active={key === screen.key} />
           {:else if failed[screen.key]}
-            <div class="flex flex-1" data-sc>
+            <div class="flex flex-1">
               <Empty.Root>
                 <Empty.Header><Empty.Title>Din l-iskrin ma setgħetx titgħabba.</Empty.Title></Empty.Header>
                 <Empty.Content><Button variant="outline" onclick={() => retry(screen.key)}>Erġa' pprova</Button></Empty.Content>
               </Empty.Root>
             </div>
           {:else}
-            <div class="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm" data-sc><Spinner /> Qed jitgħabba…</div>
+            <div class="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm"><Spinner /> Qed jitgħabba…</div>
           {/if}
         </section>
       {/if}

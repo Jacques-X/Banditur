@@ -8,7 +8,7 @@
   const estimate = $derived(estimateMB(quality, maxDim));
 </script>
 
-<div data-sc style="display: contents">
+<div style="display: contents">
   <Field.Field>
     <div class="flex items-center justify-between">
       <Field.Label for={id}>Kwalità</Field.Label>

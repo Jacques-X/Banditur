@@ -196,7 +196,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="cull" data-sc bind:this={root} tabindex="-1" role="application" aria-label="Għażla tar-ritratti" onkeydown={onkey}>
+<div class="cull" bind:this={root} tabindex="-1" role="application" aria-label="Għażla tar-ritratti" onkeydown={onkey}>
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
       {#each defs as d (d.k)}
@@ -236,7 +236,7 @@
       <div class="lbar">
         <Button variant="outline" size="sm" onclick={() => { loupe = false; root?.focus(); }}>← Lura (Esc)</Button>
         <strong class="truncate" title={it.path}>{it.name}</strong>
-        <span class="muted small mono">{pos + 1} / {vis.length}</span>
+        <span class="text-muted-foreground font-mono text-xs">{pos + 1} / {vis.length}</span>
         <span class="flex-1"></span>
         <span class="text-muted-foreground text-xs">nitidezza {Math.round(it.sharp)}{st.auto === 'duplicate' && st.of ? ` · duplikat ta’ ${st.of}` : ''}</span>
         {#if badge(st)}<Badge variant={st.manual === 'reject' ? 'destructive' : 'secondary'}>{badge(st)}</Badge>{/if}
@@ -282,7 +282,7 @@
             <div class="flex items-center gap-2"><span class="text-sm font-medium" title="Qtugħ mill-ġnub, b’perċentwal tal-ġnub tar-ritratt">Qtugħ</span><span class="flex-1"></span>
               {#if states[cur]?.crop}<Button variant="link" size="sm" class="h-auto px-0" aria-label="Qtugħ: erġa’ kollu" onclick={() => { checkpoint(); setLook('crop', null); }}>Erġa' kollu</Button>{/if}</div>
             {#each [['Minn xellug', 0], ['Minn fuq', 1], ['Minn lemin', 2], ['Minn isfel', 3]] as [label, side]}
-              <div class="flex items-center gap-2 text-xs"><span class="muted">{label}</span><span class="flex-1"></span><span class="font-mono text-xs">{Math.round(cropOf(cur)[side] * 100)}%</span></div>
+              <div class="flex items-center gap-2 text-xs"><span class="text-muted-foreground">{label}</span><span class="flex-1"></span><span class="font-mono text-xs">{Math.round(cropOf(cur)[side] * 100)}%</span></div>
               <Slider type="single" min={0} max={40} step={1} value={Math.round(cropOf(cur)[side] * 100)} aria-label={`Qtugħ ${label.toLowerCase()}`} onValueChange={(v) => setCrop(side, v)}
               onpointerdowncapture={checkpoint} onkeydowncapture={checkpoint} onpointerup={() => root?.focus()} />
             {/each}
@@ -336,7 +336,7 @@
       {/each}
      </div>
     </div>
-    <p class="muted small keys">C żomm · X warrab · U awtomatiku · [ ] dawl · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
+    <p class="keys text-muted-foreground text-xs">C żomm · X warrab · U awtomatiku · [ ] dawl · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
   {/if}
 </div>
 

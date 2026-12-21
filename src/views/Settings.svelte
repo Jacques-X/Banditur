@@ -1,4 +1,5 @@
 <script>
+  import { Progress } from '$lib/components/ui/progress/index.js';
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -136,7 +137,7 @@
   const tone = { ok: 'ok', warn: 'warn', error: 'danger' };
 </script>
 
-<div class="settings bg-background text-foreground" data-sc>
+<div class="settings bg-background text-foreground">
   <nav class="flex w-[200px] shrink-0 flex-col gap-0.5" aria-label="Taqsimiet tas-Settings">
     <h1 class="mb-4 text-xl font-semibold tracking-tight">Settings</h1>
     <Tabs.Root orientation="vertical" value={app.settingsSection} onValueChange={(v) => (app.settingsSection = v)}>
@@ -146,7 +147,7 @@
     </Tabs.Root>
   </nav>
 
-  <section class="content scroll">
+  <section class="content min-h-0 overflow-auto">
     {#if app.settingsSection === 'sistema'}
       <div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">Sistema</h2><span class="text-muted-foreground text-sm">{health.at ? `iċċekkjat ${ago(health.at)}` : ''}</span><span class="flex-1"></span>
         <Button variant="outline" disabled={health.running} onclick={runHealth}><Icon name="refresh" size={14} />{health.running ? 'Qed niċċekkja…' : 'Iċċekkja mill-ġdid'}</Button>
@@ -367,7 +368,7 @@
         <Alert.Root role="status"><Alert.Description>
           <span>{#if upd.running}{upd.progress || UPD.updating}{:else}{#each upLines as line}{line}{' '}{/each}{/if}</span>
         </Alert.Description></Alert.Root>
-        {#if upd.running}<div class="progress indeterminate" aria-hidden="true"><span></span></div>{/if}
+        {#if upd.running}<Progress value={35} class="animate-pulse" aria-hidden="true" />{/if}
         {#if upBtn.reason}<p class="text-muted-foreground text-sm">{upBtn.reason}</p>{/if}
         {#if upState === 'available'}
           <p class="text-muted-foreground text-sm">{piecesText(upd.status.pieces)}{upSize ? ` · ${UPD.size(upSize)}` : ''}</p>
@@ -429,11 +430,11 @@
   .settings { flex: 1; min-height: 0; display: flex; justify-content: flex-start; gap: 32px; padding: 16px 20px 0; }
   .content { flex: 1; max-width: 820px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 32px; }
   .cover-row { display: flex; gap: 16px; align-items: center; }
-  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--lg-border); display: grid; place-items: center; overflow: hidden; }
+  .cover-thumb { width: 120px; height: 120px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); display: grid; place-items: center; overflow: hidden; }
   .cover-thumb img { width: 100%; height: 100%; object-fit: contain; }
   .cover-actions { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .notes { margin: 2px 0 0; white-space: pre-wrap; line-height: 1.5; }
-  .sw { height: 64px; border-radius: 6px; border: 1px solid var(--lg-border); display: block; }
+  .sw { height: 64px; border-radius: 6px; border: 1px solid var(--border); display: block; }
   .sw.light { background: #F1EDE8; }
   .sw.dark { background: #1B1917; }
   .sw.system { background: linear-gradient(90deg, #F1EDE8 50%, #1B1917 50%); }

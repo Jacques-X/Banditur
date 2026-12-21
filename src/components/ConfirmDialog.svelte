@@ -22,7 +22,7 @@
 
 <!-- "No" closes the dialog itself (click, Enter or Space), so it answers through onOpenChange. -->
 <AlertDialog.Root open={confirmState.open} onOpenChange={(o) => { if (!o) answerConfirm(false); }}>
-  <AlertDialog.Content data-sc onOpenAutoFocus={initialFocus} onCloseAutoFocus={(e) => e.preventDefault()}
+  <AlertDialog.Content onOpenAutoFocus={initialFocus} onCloseAutoFocus={(e) => e.preventDefault()}
     onEscapeKeydown={(e) => { e.preventDefault(); e.stopPropagation(); answerConfirm(false); }}>
     <AlertDialog.Header>
       <AlertDialog.Title class="sr-only">{confirmState.yes}</AlertDialog.Title>

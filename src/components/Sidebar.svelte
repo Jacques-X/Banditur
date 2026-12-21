@@ -35,7 +35,7 @@
   const tip = (t) => (t.key ? `${t.label} (${keys('⌘' + t.key)}): ${t.desc}` : `${t.label}: ${t.desc}`);
 </script>
 
-<div data-sc style="display: contents">
+<div style="display: contents">
   <Sidebar.Root aria-label="Navigazzjoni">
     <Sidebar.Header>
       <div class="flex items-center gap-2" data-tauri-drag-region={drag}>

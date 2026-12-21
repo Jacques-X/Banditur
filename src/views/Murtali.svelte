@@ -462,7 +462,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="mu bg-background text-foreground" data-sc>
+<div class="mu bg-background text-foreground">
   {#if phase !== 'edit'}
     <div class="flex flex-1 flex-col items-center gap-4 overflow-y-auto p-6">
       <div class="flex w-full max-w-[720px] flex-col gap-4">

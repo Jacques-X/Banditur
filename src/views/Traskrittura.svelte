@@ -272,16 +272,16 @@
 </script>
 
 <div class="tx">
-  <div class="vhead flex items-center justify-end gap-2" class:hidden={open} data-sc>
-    <div class="tx-actions flex items-center gap-2" bind:this={actionsEl} data-sc>
+  <div class="vhead flex shrink-0 items-center justify-end gap-2" class:hidden={open}>
+    <div class="tx-actions flex items-center gap-2" bind:this={actionsEl}>
       <MenuButton label="Proġett" items={projectItems} align="right" />
     </div>
   </div>
   {#if missing}
-    <div class="px-4 pt-3" data-sc><Alert.Root><Alert.Description class="flex items-center gap-3">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<Button variant="outline" size="sm" onclick={()=>locate(missing.path)}>Sib il-file…</Button></Alert.Description></Alert.Root></div>
+    <div class="px-4 pt-3"><Alert.Root><Alert.Description class="flex items-center gap-3">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<Button variant="outline" size="sm" onclick={()=>locate(missing.path)}>Sib il-file…</Button></Alert.Description></Alert.Root></div>
   {/if}
   {#if !open}
-    <div class="scroll flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-10 py-12" data-sc>
+    <div class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-10 py-12">
       {#if needsModel}
         <Card.Root class="w-full max-w-2xl shrink-0" role="status">
           <Card.Header>
@@ -389,7 +389,7 @@
   </Modal>
 {/if}
 <style>
-  .vhead { padding: 12px 16px 0; border: 0; background: transparent; }
+  .vhead { padding: 12px 16px 0; }
   .tx { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--background); }
   .tx :global(#tx-editor-view) { flex: 1; min-height: 0; }
 </style>

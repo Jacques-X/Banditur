@@ -187,7 +187,7 @@
   const reveal = (path) => invoke('reveal_in_finder', { path }).catch((e) => toast(String(e), 'error'));
 </script>
 
-<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col" data-sc>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col">
   {#if !matteOk()}
     <Empty.Root role="status">
       <Empty.Header>

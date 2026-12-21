@@ -136,7 +136,7 @@
   const addTo = (list, item) => list.push({ id: newId(), ...item });
 </script>
 
-<div class="brand bg-background text-foreground" data-sc>
+<div class="brand bg-background text-foreground">
   <header class="top">
     <div>
       <h1 class="text-xl font-semibold tracking-tight">Brand guide</h1>
@@ -205,8 +205,8 @@
         {:else}
           <button class="swatch" type="button" style:background={c.hex} style:color={readableOn(c.hex)} onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})">
             <strong>{c.name}</strong>
-            <span class="mono">{c.hex}</span>
-            <span class="mono">{rgbOf(c.hex)?.join(', ')}</span>
+            <span class="font-mono text-xs">{c.hex}</span>
+            <span class="font-mono text-xs">{rgbOf(c.hex)?.join(', ')}</span>
             {#if c.use}<span class="text-xs">{c.use}</span>{/if}
           </button>
         {/if}
@@ -217,7 +217,7 @@
       <h3 class="text-sm font-medium">Kuluri tal-kampanji <span class="text-muted-foreground text-xs">(mill-Kalendarju, jinbidlu hemm)</span></h3>
       <div class="chips">
         {#each campaignSwatches as c (c.id)}
-          <button class="chip" type="button" onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})"><i style:background={c.hex}></i>{c.name} <span class="mono text-muted-foreground">{c.hex}</span></button>
+          <button class="chip" type="button" onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})"><i style:background={c.hex}></i>{c.name} <span class="text-muted-foreground font-mono text-xs">{c.hex}</span></button>
         {/each}
       </div>
     {/if}
@@ -265,7 +265,7 @@
         {:else}
           <button class="size bg-card text-card-foreground ring-foreground/10 rounded-xl p-3 ring-1" type="button" onclick={() => copy(`${s.w}x${s.h}`, sizeLabel(s))} aria-label="Ikkopja {sizeLabel(s)} ({s.name})">
             <i class="frame" style:aspect-ratio="{s.w} / {s.h}"></i>
-            <strong>{s.name}</strong><span class="mono">{sizeLabel(s)}</span><span class="text-muted-foreground text-xs">{ratioOf(s)} · {s.use}</span>
+            <strong>{s.name}</strong><span class="font-mono text-xs">{sizeLabel(s)}</span><span class="text-muted-foreground text-xs">{ratioOf(s)} · {s.use}</span>
           </button>
         {/if}
       {/each}

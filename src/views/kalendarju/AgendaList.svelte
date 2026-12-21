@@ -20,7 +20,7 @@
   const when = (it, d) => (it.allDay ? 'Il-jum kollu' : it.first < d ? 'Ikompli' : `${timeOf(it.start)} – ${timeOf(it.end)}`);
 </script>
 
-<div class="bg-card min-h-0 flex-1 overflow-y-auto rounded-xl border p-2" data-sc>
+<div class="bg-card min-h-0 flex-1 overflow-y-auto rounded-xl border p-2">
   {#each groups as g (g.d)}
     <section class="grid gap-0.5 pb-2">
       <Button variant="ghost" size="sm" class="w-full justify-start gap-2" onclick={() => onselect(g.d)}>

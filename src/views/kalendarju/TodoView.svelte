@@ -57,7 +57,7 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden" data-sc>
+<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
   <form class="flex flex-wrap items-center gap-2 p-0.5" onsubmit={submit}>
     <Input class="min-w-40 flex-[1_1_220px]" bind:value={title} placeholder="X’hemm x’isir? (eż. Ħu r-ritratti tal-festa)" aria-label="Kompitu ġdid" maxlength="120" />
     <NativeSelect.Root class="max-w-[200px]" value={link} onchange={(e) => pickLink(e.currentTarget.value)} aria-label="Marbut ma’">

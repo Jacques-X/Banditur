@@ -13,7 +13,7 @@
   }
 </script>
 
-<div data-sc style="display: contents">
+<div style="display: contents">
   <Field.Field data-invalid={error ? 'true' : undefined}>
     <Field.Label id="{id}-l">{label}</Field.Label>
     <Button variant="outline" class="h-10 w-full justify-start px-3 font-normal" aria-labelledby="{id}-l" aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-e` : undefined} title={value || ''} onclick={pick}>

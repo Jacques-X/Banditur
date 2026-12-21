@@ -257,6 +257,6 @@
 </Modal>
 
 <style>
-  :global([data-sc] .swatch) { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 999px !important; }
-  :global([data-sc] .swatch[data-state='on']) { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+  :global([data-slot='dialog-content'] .swatch) { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 999px !important; }
+  :global([data-slot='dialog-content'] .swatch[data-state='on']) { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
 </style>

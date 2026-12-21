@@ -253,7 +253,7 @@
   const visible = col => cardsIn(board.tasks, col.id).filter(t => !drag || t.id !== drag.task.id);
 </script>
 
-<div class="xg bg-background text-foreground" data-sc>
+<div class="xg bg-background text-foreground">
   <div class="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
     <h1 class="text-xl font-semibold tracking-tight">Pjana</h1>
     {#if board.loaded && current}<span class="text-muted-foreground text-sm">{openCount === 1 ? '1 kompitu miftuħ' : `${openCount} kompiti miftuħa`}</span>{/if}
@@ -410,7 +410,7 @@
 </div>
 
 {#if drag}
-  <div class="drag-ghost" data-sc style="left: {drag.x - drag.offX}px; top: {drag.y - drag.offY}px; width: {drag.w}px">
+  <div class="drag-ghost" style="left: {drag.x - drag.offX}px; top: {drag.y - drag.offY}px; width: {drag.w}px">
     <TaskCard task={drag.task} {today} />
   </div>
 {/if}

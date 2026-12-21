@@ -34,7 +34,7 @@
 </script>
 
 <Dialog.Root open={true}>
-  <Dialog.Content bind:ref={box} showCloseButton={false} aria-label={title || undefined} data-sc
+  <Dialog.Content bind:ref={box} showCloseButton={false} aria-label={title || undefined}
     class="flex max-h-[calc(100vh-48px)] flex-col gap-0 p-0 sm:max-w-none" style="width: min({width}px, calc(100vw - 32px))"
     onOpenAutoFocus={initialFocus} onCloseAutoFocus={(e) => e.preventDefault()}
     onEscapeKeydown={(e) => { e.stopPropagation(); dismiss(e); }} onInteractOutside={dismiss}>
@@ -45,6 +45,6 @@
       </Dialog.Header>
     {/if}
     <div class="min-h-0 overflow-auto p-4">{@render children?.()}</div>
-    {#if footer}<div class="bg-muted/50 flex justify-end gap-2 rounded-b-xl border-t p-4" data-sc>{@render footer()}</div>{/if}
+    {#if footer}<div class="bg-muted/50 flex justify-end gap-2 rounded-b-xl border-t p-4">{@render footer()}</div>{/if}
   </Dialog.Content>
 </Dialog.Root>

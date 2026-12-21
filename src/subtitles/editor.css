@@ -782,3 +782,4 @@
 #tx-editor-view .sub-editor kbd, #tx-editor-view kbd { border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--muted-foreground); padding: 2px 4px; font-family: var(--font-sans); font-size: 12px; font-weight: 500; }
 #tx-editor-view .sub-tl-cue.is-sel { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 #tx-editor-view .sub-chev { display: inline-block; }
+.sub-check.is-disabled { opacity: .55; cursor: not-allowed; }

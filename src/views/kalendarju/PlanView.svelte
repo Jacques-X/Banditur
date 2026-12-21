@@ -45,7 +45,7 @@
   });
 </script>
 
-<div class="pv" data-sc style:--w={weeks.length}>
+<div class="pv" style:--w={weeks.length}>
   <div class="row head">
     <div class="name"></div>
     <div class="track">
@@ -59,7 +59,7 @@
       <div class="row">
         <button class="name" type="button" onclick={() => onopen(r.c)}>
           <span class="sw" style:background={r.c.color}></span>
-          <span class="nm"><b>{r.c.name}</b><span class="muted small">{short(r.c.from)} – {short(r.c.to)}{r.c.target ? ` · ${r.c.target}/ġimgħa` : ''}</span></span>
+          <span class="nm"><b>{r.c.name}</b><span class="text-muted-foreground text-xs">{short(r.c.from)} – {short(r.c.to)}{r.c.target ? ` · ${r.c.target}/ġimgħa` : ''}</span></span>
         </button>
         <div class="track">
           <div class="lane">
@@ -79,21 +79,21 @@
         </div>
       </div>
     {:else}
-      <div class="empty">
-        <p class="muted">L-ebda kampanja f’dawn it-13-il ġimgħa.</p>
+      <div class="empty flex flex-col items-center gap-1.5 px-4 py-8 text-center">
+        <p class="text-muted-foreground">L-ebda kampanja f’dawn it-13-il ġimgħa.</p>
         <Button variant="outline" onclick={oncreate}>+ Kampanja</Button>
       </div>
     {/each}
   </div>
 
   <div class="row foot">
-    <div class="name"><span class="muted small">Posts ippjanati kollha<br />fil-ġimgħa</span></div>
+    <div class="name"><span class="text-muted-foreground text-xs">Posts ippjanati kollha<br />fil-ġimgħa</span></div>
     <div class="track">
       <div class="weeks loads">
         {#if target}<span class="tline" style:bottom="calc(19px + (100% - 25px) * {target / most})" title="Mira: {target} fil-ġimgħa"></span>{/if}
         {#each load as n, i (weeks[i])}
           <button type="button" class="ld" onclick={() => onpick(weeks[i], 'week')} title="{n} fil-ġimgħa ta’ {short(weeks[i])}">
-            {#if n > 0}<span class="col" style:height="calc((100% - 25px) * {n / most})"></span><span class="mono">{n}</span>{/if}
+            {#if n > 0}<span class="col" style:height="calc((100% - 25px) * {n / most})"></span><span class="font-mono text-xs">{n}</span>{/if}
           </button>
         {/each}
       </div>
@@ -124,14 +124,14 @@
   .bar:hover { background: color-mix(in srgb, var(--c) 32%, transparent); }
   .bar.cs { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
   .bar.ce { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .tick { position: absolute; bottom: -2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--warn); }
+  .tick { position: absolute; bottom: -2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #d97706; }
   .today { position: absolute; top: -6px; bottom: -40px; width: 2px; margin-left: -1px; background: var(--primary); opacity: .6; pointer-events: none; }
   .weeks .wc { all: unset; box-sizing: border-box; text-align: center; font-family: var(--font-mono); font-size: 11px; padding: 3px 0; margin: 4px 2px 6px; border-radius: 5px; background: var(--muted); cursor: pointer; }
   .weeks .wc:hover { outline: 1px solid var(--ring); }
-  .wc.short { background: var(--warn-bg); color: var(--warn-fg); font-weight: 700; }
+  .wc.short { background: color-mix(in srgb, #d97706 14%, transparent); color: var(--foreground); font-weight: 700; }
   .wc.past { opacity: .5; }
   .loads { height: 72px; align-items: end; position: relative; }
-  .tline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--warn); pointer-events: none; }
+  .tline { position: absolute; left: 0; right: 0; border-top: 1px dashed #d97706; pointer-events: none; }
   .ld { all: unset; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding: 6px 4px 4px; cursor: pointer; }
   .ld .col { width: 60%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--primary); opacity: .7; }
   .ld:hover .col { opacity: 1; }

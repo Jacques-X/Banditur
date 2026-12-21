@@ -64,7 +64,7 @@
   }
 </script>
 
-<div class="tg" data-sc>
+<div class="tg">
   <div class="tg-head" style:--n={days.length}>
     <span class="gut"></span>
     {#each days as d (d)}

@@ -22,6 +22,6 @@
   });
 </script>
 
-<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col overflow-y-auto p-5" data-sc>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col overflow-y-auto p-5">
   <PostMaker bind:this={maker} {ontoast} />
 </div>

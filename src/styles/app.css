@@ -1,18 +1,20 @@
-/* shadcn-svelte trial. Tailwind is loaded WITHOUT its preflight reset, so screens that are not converted keep their look.
-   The shadcn colour tokens are mapped onto Banditur's own tokens (tokens.css), so the brand colours and light/dark stay one source. */
-@layer legacy, theme, base, components, utilities;
-/* The old global CSS goes into the lowest layer, otherwise its unlayered `button { color: inherit }` would beat every Tailwind class. */
-@import './base.css' layer(legacy);
-@import './legacy-tools.css' layer(legacy);
-@import '../subtitles/editor.css';
+/* The app's one global stylesheet: Tailwind, the shadcn-svelte tokens (neutral theme, Banditur red as --primary)
+   and the few window-level rules a desktop app needs. */
 @import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import 'tw-animate-css';
+@import '../subtitles/editor.css';
 
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 /* shadcn's own neutral theme and default radius. Only --primary is ours (Banditur red). */
-[data-sc], :root {
+:root {
+  color-scheme: light;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* the surface behind photos and video */
+  --stage: #1C1A18;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -41,7 +43,9 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 }
-:root[data-theme='dark'], :root[data-theme='dark'] [data-sc] {
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --stage: #0D0C0B;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -113,22 +117,20 @@
 @custom-variant data-vertical (&:is([data-orientation='vertical'], [data-vertical]));
 @custom-variant data-on (&:is([data-state='on'], [data-on]:not([data-on='false'])));
 
-/* No Tailwind preflight, so borders would be currentColor: give the converted screens the brand line colour. */
 @layer base {
-  body, [data-sc] { background-color: var(--background); color: var(--foreground); }
-  /* A scoped slice of Tailwind's preflight (the full one would restyle the screens not converted yet). */
-  [data-sc] *, [data-sc] *::before, [data-sc] *::after { box-sizing: border-box; border: 0 solid; border-color: var(--color-border); }
-  [data-sc] :where(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
-  [data-sc] :where(h1, h2, h3, h4, p) { margin: 0; font-size: inherit; font-weight: inherit; }
-  [data-sc] :where(button, input, select, textarea) { font: inherit; color: inherit; margin: 0; padding: 0; background: transparent; }
-  [data-sc] :where(svg, img) { display: block; }
-  [data-sc] :where(fieldset) { margin: 0; padding: 0; min-width: 0; }
-  [data-sc] :where(legend) { padding: 0; }
-  [data-sc] :where(a) { color: inherit; text-decoration: inherit; }
-  /* what preflight would have reset: a bare button has no browser grey */
-  [data-sc] button, [data-slot='tabs-trigger'] { background-color: transparent; }
+  * { border-color: var(--border); outline-color: color-mix(in srgb, var(--ring) 50%, transparent); }
+  html, body { height: 100%; }
+  body {
+    background: var(--background); color: var(--foreground);
+    font-family: var(--font-sans); font-size: 14px; line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden; -webkit-user-select: none; user-select: none;
+  }
+  #app { height: 100dvh; display: flex; flex-direction: column; }
+  button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: pointer; }
+  input, textarea, select, [contenteditable='true'] { -webkit-user-select: text; user-select: text; }
+  [hidden] { display: none !important; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 }
-
-/* Page background of converted screens (the app shell around them is shadcn too). */
-:root { --sc-bg: oklch(1 0 0); }
-:root[data-theme='dark'] { --sc-bg: oklch(0.145 0 0); }

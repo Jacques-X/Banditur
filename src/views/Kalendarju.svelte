@@ -342,7 +342,7 @@
 
 <div class="cal bg-[var(--sc-bg)]">
   <section class="main">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-sc>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       {#if cal.view !== 'todo'}<h1 class="mr-auto text-xl font-semibold tracking-tight" title={title}>{title}</h1>{:else}<h1 class="mr-auto text-xl font-semibold tracking-tight">To-do</h1>{/if}
       {#if cal.view !== 'todo'}
         <div class="flex items-center gap-1">
@@ -357,7 +357,7 @@
         <Button onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Send />Poste issa</Button>
       </div>
     </div>
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-sc>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Tabs.Root value={cal.view} onValueChange={(v) => v && setView(v)}>
         <Tabs.List aria-label="Veduta">
           {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<Tabs.Trigger value={v}>{label}</Tabs.Trigger>{/each}
@@ -386,9 +386,9 @@
       <div class="todo"><TodoView todos={cal.todos} slots={cal.slots} events={cal.events} campaigns={cal.campaigns} today={todayStr} owners={usedOwners}
         onadd={(input) => { createTodo(input).catch((e) => toast(e.message, 'error')); }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
     {:else}
-    {#if cal.loading}<p class="text-muted-foreground text-sm" role="status" data-sc>{KALENDARJU_SERVER.loading}</p>{/if}
-    {#if cal.error}<div data-sc><Alert.Root variant="destructive" role="status"><Alert.Description>{cal.error}</Alert.Description></Alert.Root></div>{/if}
-    {#if filterC}<div data-sc><Alert.Root role="status"><Alert.Description class="flex items-center gap-2"><span class="size-2.5 shrink-0 rounded-sm" style:background={filterC.color}></span><span>Qed turi biss <b class="text-foreground">{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).</span><Button variant="link" size="sm" class="ml-auto h-auto px-0" onclick={() => setCampaignFilter('')}>Uri kollox</Button></Alert.Description></Alert.Root></div>{/if}
+    {#if cal.loading}<p class="text-muted-foreground text-sm" role="status">{KALENDARJU_SERVER.loading}</p>{/if}
+    {#if cal.error}<div><Alert.Root variant="destructive" role="status"><Alert.Description>{cal.error}</Alert.Description></Alert.Root></div>{/if}
+    {#if filterC}<div><Alert.Root role="status"><Alert.Description class="flex items-center gap-2"><span class="size-2.5 shrink-0 rounded-sm" style:background={filterC.color}></span><span>Qed turi biss <b class="text-foreground">{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).</span><Button variant="link" size="sm" class="ml-auto h-auto px-0" onclick={() => setCampaignFilter('')}>Uri kollox</Button></Alert.Description></Alert.Root></div>{/if}
     {#if cal.view === 'month'}
       <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} />
     {:else if cal.view === 'plan'}
@@ -403,7 +403,7 @@
   </section>
 
   {#if cal.view !== 'todo'}
-  <aside class="side bg-background text-foreground p-0.5" data-sc aria-label="Il-jum magħżul">
+  <aside class="side bg-background text-foreground p-0.5" aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
         <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onpostnow={postNowSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />

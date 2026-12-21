@@ -16,7 +16,7 @@
   const STATE = { queued: 'Fil-queue', done: 'Lest', failed: 'Hemm files li fallew', interrupted: 'Ġie interrott', cancelled: 'Ikkanċellat' };
 </script>
 
-<section class="flex min-h-0 flex-1 flex-col gap-4" aria-label="Progress" data-sc>
+<section class="flex min-h-0 flex-1 flex-col gap-4" aria-label="Progress">
   {#if mine && (job.running || job.result)}
     <div class="flex min-h-8 items-center gap-3">
       <h2 class="text-base font-semibold">{job.running ? 'Qed jipproċessa…' : job.result.title}</h2>

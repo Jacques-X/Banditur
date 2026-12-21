@@ -164,7 +164,7 @@
   {/if}
 {/snippet}
 
-<div class="tool bg-background text-foreground" data-sc>
+<div class="tool bg-background text-foreground">
   <section class="flex w-[420px] shrink-0 flex-col border-r" aria-label="Settings tax-xogħol">
     <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-5">
       <h1 class="text-xl font-semibold tracking-tight">Album</h1>

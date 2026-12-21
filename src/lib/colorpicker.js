@@ -1,3 +1,4 @@
+import './colorpicker.css';
 // One colour picker for the whole app: a colour wheel, a brightness slider,
 // R G B values and a hex field. It replaces the WebKit popover (a fixed grid of
 // swatches) for every <input type="color">, wherever it lives (Svelte views,

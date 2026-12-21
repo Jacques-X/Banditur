@@ -150,7 +150,7 @@
 
 </script>
 
-<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col items-center gap-4 overflow-auto p-6" data-sc>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col items-center gap-4 overflow-auto p-6">
   <section class="flex w-full max-w-[720px] shrink-0 flex-col gap-4" aria-label="Niżżel minn YouTube">
     <h1 class="text-xl font-semibold tracking-tight">YouTube</h1>
     <Card.Root class="shrink-0"><Card.Content>

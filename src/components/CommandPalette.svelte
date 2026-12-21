@@ -61,7 +61,7 @@
   $effect(() => { q; value = '0'; });
 </script>
 
-<Command.Dialog data-sc open={true} onOpenChange={(o) => { if (!o) onclose(); }} bind:value shouldFilter={false} loop
+<Command.Dialog open={true} onOpenChange={(o) => { if (!o) onclose(); }} bind:value shouldFilter={false} loop
   title="Fittex" description="Mur fejn trid jew fittex" class="sm:max-w-xl">
   <Command.Input bind:value={q} placeholder="Mur fejn trid jew fittex… (screens, avvenimenti, proġetti)" aria-label="Fittex" spellcheck="false" autocomplete="off" />
   <Command.List class="max-h-[min(420px,60vh)]" aria-label="Riżultati">

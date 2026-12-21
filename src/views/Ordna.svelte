@@ -205,7 +205,7 @@
   const syncText = (c) => (c.role !== 'secondary' ? '' : c.frameAdjustment ? `${OR.manualPlacement} (${c.frameAdjustment > 0 ? '+' : ''}${Math.round(c.frameAdjustment * O.sequenceFormat(clips).fps)}f)` : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncMatched : OR.unmatched);
 </script>
 
-<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col" data-sc>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col">
   <div class="flex flex-1 flex-col items-center overflow-y-auto p-6">
     <div class="flex w-full max-w-[860px] flex-col gap-4">
     <h1 class="text-xl font-semibold tracking-tight">Ordna</h1>
