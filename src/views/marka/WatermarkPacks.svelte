@@ -1,6 +1,7 @@
 <script>
   // Installed watermark packs: import / export / delete a pack, add or remove
   // single watermarks, or add many photographers in one go from their PNGs.
+  import { onMount } from 'svelte';
   import Modal from '../../components/Modal.svelte';
   import Icon from '../../components/Icon.svelte';
   import { invoke, openDialog, saveDialog, fileSrc, allowFolder } from '../../lib/tauri.js';
@@ -9,10 +10,15 @@
   import { WM } from '../../strings.js';
   import { marks, refreshPacks } from './packs.svelte.js';
 
-  let { onclose } = $props();
+  // `start`: 'list' (default), 'add' (one watermark) or 'bulk' (many at once) — opened straight into that screen.
+  let { onclose, start = 'list' } = $props();
   let mode = $state('list');           // list | add | bulk
   let busy = $state('');
   const NEW = '__new__';
+  onMount(() => {
+    if (start === 'add') openAdd();
+    else if (start === 'bulk') openBulk();
+  });
 
   // ── List ─────────────────────────────────────────────────────────────────
   async function exportPack(p) {
@@ -164,7 +170,7 @@
         <div class="field"><span class="label">Portrait (PNG)</span><button class="btn" type="button" onclick={() => pickPng('portrait')}>{add.portrait ? wmBaseName(add.portrait) : 'Agħżel…'}</button></div>
         <div class="field"><span class="label">Landscape (PNG)</span><button class="btn" type="button" onclick={() => pickPng('landscape')}>{add.landscape ? wmBaseName(add.landscape) : 'Agħżel…'}</button></div>
       </div>
-      <p class="help">Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt.</p>
+      <p class="help">Tal-inqas waħda. Jekk tagħżel waħda biss, tintuża għal kull ritratt. Kull PNG irid ikollu sfond trasparenti u proporzjon <strong>3:2</strong> (portrait: 2:3, eż. 6000×4000); inkella ma jiġix miżjud.</p>
     </div>
     {#snippet footer()}
       <button class="btn" type="button" onclick={() => (mode = 'list')}>Lura</button>
@@ -174,7 +180,7 @@
 {:else}
   <Modal title="Żid ħafna watermarks" width={680} onclose={() => { if (!busy) mode = 'list'; }}>
     <div class="form">
-      <p class="help">Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="mono">Ganni-portrait.png</span> u <span class="mono">Ganni-landscape.png</span>).</p>
+      <p class="help">Agħżel il-PNGs kollha f'daqqa. Il-files jingħaqdu skont l-isem (eż. <span class="mono">Ganni-portrait.png</span> u <span class="mono">Ganni-landscape.png</span>). Kull PNG irid ikollu sfond trasparenti u proporzjon 3:2 / 2:3.</p>
       <div class="two">
         <div class="field"><label class="label" for="wb-pack">Fil-pack</label>
           <select id="wb-pack" class="select" bind:value={bulk.pack} disabled={!!busy}>

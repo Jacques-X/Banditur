@@ -26,6 +26,8 @@
     ['marki', 'Watermarks'], ['aggornamenti', 'Aġġornamenti'], ['shortcuts', 'Shortcuts'],
   ];
   let packsOpen = $state(false);
+  let packsStart = $state('list');
+  function openPacks(start) { packsStart = start; packsOpen = true; }
 
   $effect(() => { if (active && app.settingsSection === 'sistema' && !health.running && Date.now() - health.at > 60000) untrack(runHealth); });
   $effect(() => { if (active && app.settingsSection === 'sistema') untrack(refreshPhotoCache); });
@@ -127,8 +129,11 @@
       <label class="check"><input type="checkbox" checked={app.studioDark} onchange={e => setStudioDark(e.currentTarget.checked)} />Traskrittura, Murtali u Posts dejjem f'Dark mode — ir-ritratti u l-videos jidhru aħjar fuq sfond skur</label>
 
     {:else if app.settingsSection === 'marki'}
-      <div class="h"><h2>Watermarks</h2><span class="spacer"></span><button class="btn primary" type="button" onclick={() => (packsOpen = true)}>Manage watermarks</button></div>
-      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app: jiġu f'packs (.bwpack) li tinstalla hawn jew minn Album.</p>
+      <div class="h"><h2>Watermarks</h2><span class="spacer"></span>
+        <button class="btn" type="button" onclick={() => openPacks('add')}>Watermark wieħed</button>
+        <button class="btn" type="button" onclick={() => openPacks('bulk')}>Ħafna f'daqqa</button>
+        <button class="btn primary" type="button" onclick={() => openPacks('list')}>Manage watermarks</button></div>
+      <p class="help">Il-watermarks tal-fotografi ma jiġux mal-app. Żid watermark wieħed jew ħafna mill-PNGs, jew importa pack (.bwpack) minn "Manage watermarks". Dan jista' jsir ukoll minn Album.</p>
       <div class="card list">
         {#each marks.packs as p (p.id)}
           <div class="prow"><span><strong>{p.name}</strong> <span class="muted small">· version {p.version} · {p.watermarks.length} watermarks</span></span></div>
@@ -245,7 +250,7 @@
   </section>
 </div>
 
-{#if packsOpen}<WatermarkPacks onclose={() => (packsOpen = false)} />{/if}
+{#if packsOpen}<WatermarkPacks start={packsStart} onclose={() => (packsOpen = false)} />{/if}
 
 <style>
   .settings { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 40px; padding: 28px 40px 0; }

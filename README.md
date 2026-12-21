@@ -361,10 +361,10 @@ Watermarks are **not bundled** with the app. They live in installed packs under 
 (macOS: `~/Library/Application Support/app.banditur.desktop/watermarks/<pack-id>/`; Windows: `%APPDATA%\app.banditur.desktop\watermarks\<pack-id>\`), so adding or removing
 a photographer never needs a rebuild and survives app updates.
 
-Manage them from **Settings → Watermarks → Manage watermarks** or **Album → Manage watermarks**:
-- **Import pack (.bwpack)** — install/update a `.bwpack` (or `.zip`) file
-- **Add many…** — build a whole pack at once: choose all the PNGs in one go (⌘A in the file dialog), check the list (names come from the file names or their folder; portrait/landscape is detected from the picture size; wrong ratios, duplicates and failures are flagged per row), pick or name the pack and press Add. Optionally saves a `.bwpack` to send to others
-- **+ Marka ġdida** — add a single photographer to an existing pack (or a new pack) from PNGs; bumps the pack version
+Manage them from **Settings → Watermarks** (the buttons *Watermark wieħed*, *Ħafna f'daqqa* and *Manage watermarks*) or **Album → Manage watermarks**:
+- **Import pack (.bwpack)** — install/update a `.bwpack` (or `.zip`) file (inside *Manage watermarks*)
+- **Ħafna f'daqqa** (*Add many*) — build a whole pack at once: choose all the PNGs in one go (⌘A in the file dialog), check the list (names come from the file names or their folder; portrait/landscape is detected from the picture size; wrong ratios, duplicates and failures are flagged per row), pick or name the pack and press Add. Optionally saves a `.bwpack` to send to others
+- **Watermark wieħed** (*one watermark*) — add a single photographer to an existing pack (or a new pack) from PNGs; bumps the pack version. Saving checks each PNG: transparent background and 3:2 / 2:3 within 1%; a refused file is reported with the reason (the bulk screen flags the same ratio per row)
 - **Export** — save an installed pack as a `.bwpack` to send to other members
 - **Ħassar** / **✕** — delete a whole pack or one watermark
 
