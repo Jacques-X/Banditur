@@ -3,7 +3,13 @@
   // each week against the target, and the empty days still ahead (each one click away from a new
   // planned post). Everything counts by link: a planned post is in the campaign once it names it,
   // whatever its date and status.
-  import Icon from '../../components/Icon.svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import FlagIcon from '@lucide/svelte/icons/flag';
+  import PencilIcon from '@lucide/svelte/icons/pencil';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
   import { MONTHS_SHORT } from '../../lib/format.js';
   import { campaignWeeks, emptyDays, runs, STATUS_NAMES, STATUSES, isPrepared, mix, perPlatform, byOwner, dueOf } from './campaigns.js';
   import { platformById } from '../../platforms.js';
@@ -29,123 +35,92 @@
   const phase = $derived(today < campaign.from ? `Tibda fi ${daysBetween(today, campaign.from)} ijiem` : today > campaign.to ? 'Għaddiet' : `Jum ${daysBetween(campaign.from, today) + 1} minn ${length}`);
 </script>
 
-<div class="cp">
-  <div class="cp-h">
-    <span class="sw" style:background={campaign.color}></span>
-    <h2>{campaign.name}</h2>
-    <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={onclose}><Icon name="x" /></button>
+<div class="grid gap-4">
+  <div class="flex items-center gap-2">
+    <span class="size-3 shrink-0 rounded-sm" style:background={campaign.color}></span>
+    <h2 class="min-w-0 flex-1 text-base font-semibold tracking-tight">{campaign.name}</h2>
+    <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={onclose}><XIcon /></Button>
   </div>
-  <div class="muted small">{short(campaign.from)} – {short(campaign.to)} {campaign.to.slice(0, 4)} · {length} {length === 1 ? 'jum' : 'ijiem'} · {phase}</div>
-  {#if campaign.goal}<p class="goal"><Icon name="flag" size={13} /> {campaign.goal}</p>{/if}
-
-  <div class="acts">
-    <button class="btn sm" type="button" onclick={onedit}><Icon name="pen" size={13} />Editja</button>
-    <button class="btn sm" type="button" aria-pressed={filtered} onclick={onfilter}>{filtered ? 'Uri kollox' : 'Uri biss din'}</button>
-    <button class="btn sm" type="button" onclick={() => onnewslot(today > campaign.from && today <= campaign.to ? today : campaign.from)}><Icon name="plus" size={13} />Ippjana post</button>
+  <div class="grid gap-1">
+    <p class="text-muted-foreground text-xs">{short(campaign.from)} – {short(campaign.to)} {campaign.to.slice(0, 4)} · {length} {length === 1 ? 'jum' : 'ijiem'} · {phase}</p>
+    {#if campaign.goal}<p class="flex items-center gap-1.5 text-sm"><FlagIcon class="size-3.5" />{campaign.goal}</p>{/if}
   </div>
 
-  <div class="stats">
-    <div><b>{mine.length}</b><span>ippjanati</span></div>
-    {#each byStatus as [st, n]}<div><b>{n}</b><span>{STATUS_NAMES[st].toLowerCase()}</span></div>{/each}
-    <div><b>{linkedEvents.length}</b><span>avvenimenti</span></div>
+  <div class="flex flex-wrap gap-2">
+    <Button variant="outline" size="sm" onclick={onedit}><PencilIcon data-icon="inline-start" />Editja</Button>
+    <Button variant={filtered ? 'secondary' : 'outline'} size="sm" aria-pressed={filtered} onclick={onfilter}>{filtered ? 'Uri kollox' : 'Uri biss din'}</Button>
+    <Button variant="outline" size="sm" onclick={() => onnewslot(today > campaign.from && today <= campaign.to ? today : campaign.from)}><PlusIcon data-icon="inline-start" />Ippjana post</Button>
   </div>
 
-  <div class="sec">
-    <div class="sec-h">Kull ġimgħa{campaign.target ? ` · mira ${campaign.target}` : ''}</div>
+  <div class="grid grid-cols-3 gap-2">
+    {#snippet stat(n, label)}<div class="bg-muted grid rounded-lg px-2 py-1.5"><b class="text-base">{n}</b><span class="text-muted-foreground text-xs">{label}</span></div>{/snippet}
+    {@render stat(mine.length, 'ippjanati')}
+    {#each byStatus as [st, n]}{@render stat(n, STATUS_NAMES[st].toLowerCase())}{/each}
+    {@render stat(linkedEvents.length, 'avvenimenti')}
+  </div>
+
+  <div class="grid gap-1">
+    <h3 class="text-muted-foreground text-sm font-medium">Kull ġimgħa{campaign.target ? ` · mira ${campaign.target}` : ''}</h3>
     {#each weekRows as w (w.week)}
-      <button class="wk" type="button" class:short={w.short && addDays(w.week, 6) >= today} class:past={addDays(w.week, 6) < today} onclick={() => onpick(w.week < campaign.from ? campaign.from : w.week, 'week')}>
-        <span class="mono muted">{short(w.week < campaign.from ? campaign.from : w.week)}</span>
-        <span class="meter"><span style:width="{Math.min(100, (w.count / Math.max(w.need, w.count, 1)) * 100)}%" style:background={campaign.color}></span></span>
-        <span class="mono">{w.count}{w.need ? `/${w.need}` : ''}</span>
-      </button>
+      <Button variant="ghost" size="sm" class="grid w-full grid-cols-[52px_1fr_40px] gap-2 px-2 font-normal {addDays(w.week, 6) < today ? 'opacity-55' : ''} {w.short && addDays(w.week, 6) >= today ? 'bg-destructive/10 text-destructive' : ''}" onclick={() => onpick(w.week < campaign.from ? campaign.from : w.week, 'week')}>
+        <span class="text-muted-foreground text-left font-mono text-xs">{short(w.week < campaign.from ? campaign.from : w.week)}</span>
+        <Progress class="[&>[data-slot=progress-indicator]]:bg-(--c)" style="--c: {campaign.color}" value={Math.min(100, (w.count / Math.max(w.need, w.count, 1)) * 100)} />
+        <span class="text-right font-mono text-xs">{w.count}{w.need ? `/${w.need}` : ''}</span>
+      </Button>
     {/each}
   </div>
 
-  <div class="sec">
-    <div class="sec-h">Ijiem vojta li ġejjin</div>
+  <div class="grid gap-1">
+    <h3 class="text-muted-foreground text-sm font-medium">Ijiem vojta li ġejjin</h3>
     {#each gaps as [a, b] (a)}
-      <div class="gap">
-        <button class="link small" type="button" onclick={() => onpick(a, 'month')}>{a === b ? short(a) : `${short(a)} – ${short(b)}`}</button>
-        <span class="muted small">{daysBetween(a, b) + 1} {a === b ? 'jum' : 'ijiem'}</span>
-        <button class="link small" type="button" onclick={() => onnewslot(a)}>+ ippjana</button>
+      <div class="flex items-center gap-2">
+        <Button variant="link" size="sm" class="h-auto px-0" onclick={() => onpick(a, 'month')}>{a === b ? short(a) : `${short(a)} – ${short(b)}`}</Button>
+        <span class="text-muted-foreground flex-1 text-xs">{daysBetween(a, b) + 1} {a === b ? 'jum' : 'ijiem'}</span>
+        <Button variant="link" size="sm" class="h-auto px-0" onclick={() => onnewslot(a)}>+ ippjana</Button>
       </div>
     {:else}
-      <p class="muted small">{today > campaign.to ? 'Il-kampanja għaddiet.' : 'Kull jum li ġej għandu xi ħaġa.'}</p>
+      <p class="text-muted-foreground text-sm">{today > campaign.to ? 'Il-kampanja għaddiet.' : 'Kull jum li ġej għandu xi ħaġa.'}</p>
     {/each}
   </div>
 
-  <div class="sec">
-    <div class="sec-h">Posts ippjanati ({mine.length})</div>
+  <div class="grid gap-1">
+    <h3 class="text-muted-foreground text-sm font-medium">Posts ippjanati ({mine.length})</h3>
     {#each mine as s (s.id)}
-      <button class="ev" type="button" onclick={() => onopenslot(s)}>
-        <span class="mono muted">{short(s.day)}{s.time ? ` ${s.time}` : ''}</span><span class="truncate">{s.title}{#if s.owner}<span class="muted small">&nbsp;· {s.owner}</span>{/if}</span>{#if !isPrepared(s) && dueOf(s) < today}<span class="pill danger">Tard</span>{/if}<span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'draft' ? 'meta' : s.status === 'done' ? 'meta' : ''}">{STATUS_NAMES[s.status]}</span>
-      </button>
+      <Button variant="ghost" class="h-auto w-full justify-start gap-2 px-2 py-1.5 font-normal" onclick={() => onopenslot(s)}>
+        <span class="text-muted-foreground font-mono text-xs">{short(s.day)}{s.time ? ` ${s.time}` : ''}</span>
+        <span class="min-w-0 flex-1 truncate text-left">{s.title}{#if s.owner}<span class="text-muted-foreground text-xs">&nbsp;· {s.owner}</span>{/if}</span>
+        {#if !isPrepared(s) && dueOf(s) < today}<Badge variant="destructive">Tard</Badge>{/if}
+        <Badge variant={s.status === 'done' ? 'default' : s.status === 'idea' ? 'outline' : 'secondary'}>{STATUS_NAMES[s.status]}</Badge>
+      </Button>
     {:else}
-      <p class="muted small">Xejn ippjanat s’issa.</p>
+      <p class="text-muted-foreground text-sm">Xejn ippjanat s’issa.</p>
     {/each}
   </div>
-  <div class="sec">
-    <div class="sec-h">Taħlita <span class="muted">· posts ippjanati</span></div>
+
+  <div class="grid gap-1">
+    <h3 class="text-muted-foreground text-sm font-medium">Taħlita <span class="font-normal">· posts ippjanati</span></h3>
     {#each types as t (t.name)}
-      <div class="mx" class:none={!t.name}>
+      <div class="grid grid-cols-[minmax(0,1fr)_90px_56px] items-center gap-2 px-2 text-sm {t.name ? '' : 'text-muted-foreground'}">
         <span class="truncate">{t.name || 'Bla tip'}</span>
-        <span class="meter"><span style:width="{(t.count / topType) * 100}%" style:background={t.name ? campaign.color : 'var(--line-strong)'}></span></span>
-        <span class="mono">{t.count}</span>
+        <Progress class="[&>[data-slot=progress-indicator]]:bg-(--c)" style="--c: {t.name ? campaign.color : 'var(--muted-foreground)'}" value={(t.count / topType) * 100} />
+        <span class="text-right font-mono text-xs">{t.count}</span>
       </div>
     {:else}
-      <p class="muted small">Xejn s’issa.</p>
+      <p class="text-muted-foreground text-sm">Xejn s’issa.</p>
     {/each}
-    {#if plats.length}
-      <div class="plats">{#each plats as [id, n] (id)}<span class="pill">{platformById(id)?.short || id} {n}</span>{/each}</div>
-    {/if}
-    {#if types.length && types.every((t) => t.name && t.count === mine.length)}<p class="muted small">Kollox tip wieħed: ikkunsidra xi Reel jew Story.</p>{/if}
+    {#if plats.length}<div class="flex flex-wrap gap-1.5 px-2 py-0.5">{#each plats as [id, n] (id)}<Badge variant="outline">{platformById(id)?.short || id} {n}</Badge>{/each}</div>{/if}
+    {#if types.length && types.every((t) => t.name && t.count === mine.length)}<p class="text-muted-foreground text-sm">Kollox tip wieħed: ikkunsidra xi Reel jew Story.</p>{/if}
   </div>
 
   {#if people.length}
-    <div class="sec">
-      <div class="sec-h">Min qed jagħmel xiex</div>
+    <div class="grid gap-1">
+      <h3 class="text-muted-foreground text-sm font-medium">Min qed jagħmel xiex</h3>
       {#each people as o (o.owner)}
-        <div class="mx pp"><span class="truncate" class:muted={!o.owner}>{o.owner || 'Ħadd assenjat'}</span><span class="mono" class:late={o.late}>{o.open} miftuħa{o.late ? ` · ${o.late} tard` : ''}</span></div>
+        <div class="flex items-center gap-2 px-2 text-sm"><span class="min-w-0 flex-1 truncate" class:text-muted-foreground={!o.owner}>{o.owner || 'Ħadd assenjat'}</span><span class="font-mono text-xs {o.late ? 'text-destructive' : ''}">{o.open} miftuħa{o.late ? ` · ${o.late} tard` : ''}</span></div>
       {/each}
     </div>
   {/if}
 
-  {#if campaign.notes}<div class="sec"><div class="sec-h">Noti</div><p class="small notes">{campaign.notes}</p></div>{/if}
+  {#if campaign.notes}<div class="grid gap-1"><h3 class="text-muted-foreground text-sm font-medium">Noti</h3><p class="text-sm whitespace-pre-wrap">{campaign.notes}</p></div>{/if}
   <TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />
 </div>
-
-<style>
-  .cp { display: flex; flex-direction: column; gap: 10px; }
-  .cp-h { display: flex; align-items: center; gap: 8px; }
-  .cp-h h2 { margin: 0; font-size: 17px; flex: 1; min-width: 0; }
-  .sw { width: 12px; height: 12px; border-radius: 4px; flex-shrink: 0; }
-  .goal { margin: 0; font-size: 13px; display: flex; gap: 6px; align-items: center; }
-  .acts { display: flex; gap: 6px; flex-wrap: wrap; }
-  .acts [aria-pressed='true'] { border-color: var(--lg-accent); background: var(--accent-soft); }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .stats div { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: var(--bg-sunken); }
-  .stats b { font-size: 16px; }
-  .stats span { font-size: 11px; color: var(--lg-muted); }
-  .sec { display: flex; flex-direction: column; gap: 4px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
-  .wk { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 52px 1fr 40px; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; }
-  .wk:hover { background: var(--hover); }
-  .wk.past { opacity: .55; }
-  .wk.short { background: var(--warn-bg); color: var(--warn-fg); }
-  .meter { height: 6px; border-radius: 3px; background: var(--bar); overflow: hidden; }
-  .meter span { display: block; height: 100%; border-radius: 3px; }
-  .mono { font-family: var(--font-mono); font-size: 11.5px; text-align: right; }
-  .wk .mono:first-child { text-align: left; }
-  .gap { display: flex; gap: 8px; align-items: baseline; }
-  .gap .muted { flex: 1; }
-  .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
-  .ev:hover { background: var(--hover); }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-  .notes { margin: 0; white-space: pre-wrap; }
-  .mx { display: grid; grid-template-columns: minmax(0, 1fr) 90px 56px; gap: 8px; align-items: center; font-size: 12.5px; padding: 1px 6px; }
-  .mx.none { color: var(--lg-muted); }
-  .mx.pp { grid-template-columns: minmax(0, 1fr) auto; }
-  .mx .mono { text-align: right; }
-  .late { color: var(--danger-fg); }
-  .plats { display: flex; gap: 6px; flex-wrap: wrap; padding: 2px 6px; }
-</style>

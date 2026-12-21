@@ -36,6 +36,13 @@
     setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot, createTodo, updateTodo, removeTodo } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Kbd } from '$lib/components/ui/kbd/index.js';
+  import XIcon from '@lucide/svelte/icons/x';
   import { keyIntent, autofocus, required } from '../lib/formkeys.js';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { addDays, addMonths, mondayOf, monthGrid, occurrences, moved, shiftWall, wallOf, dayOf, timeOf, weekday } from './kalendarju/model.js';
@@ -396,7 +403,7 @@
   </section>
 
   {#if cal.view !== 'todo'}
-  <aside class="side" aria-label="Il-jum magħżul">
+  <aside class="side bg-background text-foreground p-0.5" data-sc aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
         <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onpostnow={postNowSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />
@@ -410,48 +417,48 @@
         onedit={() => editCampaign(campPageC)} onclose={() => (campPage = '')} onfilter={() => toggleFilter(campPageC.id)}
         onpick={(d, v) => { goTo(d, v); }} onnewslot={(d) => newSlot(d)} onopenslot={openSlot} {...todoProps('campaign', campPageC.id)} />
     {:else if inspector}
-      <form class="insp" onsubmit={(e) => { e.preventDefault(); save(); }}>
-        <div class="insp-h"><h2>{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
-          <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={() => (inspector = null)}><Icon name="x" /></button></div>
-        <div class="field"><label class="label" for="ev-title">Titlu</label><input id="ev-title" class="input" use:autofocus bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
-          {#if titleErr}<span class="field-error" id="ev-title-err" role="alert">{titleErr}</span>{/if}</div>
-        <label class="check"><input type="checkbox" checked={inspector.allDay} onchange={(e) => toggleAllDay(e.currentTarget.checked)} />Il-jum kollu</label>
-        <div class="two">
-          <div class="field"><label class="label" for="ev-s">Jum</label><input id="ev-s" class="input" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></div>
-          {#if !inspector.allDay}<div class="field"><label class="label" for="ev-t">Ħin</label><input id="ev-t" class="input" type="time" value={timeOf(inspector.start)} onchange={(e) => setTime(e.currentTarget.value)} /></div>{/if}
-        </div>
-        <div class="field"><label class="label" for="ev-r">Jirrepeti</label>
-          <select id="ev-r" class="select" bind:value={inspector.freq}>
-            <option value="">Le</option><option value="daily">Kuljum</option><option value="weekly">Kull ġimgħa</option><option value="monthly">Kull xahar</option><option value="yearly">Kull sena</option>
-          </select></div>
-        {#if inspector.freq}
-          <div class="two">
-            <div class="field"><label class="label" for="ev-i">Kull</label><input id="ev-i" class="input" type="number" min="1" max="30" bind:value={inspector.interval} /></div>
-            <div class="field"><label class="label" for="ev-u">Sa</label><input id="ev-u" class="input" type="date" bind:value={inspector.until} /></div>
+      <form onsubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field.Group class="gap-4">
+          <div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold tracking-tight">{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
+            <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={() => (inspector = null)}><XIcon /></Button></div>
+          <Field.Field data-invalid={titleErr ? 'true' : undefined}><Field.Label for="ev-title">Titlu</Field.Label>
+            <Input id="ev-title" {@attach autofocus} bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
+            {#if titleErr}<Field.Error id="ev-title-err">{titleErr}</Field.Error>{/if}</Field.Field>
+          <Field.Field orientation="horizontal"><Checkbox id="ev-allday" checked={inspector.allDay} onCheckedChange={(v) => toggleAllDay(v)} /><Field.Label for="ev-allday" class="font-normal">Il-jum kollu</Field.Label></Field.Field>
+          <div class="grid grid-cols-2 gap-2">
+            <Field.Field><Field.Label for="ev-s">Jum</Field.Label><Input id="ev-s" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></Field.Field>
+            {#if !inspector.allDay}<Field.Field><Field.Label for="ev-t">Ħin</Field.Label><Input id="ev-t" type="time" value={timeOf(inspector.start)} onchange={(e) => setTime(e.currentTarget.value)} /></Field.Field>{/if}
           </div>
-        {/if}
-        {#if cal.campaigns.length}
-          <div class="field"><label class="label" for="ev-camp">Kampanja</label>
-            <select id="ev-camp" class="select" bind:value={inspector.campaign}>
-              <option value="">L-ebda</option>
-              {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-            </select></div>
-        {/if}
-        <div class="field"><label class="label" for="ev-loc">Fejn</label><input id="ev-loc" class="input" bind:value={inspector.location} /></div>
-        <div class="field"><label class="label" for="ev-desc">Noti</label><textarea id="ev-desc" class="textarea" rows="3" bind:value={inspector.description}></textarea></div>
-        <div class="insp-actions">
-          <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
-          <button class="btn" type="button" onclick={() => (inspector = null)}>Ikkanċella</button>
-          {#if inspector.mode === 'edit'}
-            <span class="spacer"></span>
-            <button class="link danger" type="button" onclick={remove}>Ħassar</button>
+          <Field.Field><Field.Label for="ev-r">Jirrepeti</Field.Label>
+            <NativeSelect.Root id="ev-r" class="w-full" bind:value={inspector.freq}>
+              <NativeSelect.Option value="">Le</NativeSelect.Option><NativeSelect.Option value="daily">Kuljum</NativeSelect.Option><NativeSelect.Option value="weekly">Kull ġimgħa</NativeSelect.Option><NativeSelect.Option value="monthly">Kull xahar</NativeSelect.Option><NativeSelect.Option value="yearly">Kull sena</NativeSelect.Option>
+            </NativeSelect.Root></Field.Field>
+          {#if inspector.freq}
+            <div class="grid grid-cols-2 gap-2">
+              <Field.Field><Field.Label for="ev-i">Kull</Field.Label><Input id="ev-i" type="number" min="1" max="30" bind:value={inspector.interval} /></Field.Field>
+              <Field.Field><Field.Label for="ev-u">Sa</Field.Label><Input id="ev-u" type="date" bind:value={inspector.until} /></Field.Field>
+            </div>
           {/if}
-        </div>
+          {#if cal.campaigns.length}
+            <Field.Field><Field.Label for="ev-camp">Kampanja</Field.Label>
+              <NativeSelect.Root id="ev-camp" class="w-full" bind:value={inspector.campaign}>
+                <NativeSelect.Option value="">L-ebda</NativeSelect.Option>
+                {#each cal.campaigns as c (c.id)}<NativeSelect.Option value={c.id}>{c.name}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+          {/if}
+          <Field.Field><Field.Label for="ev-loc">Fejn</Field.Label><Input id="ev-loc" bind:value={inspector.location} /></Field.Field>
+          <Field.Field><Field.Label for="ev-desc">Noti</Field.Label><Textarea id="ev-desc" rows={3} bind:value={inspector.description} /></Field.Field>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button type="submit">Issejvja <Kbd class="bg-primary-foreground/15 text-primary-foreground">{keys('⌘↵')}</Kbd></Button>
+            <Button variant="outline" onclick={() => (inspector = null)}>Ikkanċella</Button>
+            {#if inspector.mode === 'edit'}<span class="flex-1"></span><Button variant="ghost" class="text-destructive" onclick={remove}>Ħassar</Button>{/if}
+          </div>
+        </Field.Group>
       </form>
     {:else if pageEvent}
       <EventPage event={pageEvent} onedit={() => openEdit(pageEvent)} onclose={() => (page = null)} {...todoProps('event', pageEvent.id)} />
     {:else}
-      <div data-sc class="bg-background text-foreground grid gap-5">
+      <div class="grid gap-5">
         <div class="grid gap-2">
           <p class="text-muted-foreground text-sm">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</p>
           <h2 class="text-base font-semibold tracking-tight">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
@@ -544,29 +551,6 @@
   .nav { display: flex; gap: 4px; }
   .spacer { flex: 1; }
   .side { width: 296px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-  .day { margin: 0; font-size: 20px; }
-  .sec { display: flex; flex-direction: column; gap: 6px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lg-muted); }
-  .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
-  .ev:hover { background: var(--hover); }
-  .ev .bar { width: 4px; align-self: stretch; border-radius: 2px; }
-  .ev-t { display: flex; flex-direction: column; min-width: 0; }
-  .mono { font-family: var(--font-mono); font-size: 11.5px; }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-  .insp { display: flex; flex-direction: column; gap: 10px; }
-  .insp-h { display: flex; justify-content: space-between; align-items: center; }
-  .insp-h h2 { margin: 0; font-size: 16px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .ev .bar.dotted { background: none; border-left: 3px dotted; width: 0; }
-  .ev.past { opacity: .6; }
-  .camp-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
-  .camp-row.on { background: var(--accent-soft); }
-  .camp-row .ev { flex: 1; min-width: 0; }
-  .cchip { all: unset; display: inline-block; margin: 4px 4px 0 0; padding: 1px 8px; border-radius: 9px; font-size: 11px; font-weight: 600; cursor: pointer; background: color-mix(in srgb, var(--c) 22%, transparent); border-left: 3px solid var(--c); }
-  .gapnote { margin-top: 6px; }
-  .filter { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; }
-  .filter .link { margin-left: auto; }
   .sw { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
   .camp { max-width: 180px; border-left: 4px solid var(--c); }
 </style>

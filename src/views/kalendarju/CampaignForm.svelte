@@ -3,7 +3,12 @@
   // week it should have (0 = no target). Rules: cleanCampaign in shared/event-rules.js.
   import { untrack } from 'svelte';
   import { keys } from '../../lib/platform.js';
-  import Icon from '../../components/Icon.svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import { Kbd } from '$lib/components/ui/kbd/index.js';
   import { daysBetween } from './model.js';
   import { autofocus, required } from '../../lib/formkeys.js';
 
@@ -20,37 +25,34 @@
   const length = $derived(f.from && f.to && f.to >= f.from ? daysBetween(f.from, f.to) + 1 : 0);
 </script>
 
-<form class="insp" onsubmit={submit}>
-  <div class="insp-h"><h2>{isNew ? 'Kampanja ġdida' : 'Editja l-kampanja'}</h2>
-    <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={onclose}><Icon name="x" /></button></div>
-  <div class="field"><label class="label" for="cp-name">Isem</label>
-    <div class="row"><input type="color" bind:value={f.color} aria-label="Kulur" /><input id="cp-name" class="input" use:autofocus bind:value={f.name} placeholder="eż. Festa 2027" aria-invalid={err ? 'true' : undefined} aria-describedby={err ? 'cp-name-err' : undefined} oninput={() => (err = '')} /></div>
-    {#if err}<span class="field-error" id="cp-name-err" role="alert">{err}</span>{/if}</div>
-  <div class="two">
-    <div class="field"><label class="label" for="cp-from">Mill</label><input id="cp-from" class="input" type="date" bind:value={f.from} /></div>
-    <div class="field"><label class="label" for="cp-to">Sa</label><input id="cp-to" class="input" type="date" bind:value={f.to} /></div>
-  </div>
-  {#if length}<p class="muted small len">{length} {length === 1 ? 'jum' : 'ijiem'}</p>{/if}
-  <div class="field"><label class="label" for="cp-target">Mira: posts fil-ġimgħa</label>
-    <input id="cp-target" class="input" type="number" min="0" max="50" bind:value={f.target} />
-    <span class="muted small">0 = l-ebda mira. Ġimgħa b’inqas minn hekk tidher bl-oranġjo.</span></div>
-  <div class="field"><label class="label" for="cp-goal">L-għan</label><input id="cp-goal" class="input" bind:value={f.goal} placeholder="eż. Biljetti mibjugħa għall-kunċert" /></div>
-  <div class="field"><label class="label" for="cp-notes">Noti</label><textarea id="cp-notes" class="textarea" rows="3" bind:value={f.notes}></textarea></div>
-  <div class="insp-actions">
-    <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
-    <button class="btn" type="button" onclick={onclose}>Ikkanċella</button>
-    {#if !isNew}<button class="link danger" type="button" onclick={onremove}>Ħassar</button>{/if}
-  </div>
+<form onsubmit={submit}>
+  <Field.Group class="gap-4">
+    <div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold tracking-tight">{isNew ? 'Kampanja ġdida' : 'Editja l-kampanja'}</h2>
+      <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={onclose}><XIcon /></Button></div>
+    <Field.Field data-invalid={err ? 'true' : undefined}>
+      <Field.Label for="cp-name">Isem</Field.Label>
+      <div class="flex gap-2">
+        <Input type="color" class="w-10 shrink-0 p-1" bind:value={f.color} aria-label="Kulur" />
+        <Input id="cp-name" {@attach autofocus} bind:value={f.name} placeholder="eż. Festa 2027" aria-invalid={err ? 'true' : undefined} aria-describedby={err ? 'cp-name-err' : undefined} oninput={() => (err = '')} />
+      </div>
+      {#if err}<Field.Error id="cp-name-err">{err}</Field.Error>{/if}
+    </Field.Field>
+    <div class="grid grid-cols-2 gap-2">
+      <Field.Field><Field.Label for="cp-from">Mill</Field.Label><Input id="cp-from" type="date" bind:value={f.from} /></Field.Field>
+      <Field.Field><Field.Label for="cp-to">Sa</Field.Label><Input id="cp-to" type="date" bind:value={f.to} /></Field.Field>
+    </div>
+    {#if length}<p class="text-muted-foreground -mt-3 text-xs">{length} {length === 1 ? 'jum' : 'ijiem'}</p>{/if}
+    <Field.Field>
+      <Field.Label for="cp-target">Mira: posts fil-ġimgħa</Field.Label>
+      <Input id="cp-target" type="number" min="0" max="50" bind:value={f.target} />
+      <Field.Description>0 = l-ebda mira. Ġimgħa b’inqas minn hekk tidher bl-oranġjo.</Field.Description>
+    </Field.Field>
+    <Field.Field><Field.Label for="cp-goal">L-għan</Field.Label><Input id="cp-goal" bind:value={f.goal} placeholder="eż. Biljetti mibjugħa għall-kunċert" /></Field.Field>
+    <Field.Field><Field.Label for="cp-notes">Noti</Field.Label><Textarea id="cp-notes" rows={3} bind:value={f.notes} /></Field.Field>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button type="submit">Issejvja <Kbd class="bg-primary-foreground/15 text-primary-foreground">{keys('⌘↵')}</Kbd></Button>
+      <Button variant="outline" onclick={onclose}>Ikkanċella</Button>
+      {#if !isNew}<span class="flex-1"></span><Button variant="ghost" class="text-destructive" onclick={onremove}>Ħassar</Button>{/if}
+    </div>
+  </Field.Group>
 </form>
-
-<style>
-  .insp { display: flex; flex-direction: column; gap: 10px; }
-  .insp-h { display: flex; justify-content: space-between; align-items: center; }
-  .insp-h h2 { margin: 0; font-size: 16px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .row { display: flex; gap: 6px; align-items: center; }
-  .row .input { flex: 1; min-width: 0; }
-  .row input[type='color'] { width: 28px; height: 28px; padding: 0; border: 0; background: none; flex-shrink: 0; }
-  .len { margin: -6px 0 0; }
-  .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-</style>
