@@ -121,6 +121,8 @@
   [data-sc] :where(h1, h2, h3, h4, p) { margin: 0; font-size: inherit; font-weight: inherit; }
   [data-sc] :where(button, input, select, textarea) { font: inherit; color: inherit; margin: 0; padding: 0; background: transparent; }
   [data-sc] :where(svg, img) { display: block; }
+  [data-sc] :where(fieldset) { margin: 0; padding: 0; min-width: 0; }
+  [data-sc] :where(legend) { padding: 0; }
   [data-sc] :where(a) { color: inherit; text-decoration: inherit; }
   /* what preflight would have reset: a bare button has no browser grey */
   [data-sc] button, [data-slot='tabs-trigger'] { background-color: transparent; }

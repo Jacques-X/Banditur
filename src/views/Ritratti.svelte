@@ -187,11 +187,11 @@
             {:else if !markCount()}
               <Alert.Root><Alert.Description>{WM.none_installed} <Button variant="link" size="sm" class="h-auto px-0" onclick={() => (packsOpen = true)}>Import pack</Button></Alert.Description></Alert.Root>
             {:else}
-              <RadioGroup.Root value={marks.selected} onValueChange={(v) => { select(v); errors.mark = ''; }} aria-label="Watermark" class="grid max-h-64 grid-cols-2 gap-2 overflow-auto p-0.5">
+              <RadioGroup.Root value={marks.selected} onValueChange={(v) => { select(v); errors.mark = ''; }} aria-label="Watermark" class="-m-0.5 grid max-h-64 grid-cols-2 gap-2 overflow-auto p-0.5">
                 {#each marks.packs.filter((p) => p.watermarks.length) as p (p.id)}
                   {#each p.watermarks as w (w.id)}
                     {@const v = `${p.id}/${w.id}`}
-                    <Field.Label for="mk-{v}" title={`${p.name}: ${w.name}`} class="has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent min-w-0 rounded-lg border p-3 font-normal">
+                    <Field.Label for="mk-{v}" title={`${p.name}: ${w.name}`} class="has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent w-full! min-w-0 rounded-lg border p-3 font-normal">
                       <Field.Content class="min-w-0"><Field.Title class="truncate">{p.name}</Field.Title><Field.Description class="truncate">{w.name}</Field.Description></Field.Content>
                       <RadioGroup.Item value={v} id="mk-{v}" />
                     </Field.Label>

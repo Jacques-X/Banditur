@@ -2,7 +2,7 @@
   // Ritratti culling: the thumbnail grid and the loupe (same pane, no modal). The scan and the choices live in
   // scan.svelte.js, the decisions in cull.js; this file is only the screen. The look preview (Dawl, Sħana, Kuntrast) is the
   // same curves the export applies: one SVG feComponentTransfer per look with a 65-point table for each of R, G and B, in sRGB.
-  // The album cover editor (C) opens in this same pane.
+  // The album cover editor opens in this same pane (button only: C keeps a photo).
   import { tick, onMount } from 'svelte';
   import { modKey, keys } from '../../lib/platform.js';
   import { invoke, fileSrc } from '../../lib/tauri.js';
@@ -173,13 +173,12 @@
     if (k === 'Enter' || k === ' ') { e.preventDefault(); if (loupe) loupe = false; else if (cur >= 0) loupe = true; return; }
     if (k === 'Escape') { if (loupe) { e.preventDefault(); loupe = false; } return; }
     const lower = k.toLowerCase();
-    if (lower === 'p') setManual('keep');
+    if (lower === 'p' || lower === 'c') setManual('keep');
     else if (lower === 'x') setManual('reject');
     else if (lower === 'u') setManual(null);
     else if (k === '[') bump(-1);
     else if (k === ']') bump(+1);
     else if (k === '0') { checkpoint(); setGamma(null); }
-    else if (lower === 'c') openCover();
     else return;
     e.preventDefault();
   }
@@ -296,12 +295,12 @@
             <p class="text-muted-foreground text-xs">L-oriġinal ma jinbidilx; id-dawl, is-sħana u l-kuntrast jitfgħu biss fl-output.</p>
           </div>
           <div class="flex gap-2">
-            <Button variant={isKept(st) ? 'secondary' : 'outline'} class="flex-1" aria-pressed={isKept(st)} onclick={() => setManual('keep')}>Żomm (P)</Button>
+            <Button variant={isKept(st) ? 'secondary' : 'outline'} class="flex-1" aria-pressed={isKept(st)} onclick={() => setManual('keep')}>Żomm (C)</Button>
             <Button variant={st.manual === 'reject' ? 'destructive' : 'outline'} class="flex-1" aria-pressed={st.manual === 'reject'} onclick={() => setManual('reject')}>Warrab (X)</Button>
           </div>
           <Button variant="link" size="sm" class="h-auto px-0" onclick={() => setManual(null)}>Erġa’ awtomatiku (U)</Button>
           <div class="grid gap-2">
-            <Button variant="outline" disabled={!album.path} onclick={openCover} title={album.path ? 'Ħu din ir-ritratt għall-album cover (C)' : 'Agħżel overlay fis-Settings → Watermarks'}>Album cover (C)</Button>
+            <Button variant="outline" disabled={!album.path} onclick={openCover} title={album.path ? 'Ħu din ir-ritratt għall-album cover' : 'Agħżel overlay fis-Settings → Watermarks'}>Album cover</Button>
             {#if !album.path}<p class="text-muted-foreground text-xs">Għad m’hemmx overlay. <Button variant="link" size="sm" class="h-auto px-0" onclick={() => openSettings('marki')}>Settings → Watermarks</Button></p>{/if}
           </div>
         </aside>
@@ -337,7 +336,7 @@
       {/each}
      </div>
     </div>
-    <p class="muted small keys">P żomm · X warrab · U awtomatiku · [ ] dawl · C album cover · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
+    <p class="muted small keys">C żomm · X warrab · U awtomatiku · [ ] dawl · Space/Enter loupe · ⇧ għażla · {keys('⌘Z')} undo · {photoCount(counts.kept)} miżmuma</p>
   {/if}
 </div>
 
