@@ -8,7 +8,17 @@
   import MenuButton from '../components/MenuButton.svelte';
   import { parseSrt } from '../subtitles/import.js';
   import { wordsFromSidecar } from '../subtitles/model.js';
-  import Icon from '../components/Icon.svelte';
+  import DropZone from '../components/DropZone.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Item from '$lib/components/ui/item/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import AudioIcon from '@lucide/svelte/icons/audio-lines';
+  import CaptionsIcon from '@lucide/svelte/icons/captions';
   import { app, toast } from '../lib/app.svelte.js';
   import { invoke, listen, openDialog, saveDialog, openPath, fileSrc, onDragDrop, isMock, baseName, notify, allowFolder } from '../lib/tauri.js';
   import { createSubtitleEditor, loadSavedSession, listRecentSessions, deleteSavedSession, clearSavedSessions } from '../subtitles/editor.js';
@@ -262,66 +272,86 @@
 </script>
 
 <div class="tx">
-  <div class="vhead" class:hidden-head={open}>
-    <span class="spacer"></span>
-    <div class="tx-actions in-bar" bind:this={actionsEl}>
-      <MenuButton cls="btn sm" label="Proġett" items={projectItems} align="right" />
+  <div class="vhead flex shrink-0 items-center justify-end gap-2" class:hidden={open}>
+    <div class="tx-actions flex items-center gap-2" bind:this={actionsEl}>
+      <MenuButton label="Proġett" items={projectItems} align="right" />
     </div>
   </div>
-  {#if missing}<div class="notice warn">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<button class="btn sm" onclick={()=>locate(missing.path)}>Sib il-file…</button></div>{/if}
+  {#if missing}
+    <div class="px-4 pt-3"><Alert.Root><Alert.Description class="flex items-center gap-3">Il-file ma nstabx. Il-bidliet tiegħek għadhom miżmuma.<Button variant="outline" size="sm" onclick={()=>locate(missing.path)}>Sib il-file…</Button></Alert.Description></Alert.Root></div>
+  {/if}
   {#if !open}
-    <div class="drop-view vdrop-wrap scroll">
+    <div class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-10 py-12">
       {#if needsModel}
-        <div class="card model" role="status">
-          <div class="mt">
-            <strong>{MD.names[MALTESE]}</strong>
-            <span class="small muted">{malteseModel.downloading ? `${MD.downloading} ${malteseModel.pct}%` : MD.tx_need}</span>
-            {#if malteseModel.downloading}<div class="progress"><span style="width: {malteseModel.pct}%"></span></div>{/if}
-            {#if malteseModel.error}<span class="small err">{malteseModel.error}</span>{/if}
-          </div>
-          <button class="btn primary" type="button" onclick={getModel} disabled={malteseModel.downloading}>{malteseModel.downloading ? `${malteseModel.pct}%` : MD.download}</button>
-        </div>
+        <Card.Root class="w-full max-w-2xl shrink-0" role="status">
+          <Card.Header>
+            <Card.Title>{MD.names[MALTESE]}</Card.Title>
+            <Card.Description>{malteseModel.downloading ? `${MD.downloading} ${malteseModel.pct}%` : MD.tx_need}</Card.Description>
+            <Card.Action><Button onclick={getModel} disabled={malteseModel.downloading}>{malteseModel.downloading ? `${malteseModel.pct}%` : MD.download}</Button></Card.Action>
+          </Card.Header>
+          {#if malteseModel.downloading || malteseModel.error}
+            <Card.Content class="flex flex-col gap-2">
+              {#if malteseModel.downloading}<Progress value={malteseModel.pct} />{/if}
+              {#if malteseModel.error}<p class="text-destructive text-sm">{malteseModel.error}</p>{/if}
+            </Card.Content>
+          {/if}
+        </Card.Root>
       {/if}
-      <button class="drop vdrop" class:over class:busy={processing} type="button" onclick={pick} disabled={processing}>
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>
-        <strong>{processing ? 'Qed jittraskrivi…' : "Waqqa' video jew audio hawn"}</strong>
-        <span class="muted">{processing ? baseName(videoPath) : 'jew ikklikkja biex tagħżel · .mp4 .mov .mp3 .wav · bil-Malti'}</span>
-      </button>
+      <DropZone icon={AudioIcon} class="w-full max-w-2xl shrink-0" {over} disabled={processing} onclick={pick}
+        title={processing ? 'Qed jittraskrivi…' : "Waqqa' video jew audio hawn"}
+        hint={processing ? baseName(videoPath) : 'jew ikklikkja biex tagħżel · .mp4 .mov .mp3 .wav · bil-Malti'} />
 
-      <label class="lang small">Lingwa <select class="input" bind:value={language} disabled={processing}><option value="mt">Malti</option><option value="en">English</option><option value="it">Italiano</option><option value="auto">Agħraf il-lingwa</option></select></label>
+      <Field.Field orientation="horizontal" class="w-full max-w-2xl">
+        <Field.Label for="tx-lang">Lingwa</Field.Label>
+        <NativeSelect.Root id="tx-lang" bind:value={language} disabled={processing}>{@render languages()}</NativeSelect.Root>
+      </Field.Field>
 
       {#if status}
-        <div class="status card" class:err={statusTone === 'error'} role="status">
-          <span>{status}</span>
-          {#if pct !== null}<div class="progress" class:indeterminate={pct < 0}><span style="width: {pct < 0 ? 35 : pct}%"></span></div>{/if}
-          {#if processing}<div><button class="btn sm" type="button" onclick={cancelTx}>Ikkanċella</button></div>{/if}
-          {#if processing}<span class="muted small">L-ewwel darba jista' jdum aktar għax jgħabbi il-model.</span>{/if}
-        </div>
+        <Alert.Root class="w-full max-w-2xl" role="status" variant={statusTone === 'error' ? 'destructive' : 'default'}>
+          <Alert.Description class="flex flex-col gap-3">
+            <span>{status}</span>
+            {#if pct !== null}<Progress value={pct < 0 ? 35 : pct} class={pct < 0 ? 'animate-pulse' : ''} />{/if}
+            {#if processing}
+              <div><Button variant="outline" size="sm" onclick={cancelTx}>Ikkanċella</Button></div>
+              <span class="text-muted-foreground text-xs">L-ewwel darba jista' jdum aktar għax jgħabbi il-model.</span>
+            {/if}
+          </Alert.Description>
+        </Alert.Root>
       {/if}
 
       {#if resume}
-        <div class="card resume" role="alertdialog" aria-labelledby="rs-t">
-          <div><strong id="rs-t">{SUB.resume_title(baseName(resume.path))}</strong><div class="muted small">{SUB.resume_meta(ago(resume.saved.savedAt || Date.now()), resume.saved.cues.length)}</div></div>
-          <span class="spacer"></span>
-          <button class="btn" type="button" onclick={() => resume.resolve(false)}>{SUB.resume_no}</button>
-          <button class="btn primary" type="button" onclick={() => resume.resolve(true)}>{SUB.resume_yes}</button>
-        </div>
+        <Card.Root class="w-full max-w-2xl shrink-0" role="alertdialog" aria-labelledby="rs-t">
+          <Card.Header>
+            <Card.Title id="rs-t">{SUB.resume_title(baseName(resume.path))}</Card.Title>
+            <Card.Description>{SUB.resume_meta(ago(resume.saved.savedAt || Date.now()), resume.saved.cues.length)}</Card.Description>
+          </Card.Header>
+          <Card.Footer class="justify-end gap-2">
+            <Button variant="outline" onclick={() => resume.resolve(false)}>{SUB.resume_no}</Button>
+            <Button onclick={() => resume.resolve(true)}>{SUB.resume_yes}</Button>
+          </Card.Footer>
+        </Card.Root>
       {/if}
 
       {#if recent.length && !processing}
-        <section class="recent" aria-label="Riċenti">
-          <div class="rh"><span class="label">Riċenti</span><span class="spacer"></span>
-            <button class="link small" type="button" onclick={() => { if (armed !== '*') { armed = '*'; setTimeout(() => { if (armed === '*') armed = ''; }, 3000); return; } armed = ''; clearSavedSessions(); recent = []; toast(SUB.recent_cleared, 'ok'); }}>{armed === '*' ? SUB.recent_confirm : SUB.recent_clear}</button>
+        <section class="flex w-full max-w-2xl flex-col gap-2" aria-label="Riċenti">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-muted-foreground text-sm font-medium">Riċenti</h2>
+            <Button variant="link" size="sm" onclick={() => { if (armed !== '*') { armed = '*'; setTimeout(() => { if (armed === '*') armed = ''; }, 3000); return; } armed = ''; clearSavedSessions(); recent = []; toast(SUB.recent_cleared, 'ok'); }}>{armed === '*' ? SUB.recent_confirm : SUB.recent_clear}</Button>
           </div>
           {#each recent as r (r.path)}
-            <div class="rr card">
-              <button class="ro" type="button" title={r.path} onclick={async () => { const s = await loadSavedSession(r.path); if (s) openSaved(r.path, s); }}>
-                <Icon name="captions" size={18} />
-                <span class="rt"><strong class="truncate">{r.name}</strong><span class="muted small">{SUB.resume_meta(ago(r.savedAt), r.cues)}</span></span>
+            <Item.Root variant="outline" size="sm">
+              <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left" title={r.path} onclick={async () => { const s = await loadSavedSession(r.path); if (s) openSaved(r.path, s); }}>
+                <Item.Media variant="icon"><CaptionsIcon /></Item.Media>
+                <Item.Content>
+                  <Item.Title class="truncate">{r.name}</Item.Title>
+                  <Item.Description>{SUB.resume_meta(ago(r.savedAt), r.cues)}</Item.Description>
+                </Item.Content>
               </button>
-              <button class="btn ghost sm" type="button" onclick={()=>locate(r.path)}>Sib il-file…</button>
-              <button class="btn ghost sm" type="button" title={SUB.recent_confirm_t} aria-label={SUB.recent_delete(r.name)} onclick={() => del(r.path)}>{armed === r.path ? SUB.recent_confirm : 'Ħassar'}</button>
-            </div>
+              <Item.Actions>
+                <Button variant="ghost" size="sm" onclick={()=>locate(r.path)}>Sib il-file…</Button>
+                <Button variant="ghost" size="sm" title={SUB.recent_confirm_t} aria-label={SUB.recent_delete(r.name)} onclick={() => del(r.path)}>{armed === r.path ? SUB.recent_confirm : 'Ħassar'}</Button>
+              </Item.Actions>
+            </Item.Root>
           {/each}
         </section>
       {/if}
@@ -333,43 +363,33 @@
   </div>
 </div>
 
+{#snippet languages()}
+  <NativeSelect.Option value="mt">Malti</NativeSelect.Option>
+  <NativeSelect.Option value="en">English</NativeSelect.Option>
+  <NativeSelect.Option value="it">Italiano</NativeSelect.Option>
+  <NativeSelect.Option value="auto">Agħraf il-lingwa</NativeSelect.Option>
+{/snippet}
+
 {#if passage}
   <Modal title="Erġa’ traskrivi l-passaġġ" onclose={()=>{if(!processing) {passage=null;replacement=null;}}} width={680}>
-    <div class="tx-actions"><label>Lingwa <select class="input" bind:value={language} disabled={processing}><option value="mt">Malti</option><option value="en">English</option><option value="it">Italiano</option><option value="auto">Agħraf il-lingwa</option></select></label><label>Bidu (sekondi)<input class="input" type="number" min="0" step="0.1" bind:value={passage.start} disabled={processing}/></label><label>Tmiem<input class="input" type="number" min="0" step="0.1" bind:value={passage.end} disabled={processing}/></label><button class="btn primary" disabled={processing} onclick={transcribePassage}>{processing?'Qed jittraskrivi…':'Traskrivi'}</button></div>
-    {#if replacement}<p><strong>Issa</strong><br/>{editor.doc.cues.filter(c=>c.end>passage.start && c.start<passage.end).map(c=>c.words.map(w=>w.text).join(' ')).join(' ')}</p><p><strong>Proposta</strong><br/>{replacement.map(w=>w.text).join(' ')}</p><button class="btn primary" onclick={()=>{try {editor.replacePassage(passage.start,passage.end,replacement);passage=null;replacement=null;}catch(e){toast(e.message,'error');}}}>Applika · tista’ tirtira</button>{/if}
-    {#if statusTone==='error'}<p class="notice danger">{status}</p>{/if}
+    <div class="flex flex-col gap-4">
+      <Field.Group class="grid grid-cols-3 gap-3">
+        <Field.Field><Field.Label for="tx-pl">Lingwa</Field.Label><NativeSelect.Root id="tx-pl" class="w-full" bind:value={language} disabled={processing}>{@render languages()}</NativeSelect.Root></Field.Field>
+        <Field.Field><Field.Label for="tx-ps">Bidu (sekondi)</Field.Label><Input id="tx-ps" type="number" min="0" step="0.1" bind:value={passage.start} disabled={processing}/></Field.Field>
+        <Field.Field><Field.Label for="tx-pe">Tmiem</Field.Label><Input id="tx-pe" type="number" min="0" step="0.1" bind:value={passage.end} disabled={processing}/></Field.Field>
+      </Field.Group>
+      <div class="flex justify-end"><Button disabled={processing} onclick={transcribePassage}>{processing?'Qed jittraskrivi…':'Traskrivi'}</Button></div>
+      {#if replacement}
+        <p class="text-sm"><strong class="font-medium">Issa</strong><br/>{editor.doc.cues.filter(c=>c.end>passage.start && c.start<passage.end).map(c=>c.words.map(w=>w.text).join(' ')).join(' ')}</p>
+        <p class="text-sm"><strong class="font-medium">Proposta</strong><br/>{replacement.map(w=>w.text).join(' ')}</p>
+        <div class="flex justify-end"><Button onclick={()=>{try {editor.replacePassage(passage.start,passage.end,replacement);passage=null;replacement=null;}catch(e){toast(e.message,'error');}}}>Applika · tista’ tirtira</Button></div>
+      {/if}
+      {#if statusTone==='error'}<Alert.Root variant="destructive"><Alert.Description>{status}</Alert.Description></Alert.Root>{/if}
+    </div>
   </Modal>
 {/if}
 <style>
-  .tx-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);}
-  .tx-actions label {display:flex;align-items:center;gap:6px;}
-  .tx-actions.in-bar {padding:0;border-bottom:0;gap:6px;flex-wrap:nowrap;}
-  .vhead.hidden-head {display:none;}
-  .lang {display:flex;align-items:center;gap:8px;width:min(720px,100%);}
-  .tx-actions.in-bar :global(select) {max-width:120px;}
-
-  .tx { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .vhead { padding: 12px 16px 0; }
+  .tx { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--background); }
   .tx :global(#tx-editor-view) { flex: 1; min-height: 0; }
-  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px; }
-  .drop {
-    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
-  }
-  .drop svg { color: var(--accent-fg); margin-bottom: 6px; }
-  .drop strong { font-size: 15px; }
-  .drop:hover:not(:disabled), .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .drop.busy { cursor: progress; }
-  .model { width: min(720px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
-  .mt { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
-  .err { color: var(--danger-fg); }
-  .status { width: min(720px, 100%); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .status.err { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-fg); }
-  .resume { width: min(720px, 100%); padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
-  .recent { width: min(720px, 100%); display: flex; flex-direction: column; gap: 8px; }
-  .rh { display: flex; align-items: baseline; }
-  .rr { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; }
-  .ro { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 0; background: none; color: var(--fg); text-align: left; border-radius: 8px; }
-  .ro:hover { background: var(--hover); }
-  .ro :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .rt { display: flex; flex-direction: column; min-width: 0; }
 </style>

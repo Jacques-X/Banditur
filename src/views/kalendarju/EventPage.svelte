@@ -1,7 +1,11 @@
 <script>
   // One event's page in Kalendarju: when and where, and everything made for it — subtitle and post
   // projects, Studio outputs. "Aħdem fuqu" makes it the active event, so new Studio work is linked to it.
-  import Icon from '../../components/Icon.svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import CaptionsIcon from '@lucide/svelte/icons/captions';
+  import TemplateIcon from '@lucide/svelte/icons/layout-template';
+  import FolderIcon from '@lucide/svelte/icons/folder';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { app } from '../../lib/app.svelte.js';
   import { openPath } from '../../lib/tauri.js';
   import { MONTHS } from '../../lib/format.js';
@@ -31,60 +35,31 @@
   }
 </script>
 
-<div class="page">
-  <div class="ph">
-    <span class="bar" style="background: {eventColor(event)}"></span>
-    <div class="pt"><h2>{event.title}</h2><span class="muted small">{when}{event.repeat ? ` · ↻ ${REPEAT[event.repeat.freq] || ''}` : ''}</span></div>
-    <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={onclose}><Icon name="x" /></button>
+<div class="grid gap-4">
+  <div class="flex items-start gap-3">
+    <span class="w-1 shrink-0 self-stretch rounded-full" style:background={eventColor(event)}></span>
+    <div class="grid min-w-0 flex-1 gap-1"><h2 class="text-base font-semibold tracking-tight">{event.title}</h2><p class="text-muted-foreground text-xs">{when}{event.repeat ? ` · ↻ ${REPEAT[event.repeat.freq] || ''}` : ''}</p></div>
+    <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={onclose}><XIcon /></Button>
   </div>
-  {#if event.location}<p class="muted small">{event.location}</p>{/if}
-  {#if event.description}<p class="desc">{event.description}</p>{/if}
+  {#if event.location}<p class="text-muted-foreground text-sm">{event.location}</p>{/if}
+  {#if event.description}<p class="text-sm whitespace-pre-wrap">{event.description}</p>{/if}
 
-  <div class="acts">
-    <button class="btn" type="button" onclick={onedit}>Editja</button>
-  </div>
+  <div><Button variant="outline" size="sm" onclick={onedit}>Editja</Button></div>
 
-  <button class="work primary" class:on={active} type="button" onclick={work} aria-pressed={active}>
-    <span class="dot" aria-hidden="true"></span>
-    <span><strong>{active ? 'Qed taħdem fuqu' : 'Aħdem fuq dan l-avveniment'}</strong>
-      <span class="muted small">{active ? 'Proġetti ġodda jintrabtu miegħu. Agħfas biex tieqaf.' : 'X-xogħol tal-Studio ġdid jintrabat miegħu.'}</span></span>
-  </button>
+  <Button variant={active ? 'secondary' : 'default'} class="h-auto w-full flex-col items-start gap-1 py-3 text-left whitespace-normal" aria-pressed={active} onclick={work}>
+    <span class="text-sm font-medium">{active ? 'Qed taħdem fuqu' : 'Aħdem fuq dan l-avveniment'}</span>
+    <span class="text-xs font-normal opacity-80">{active ? 'Proġetti ġodda jintrabtu miegħu. Agħfas biex tieqaf.' : 'X-xogħol tal-Studio ġdid jintrabat miegħu.'}</span>
+  </Button>
 
-  <div class="sec">
-    <div class="sec-h">Proġetti u files</div>
+  <div class="grid gap-1">
+    <h3 class="text-muted-foreground text-sm font-medium">Proġetti u files</h3>
     {#each made as p (p.id)}
-      <button class="ev" type="button" onclick={() => openProject(p)}><Icon name={p.kind === 'subtitles' ? 'captions' : 'template'} size={14} /><span class="truncate">{p.name}</span><span class="muted small">{p.kind === 'subtitles' ? 'Subtitles' : 'Design'}</span></button>
+      <Button variant="ghost" class="h-auto w-full justify-start gap-2 py-2 font-normal" onclick={() => openProject(p)}>{#if p.kind === 'subtitles'}<CaptionsIcon />{:else}<TemplateIcon />{/if}<span class="min-w-0 flex-1 truncate text-left">{p.name}</span><span class="text-muted-foreground text-xs">{p.kind === 'subtitles' ? 'Subtitles' : 'Design'}</span></Button>
     {/each}
     {#each outputs as j (j.id)}
-      <button class="ev" type="button" onclick={() => openPath(j.path)}><Icon name="folder" size={14} /><span class="truncate">{j.name}</span><span class="muted small">Iftaħ</span></button>
+      <Button variant="ghost" class="h-auto w-full justify-start gap-2 py-2 font-normal" onclick={() => openPath(j.path)}><FolderIcon /><span class="min-w-0 flex-1 truncate text-left">{j.name}</span><span class="text-muted-foreground text-xs">Iftaħ</span></Button>
     {/each}
-    {#if !made.length && !outputs.length}<p class="muted small">Xejn s'issa. {active ? '' : 'Agħfas “Aħdem fuq dan l-avveniment” u x-xogħol li tagħmel jidher hawn.'}</p>{/if}
+    {#if !made.length && !outputs.length}<p class="text-muted-foreground text-sm">Xejn s'issa. {active ? '' : 'Agħfas “Aħdem fuq dan l-avveniment” u x-xogħol li tagħmel jidher hawn.'}</p>{/if}
   </div>
   <TodoList items={todos} {today} onadd={onaddtodo} ontoggle={ontoggletodo} onremove={onremovetodo} />
 </div>
-
-<style>
-  .page { display: flex; flex-direction: column; gap: 12px; }
-  .ph { display: flex; gap: 10px; align-items: flex-start; }
-  .ph .bar { width: 4px; align-self: stretch; border-radius: 2px; }
-  .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .pt h2 { margin: 0; font-size: 18px; }
-  .desc { margin: 0; font-size: 13px; white-space: pre-wrap; }
-  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-  .acts .btn { display: inline-flex; align-items: center; gap: 6px; }
-  .work { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-  .work > span:last-child { display: flex; flex-direction: column; gap: 2px; }
-  .work.primary:not(.on) { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
-  .work.primary:not(.on) .muted { color: inherit; opacity: .85; }
-  .work.primary:not(.on) .dot { border-color: currentColor; }
-  .work:hover { border-color: var(--line-strong); }
-  .work.on { border-color: var(--accent); background: var(--accent-soft); }
-  .work .dot { width: 10px; height: 10px; border-radius: 5px; margin-top: 4px; border: 2px solid var(--line-strong); flex-shrink: 0; }
-  .work.on .dot { background: var(--accent); border-color: var(--accent); }
-  .sec { display: flex; flex-direction: column; gap: 6px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
-  .ev:hover { background: var(--hover); }
-  .ev :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-</style>

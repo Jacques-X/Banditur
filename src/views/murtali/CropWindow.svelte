@@ -45,7 +45,7 @@
   .cw { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .win {
     position: absolute; top: 0; bottom: 0; pointer-events: auto; cursor: ew-resize; touch-action: none;
-    border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); border-radius: 2px;
+    border: 2px solid var(--primary); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); border-radius: 2px;
   }
   .small .win { border-width: 1.5px; }
   .win:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }

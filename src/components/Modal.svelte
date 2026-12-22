@@ -2,69 +2,49 @@
   // How many dialogs are open — global shortcuts are ignored while any is.
   let openCount = 0;
   export const anyModalOpen = () => openCount > 0;
+  /** For dialogs not built on Modal: count one as open; call the result when it closes. */
+  export const holdModal = () => { openCount++; return () => { openCount--; }; };
 </script>
 
 <script>
-  import { onMount, tick } from 'svelte';
-  import Icon from './Icon.svelte';
+  import { onMount } from 'svelte';
+  import XIcon from '@lucide/svelte/icons/x';
+  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { Button } from '$lib/components/ui/button/index.js';
 
   /** Close with Esc, the × or a click on the backdrop; focus stays inside and returns afterwards. */
   let { title = '', width = 520, onclose, children, footer, dismissable = true } = $props();
-  let box;
+  let box = $state(null);
 
   onMount(() => {
     openCount++;
     const back = document.activeElement;
-    tick().then(() => (box?.querySelector('[autofocus], input, select, textarea, button:not([disabled])') || box)?.focus());
     return () => {
       openCount--;
       if (back?.isConnected) back.focus();
     };
   });
 
-  function keydown(e) {
-    if (e.key === 'Escape' && dismissable) { e.preventDefault(); e.stopPropagation(); onclose?.(); }
-    if (e.key !== 'Tab') return;
-    const f = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-      .filter(el => el.offsetParent !== null);
-    if (!f.length) return;
-    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
-    else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
+  function initialFocus(e) {
+    e.preventDefault();
+    (box?.querySelector('[autofocus], input, select, textarea, button:not([disabled]):not([data-dialog-x])') || box)?.focus();
   }
+  // The owner decides when the dialog goes away (it may refuse while busy), so bits-ui never closes it itself.
+  function dismiss(e) { e.preventDefault(); if (dismissable) onclose?.(); }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={e => { if (e.target === e.currentTarget && dismissable) onclose?.(); }}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
-       bind:this={box} onkeydown={keydown} style="width: min({width}px, calc(100vw - 32px))">
+<Dialog.Root open={true}>
+  <Dialog.Content bind:ref={box} showCloseButton={false} aria-label={title || undefined}
+    class="flex max-h-[calc(100vh-48px)] flex-col gap-0 p-0 sm:max-w-none" style="width: min({width}px, calc(100vw - 32px))"
+    onOpenAutoFocus={initialFocus} onCloseAutoFocus={(e) => e.preventDefault()}
+    onEscapeKeydown={(e) => { e.stopPropagation(); dismiss(e); }} onInteractOutside={dismiss}>
     {#if title}
-      <header>
-        <h2>{title}</h2>
-        {#if dismissable}<button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={() => onclose?.()}><Icon name="x" /></button>{/if}
-      </header>
+      <Dialog.Header class="flex-row items-center gap-2 px-4 pt-4">
+        <Dialog.Title class="flex-1 text-base font-semibold">{title}</Dialog.Title>
+        {#if dismissable}<Button variant="ghost" size="icon-sm" data-dialog-x aria-label="Agħlaq" onclick={() => onclose?.()}><XIcon /></Button>{/if}
+      </Dialog.Header>
     {/if}
-    <div class="body">{@render children?.()}</div>
-    {#if footer}<footer>{@render footer()}</footer>{/if}
-  </div>
-</div>
-
-<style>
-  .backdrop {
-    position: fixed; inset: 0; z-index: 100;
-    background: rgba(10, 12, 16, .38);
-    display: flex; align-items: center; justify-content: center; padding: 16px;
-    animation: fade .12s ease-out;
-  }
-  .dialog {
-    max-height: calc(100vh - 48px); display: flex; flex-direction: column;
-    background: var(--card); color: var(--fg); border: 1px solid var(--line);
-    border-radius: 14px; box-shadow: var(--shadow-pop); outline: none;
-    animation: pop .14s ease-out;
-  }
-  header { display: flex; align-items: center; gap: 8px; padding: 16px 16px 0 20px; }
-  header h2 { flex: 1; }
-  .body { padding: 16px 20px; overflow: auto; min-height: 0; }
-  footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line-soft); }
-  @keyframes fade { from { opacity: 0; } }
-  @keyframes pop { from { transform: translateY(6px) scale(.98); opacity: 0; } }
-</style>
+    <div class="min-h-0 overflow-auto p-4">{@render children?.()}</div>
+    {#if footer}<div class="bg-muted/50 flex justify-end gap-2 rounded-b-xl border-t p-4">{@render footer()}</div>{/if}
+  </Dialog.Content>
+</Dialog.Root>

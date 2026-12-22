@@ -6,6 +6,14 @@
   import { untrack } from 'svelte';
   import { keys } from '../lib/platform.js';
   import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import { Separator } from '$lib/components/ui/separator/index.js';
+  import * as Select from '$lib/components/ui/select/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import { Plus, Send, ChevronLeft, ChevronRight, Video, Image } from '@lucide/svelte';
   import MonthGrid from './kalendarju/MonthGrid.svelte';
   import TimeGrid from './kalendarju/TimeGrid.svelte';
   import AgendaList from './kalendarju/AgendaList.svelte';
@@ -28,6 +36,13 @@
     setCampaignFilter, campaignOf, createCampaign, updateCampaign, removeCampaign, createSlot, updateSlot, removeSlot, createTodo, updateTodo, removeTodo } from './kalendarju/calendar.svelte.js';
   import { STORAGE_KEY as CAL_KEY } from './kalendarju/local-store.js';
   import { withUndo } from '../lib/undo.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Kbd } from '$lib/components/ui/kbd/index.js';
+  import XIcon from '@lucide/svelte/icons/x';
   import { keyIntent, autofocus, required } from '../lib/formkeys.js';
   import { anyModalOpen } from '../components/Modal.svelte';
   import { addDays, addMonths, mondayOf, monthGrid, occurrences, moved, shiftWall, wallOf, dayOf, timeOf, weekday } from './kalendarju/model.js';
@@ -50,7 +65,6 @@
   // Posts are the main thing on the calendar. A Poster / Video filter narrows to one format
   // (events are hidden while it is on).
   let formatFilter = $state(ls.get('banditur_cal_format', ''));
-  const setFormatFilter = (f) => { formatFilter = formatFilter === f ? '' : f; ls.set('banditur_cal_format', formatFilter); };
   const formatCount = (f) => cal.slots.filter((s) => formatOf(s.category) === f).length;
   const slotItem = (s) => ({ key: `slot:${s.id}`, kind: 'slot', ref: s, title: s.title, color: slotColor(s), ...slotTimes(s), first: s.day, last: s.day, movable: true, status: STATUS_NAMES[s.status], format: formatOf(s.category), finished: s.status === 'done', tasks: counts(cal.todos, 'slot', s.id) });
   const slotItems = $derived(cal.slots.filter((s) => s.day >= range[0] && s.day < range[1] && (!filterC || s.campaign === filterC.id) && (!formatFilter || formatOf(s.category) === formatFilter)).map(slotItem));
@@ -326,48 +340,55 @@
 
 <svelte:window onkeydown={panelKeys} />
 
-<div class="cal">
+<div class="cal bg-[var(--sc-bg)]">
   <section class="main">
-    <div class="head">
-      {#if cal.view !== 'todo'}<h1 class="title" title={title}>{title}</h1>{/if}
-      <div class="seg" role="group" aria-label="Veduta">
-        {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<button type="button" aria-pressed={cal.view === v} onclick={() => setView(v)}>{label}</button>{/each}
-      </div>
-      <span class="vdiv" aria-hidden="true"></span>
-      <div class="seg" role="group" aria-label="Xogħol">
-        <button type="button" aria-pressed={cal.view === 'todo'} onclick={() => setView('todo')} title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</button>
-      </div>
-      <span class="spacer"></span>
-      <button class="btn" type="button" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Icon name="plus" size={15} />Post</button>
-      <button class="btn primary" type="button" onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Icon name="send" size={15} />Poste issa</button>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {#if cal.view !== 'todo'}<h1 class="mr-auto text-xl font-semibold tracking-tight" title={title}>{title}</h1>{:else}<h1 class="mr-auto text-xl font-semibold tracking-tight">To-do</h1>{/if}
       {#if cal.view !== 'todo'}
-      <div class="filters">
-        <div class="nav">
-          <button class="btn icon" type="button" aria-label="Ta' qabel" onclick={() => step(-1)}><Icon name="chevronLeft" /></button>
-          <button class="btn" type="button" onclick={() => (cal.day = today())}>Illum</button>
-          <button class="btn icon" type="button" aria-label="Li jmiss" onclick={() => step(1)}><Icon name="chevronRight" /></button>
+        <div class="flex items-center gap-1">
+          <Button variant="outline" size="icon" aria-label="Ta' qabel" onclick={() => step(-1)}><ChevronLeft /></Button>
+          <Button variant="outline" onclick={() => (cal.day = today())}>Illum</Button>
+          <Button variant="outline" size="icon" aria-label="Li jmiss" onclick={() => step(1)}><ChevronRight /></Button>
         </div>
-        {#if cal.campaigns.length}
-          <select class="select sm camp" aria-label="Kampanja" value={filterC?.id || ''} onchange={(e) => setCampaignFilter(e.currentTarget.value)} style:--c={filterC?.color || 'transparent'}>
-            <option value="">Kampanji kollha</option>
-            {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-          </select>
-        {/if}
-        <div class="seg fmt" role="group" aria-label="Format">
-          {#each FORMATS as [f, label]}<button type="button" aria-pressed={formatFilter === f} onclick={() => setFormatFilter(f)} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})"><Icon name={f === 'video' ? 'video' : 'image'} size={13} /> {label}</button>{/each}
-        </div>
-        <span class="spacer"></span>
-        <button class="btn" type="button" onclick={() => openCreate()}><Icon name="plus" size={15} />Avveniment</button>
+      {/if}
+      <div class="flex items-center gap-2">
+        {#if cal.view !== 'todo'}<Button variant="outline" onclick={() => openCreate()}><Plus />Avveniment</Button>{/if}
+        <Button variant="outline" onclick={() => newSlot()} title="Ippjana post: idea, abbozz jew lest"><Plus />Post</Button>
+        <Button onclick={() => postNowStart()} title="Oħloq post u ppubblikah minnufih (jeħtieġ li tkun dħalt fis-server)"><Send />Poste issa</Button>
       </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Tabs.Root value={cal.view} onValueChange={(v) => v && setView(v)}>
+        <Tabs.List aria-label="Veduta">
+          {#each VIEWS.filter(([v]) => v !== 'todo') as [v, label]}<Tabs.Trigger value={v}>{label}</Tabs.Trigger>{/each}
+          <Tabs.Trigger value="todo" title="Kompiti marbutin mal-kalendarju (mhux fil-kalendarju nnifsu)">To-do</Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>
+      {#if cal.view !== 'todo'}
+        <span class="flex-1"></span>
+        {#if cal.campaigns.length}
+          <Select.Root type="single" value={filterC?.id || 'all'} onValueChange={(v) => setCampaignFilter(v === 'all' ? '' : v)}>
+            <Select.Trigger class="w-44" aria-label="Kampanja">{filterC ? filterC.name : 'Kampanji kollha'}</Select.Trigger>
+            <Select.Content portalProps={{ to: '#sc-portal' }}>
+              <Select.Item value="all" label="Kampanji kollha">Kampanji kollha</Select.Item>
+              {#each cal.campaigns as c (c.id)}<Select.Item value={c.id} label={c.name}>{c.name}</Select.Item>{/each}
+            </Select.Content>
+          </Select.Root>
+        {/if}
+        <ToggleGroup.Root type="single" variant="outline" aria-label="Format" value={formatFilter} onValueChange={(v) => { formatFilter = v || ''; ls.set('banditur_cal_format', formatFilter); }}>
+          {#each FORMATS as [f, label]}
+            <ToggleGroup.Item value={f} title="Uri biss {label.toLowerCase()}s ({formatCount(f)})">{#if f === 'video'}<Video />{:else}<Image />{/if}{label}</ToggleGroup.Item>
+          {/each}
+        </ToggleGroup.Root>
       {/if}
     </div>
     {#if cal.view === 'todo'}
       <div class="todo"><TodoView todos={cal.todos} slots={cal.slots} events={cal.events} campaigns={cal.campaigns} today={todayStr} owners={usedOwners}
         onadd={(input) => { createTodo(input).catch((e) => toast(e.message, 'error')); }} ontoggle={toggleTodo} onremove={removeTodoNow} onopen={openTodoTarget} /></div>
     {:else}
-    {#if cal.loading}<div class="notice info" role="status">{KALENDARJU_SERVER.loading}</div>{/if}
-    {#if cal.error}<div class="notice danger" role="status">{cal.error}</div>{/if}
-    {#if filterC}<div class="notice info filter" role="status"><span class="sw" style:background={filterC.color}></span>Qed turi biss <b>{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).<button class="link small" type="button" onclick={() => setCampaignFilter('')}>Uri kollox</button></div>{/if}
+    {#if cal.loading}<p class="text-muted-foreground text-sm" role="status">{KALENDARJU_SERVER.loading}</p>{/if}
+    {#if cal.error}<div><Alert.Root variant="destructive" role="status"><Alert.Description>{cal.error}</Alert.Description></Alert.Root></div>{/if}
+    {#if filterC}<div><Alert.Root role="status"><Alert.Description class="flex items-center gap-2"><span class="size-2.5 shrink-0 rounded-sm" style:background={filterC.color}></span><span>Qed turi biss <b class="text-foreground">{filterC.name}</b> ({shortDay(filterC.from)} – {shortDay(filterC.to)}).</span><Button variant="link" size="sm" class="ml-auto h-auto px-0" onclick={() => setCampaignFilter('')}>Uri kollox</Button></Alert.Description></Alert.Root></div>{/if}
     {#if cal.view === 'month'}
       <MonthGrid {weeks} day={cal.day} today={todayStr} month={cal.day.slice(0, 7)} {items} {gaps} onselect={pick} onopen={openItem} onmove={moveItem} />
     {:else if cal.view === 'plan'}
@@ -377,12 +398,12 @@
     {:else}
       <TimeGrid {days} {items} today={todayStr} selected={cal.day} onselect={pick} onopen={openItem} onmove={moveItem} oncreate={(d, m) => openCreate(d, m)} />
     {/if}
-    <p class="foot muted small">Ħin ta’ Malta · {server.signedIn ? KALENDARJU_SERVER.server_hint : KALENDARJU_SERVER.local_hint}</p>
+    <p class="foot text-muted-foreground text-sm">Ħin ta’ Malta · {server.signedIn ? KALENDARJU_SERVER.server_hint : KALENDARJU_SERVER.local_hint}</p>
     {/if}
   </section>
 
   {#if cal.view !== 'todo'}
-  <aside class="side" aria-label="Il-jum magħżul">
+  <aside class="side bg-background text-foreground p-0.5" aria-label="Il-jum magħżul">
     {#if slotForm}
       {#key slotKey}
         <SlotForm value={slotForm} campaigns={cal.campaigns} events={cal.events} owners={usedOwners} categories={usedTypes} onsave={saveSlot} onpostnow={postNowSlot} onremove={removeSlotNow} onclose={() => (slotForm = null)} {...todoProps('slot', slotForm.id)} />
@@ -396,94 +417,118 @@
         onedit={() => editCampaign(campPageC)} onclose={() => (campPage = '')} onfilter={() => toggleFilter(campPageC.id)}
         onpick={(d, v) => { goTo(d, v); }} onnewslot={(d) => newSlot(d)} onopenslot={openSlot} {...todoProps('campaign', campPageC.id)} />
     {:else if inspector}
-      <form class="insp" onsubmit={(e) => { e.preventDefault(); save(); }}>
-        <div class="insp-h"><h2>{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
-          <button class="btn ghost icon" type="button" aria-label="Agħlaq" onclick={() => (inspector = null)}><Icon name="x" /></button></div>
-        <div class="field"><label class="label" for="ev-title">Titlu</label><input id="ev-title" class="input" use:autofocus bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
-          {#if titleErr}<span class="field-error" id="ev-title-err" role="alert">{titleErr}</span>{/if}</div>
-        <label class="check"><input type="checkbox" checked={inspector.allDay} onchange={(e) => toggleAllDay(e.currentTarget.checked)} />Il-jum kollu</label>
-        <div class="two">
-          <div class="field"><label class="label" for="ev-s">Jum</label><input id="ev-s" class="input" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></div>
-          {#if !inspector.allDay}<div class="field"><label class="label" for="ev-t">Ħin</label><input id="ev-t" class="input" type="time" value={timeOf(inspector.start)} onchange={(e) => setTime(e.currentTarget.value)} /></div>{/if}
-        </div>
-        <div class="field"><label class="label" for="ev-r">Jirrepeti</label>
-          <select id="ev-r" class="select" bind:value={inspector.freq}>
-            <option value="">Le</option><option value="daily">Kuljum</option><option value="weekly">Kull ġimgħa</option><option value="monthly">Kull xahar</option><option value="yearly">Kull sena</option>
-          </select></div>
-        {#if inspector.freq}
-          <div class="two">
-            <div class="field"><label class="label" for="ev-i">Kull</label><input id="ev-i" class="input" type="number" min="1" max="30" bind:value={inspector.interval} /></div>
-            <div class="field"><label class="label" for="ev-u">Sa</label><input id="ev-u" class="input" type="date" bind:value={inspector.until} /></div>
+      <form onsubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field.Group class="gap-4">
+          <div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold tracking-tight">{inspector.mode === 'create' ? 'Avveniment ġdid' : 'Editja l-avveniment'}</h2>
+            <Button variant="ghost" size="icon-sm" aria-label="Agħlaq" onclick={() => (inspector = null)}><XIcon /></Button></div>
+          <Field.Field data-invalid={titleErr ? 'true' : undefined}><Field.Label for="ev-title">Titlu</Field.Label>
+            <Input id="ev-title" {@attach autofocus} bind:value={inspector.title} aria-invalid={titleErr ? 'true' : undefined} aria-describedby={titleErr ? 'ev-title-err' : undefined} oninput={() => (titleErr = '')} />
+            {#if titleErr}<Field.Error id="ev-title-err">{titleErr}</Field.Error>{/if}</Field.Field>
+          <Field.Field orientation="horizontal"><Checkbox id="ev-allday" checked={inspector.allDay} onCheckedChange={(v) => toggleAllDay(v)} /><Field.Label for="ev-allday" class="font-normal">Il-jum kollu</Field.Label></Field.Field>
+          <div class="grid grid-cols-2 gap-2">
+            <Field.Field><Field.Label for="ev-s">Jum</Field.Label><Input id="ev-s" type="date" value={dayOf(inspector.start)} onchange={(e) => setDate(e.currentTarget.value)} /></Field.Field>
+            {#if !inspector.allDay}<Field.Field><Field.Label for="ev-t">Ħin</Field.Label><Input id="ev-t" type="time" value={timeOf(inspector.start)} onchange={(e) => setTime(e.currentTarget.value)} /></Field.Field>{/if}
           </div>
-        {/if}
-        {#if cal.campaigns.length}
-          <div class="field"><label class="label" for="ev-camp">Kampanja</label>
-            <select id="ev-camp" class="select" bind:value={inspector.campaign}>
-              <option value="">L-ebda</option>
-              {#each cal.campaigns as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-            </select></div>
-        {/if}
-        <div class="field"><label class="label" for="ev-loc">Fejn</label><input id="ev-loc" class="input" bind:value={inspector.location} /></div>
-        <div class="field"><label class="label" for="ev-desc">Noti</label><textarea id="ev-desc" class="textarea" rows="3" bind:value={inspector.description}></textarea></div>
-        <div class="insp-actions">
-          <button class="btn primary" type="submit">Issejvja <kbd>{keys('⌘↵')}</kbd></button>
-          <button class="btn" type="button" onclick={() => (inspector = null)}>Ikkanċella</button>
-          {#if inspector.mode === 'edit'}
-            <span class="spacer"></span>
-            <button class="link danger" type="button" onclick={remove}>Ħassar</button>
+          <Field.Field><Field.Label for="ev-r">Jirrepeti</Field.Label>
+            <NativeSelect.Root id="ev-r" class="w-full" bind:value={inspector.freq}>
+              <NativeSelect.Option value="">Le</NativeSelect.Option><NativeSelect.Option value="daily">Kuljum</NativeSelect.Option><NativeSelect.Option value="weekly">Kull ġimgħa</NativeSelect.Option><NativeSelect.Option value="monthly">Kull xahar</NativeSelect.Option><NativeSelect.Option value="yearly">Kull sena</NativeSelect.Option>
+            </NativeSelect.Root></Field.Field>
+          {#if inspector.freq}
+            <div class="grid grid-cols-2 gap-2">
+              <Field.Field><Field.Label for="ev-i">Kull</Field.Label><Input id="ev-i" type="number" min="1" max="30" bind:value={inspector.interval} /></Field.Field>
+              <Field.Field><Field.Label for="ev-u">Sa</Field.Label><Input id="ev-u" type="date" bind:value={inspector.until} /></Field.Field>
+            </div>
           {/if}
-        </div>
+          {#if cal.campaigns.length}
+            <Field.Field><Field.Label for="ev-camp">Kampanja</Field.Label>
+              <NativeSelect.Root id="ev-camp" class="w-full" bind:value={inspector.campaign}>
+                <NativeSelect.Option value="">L-ebda</NativeSelect.Option>
+                {#each cal.campaigns as c (c.id)}<NativeSelect.Option value={c.id}>{c.name}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+          {/if}
+          <Field.Field><Field.Label for="ev-loc">Fejn</Field.Label><Input id="ev-loc" bind:value={inspector.location} /></Field.Field>
+          <Field.Field><Field.Label for="ev-desc">Noti</Field.Label><Textarea id="ev-desc" rows={3} bind:value={inspector.description} /></Field.Field>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button type="submit">Issejvja <Kbd class="bg-primary-foreground/15 text-primary-foreground">{keys('⌘↵')}</Kbd></Button>
+            <Button variant="outline" onclick={() => (inspector = null)}>Ikkanċella</Button>
+            {#if inspector.mode === 'edit'}<span class="flex-1"></span><Button variant="ghost" class="text-destructive" onclick={remove}>Ħassar</Button>{/if}
+          </div>
+        </Field.Group>
       </form>
     {:else if pageEvent}
       <EventPage event={pageEvent} onedit={() => openEdit(pageEvent)} onclose={() => (page = null)} {...todoProps('event', pageEvent.id)} />
     {:else}
-      <div><div class="muted small">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</div><h2 class="day">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
-        {#each campaignsOn(cal.campaigns, cal.day) as c (c.id)}<button class="cchip" type="button" style:--c={c.color} onclick={() => openCampaign(c)}>{c.name}</button>{/each}
-        {#if gaps.has(cal.day)}<div class="notice warn small gapnote">Xejn ippjanat għal dan il-jum, u l-ġimgħa għadha taħt il-mira tal-kampanja.</div>{/if}</div>
-      <div class="sec">
-        <div class="sec-h">Avvenimenti</div>
-        {#each dayEvents as it (it.key)}
-          <button class="ev" type="button" onclick={() => openItem(it)}>
-            <span class="bar" style="background: {it.color}"></span>
-            <span class="ev-t"><b>{it.title}</b><span class="mono muted">{it.allDay ? 'Il-jum kollu' : timeOf(it.start)}{it.repeat ? ' · ↻' : ''}</span></span>
-          </button>
-        {:else}
-          <p class="muted small">L-ebda avveniment f'dan il-jum.</p>
-        {/each}
-      </div>
-      <div class="sec">
-        <div class="sec-h">Ippjanati</div>
-        {#each daySlots as s (s.id)}
-          <button class="ev" type="button" onclick={() => openSlot(s)}>
-            <span class="bar" style="background: {slotColor(s)}"></span>
-            <span class="ev-t"><b>{#if formatOf(s.category)}<Icon name={formatOf(s.category) === 'video' ? 'video' : 'image'} size={12} /> {/if}{s.title}</b><span class="mono muted">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>{#if s.owner || s.due}<span class="small muted">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}</span>
-            <span class="pill {s.status === 'ready' || s.status === 'scheduled' ? 'ok' : s.status === 'done' ? 'meta' : s.status === 'draft' ? 'warn' : ''}">{STATUS_NAMES[s.status]}</span>{#if counts(cal.todos, 'slot', s.id).open}<span class="pill" title="Kompiti miftuħa">☐ {counts(cal.todos, 'slot', s.id).open}</span>{/if}{#if isQueued(s)}<span class="pill ok" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</span>{/if}
-          </button>
-        {:else}
-          <p class="muted small">Xejn ippjanat.</p>
-        {/each}
-        <button class="link small" type="button" onclick={() => newSlot()}>+ Ippjana post għal dan il-jum</button>
-      </div>
-      <div class="sec">
-        <div class="sec-h">Kampanji</div>
-        {#each currentCampaigns as c (c.id)}
-          <div class="camp-row" class:on={cal.campaign === c.id}>
-            <button class="ev" type="button" onclick={() => openCampaign(c)}>
-              <span class="bar" style="background: {c.color}"></span>
-              <span class="ev-t"><b>{c.name}</b><span class="mono muted">{shortDay(c.from)} – {shortDay(c.to)}{c.from <= todayStr ? ' · għaddejja' : ''}</span></span>
-            </button>
-            <button class="btn ghost sm" type="button" aria-pressed={cal.campaign === c.id} title="Uri biss din il-kampanja" onclick={() => toggleFilter(c.id)}>{cal.campaign === c.id ? 'Kollox' : 'Biss'}</button>
+      <div class="grid gap-5">
+        <div class="grid gap-2">
+          <p class="text-muted-foreground text-sm">{DAYS_LONG[(weekday(cal.day) + 0) % 7]}</p>
+          <h2 class="text-base font-semibold tracking-tight">{+cal.day.slice(8)} ta' {MONTHS[+cal.day.slice(5, 7) - 1]}</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {#each campaignsOn(cal.campaigns, cal.day) as c (c.id)}
+              <Badge variant="outline" class="cursor-pointer gap-1.5" role="button" tabindex="0" onclick={() => openCampaign(c)} onkeydown={(e) => e.key === 'Enter' && openCampaign(c)}><span class="size-2 rounded-full" style:background={c.color}></span>{c.name}</Badge>
+            {/each}
           </div>
-        {:else}
-          <p class="muted small">L-ebda kampanja għaddejja jew li ġejja.</p>
-        {/each}
-        {#if pastCampaigns.length}
-          <button class="link small" type="button" onclick={() => (showPast = !showPast)}>{showPast ? 'Aħbi' : 'Uri'} dawk li għaddew ({pastCampaigns.length})</button>
-          {#if showPast}{#each pastCampaigns as c (c.id)}
-            <button class="ev past" type="button" onclick={() => openCampaign(c)}><span class="bar" style="background: {c.color}"></span><span class="ev-t"><b>{c.name}</b><span class="mono muted">{shortDay(c.from)} – {shortDay(c.to)} {c.to.slice(0, 4)}</span></span></button>
-          {/each}{/if}
-        {/if}
-        <button class="link small" type="button" onclick={() => newCampaign()}>+ Kampanja ġdida</button>
+          {#if gaps.has(cal.day)}<Alert.Root><Alert.Description>Xejn ippjanat għal dan il-jum, u l-ġimgħa għadha taħt il-mira tal-kampanja.</Alert.Description></Alert.Root>{/if}
+        </div>
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Avvenimenti</h3>
+          {#each dayEvents as it (it.key)}
+            <Button variant="ghost" class="h-auto w-full justify-start gap-3 py-2 text-left font-normal" onclick={() => openItem(it)}>
+              <span class="h-8 w-1 shrink-0 rounded-full" style:background={it.color}></span>
+              <span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{it.title}</span><span class="text-muted-foreground font-mono text-xs">{it.allDay ? 'Il-jum kollu' : timeOf(it.start)}{it.repeat ? ' · ↻' : ''}</span></span>
+            </Button>
+          {:else}
+            <p class="text-muted-foreground text-sm">L-ebda avveniment f'dan il-jum.</p>
+          {/each}
+        </div>
+
+        <Separator />
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Ippjanati</h3>
+          {#each daySlots as s (s.id)}
+            <Button variant="ghost" class="h-auto w-full items-start justify-start gap-3 py-2 text-left font-normal" onclick={() => openSlot(s)}>
+              <span class="h-8 w-1 shrink-0 rounded-full" style:background={slotColor(s)}></span>
+              <span class="grid min-w-0 flex-1 gap-1">
+                <span class="truncate text-sm font-medium">{s.title}</span>
+                <span class="text-muted-foreground font-mono text-xs">{s.time || 'Matul il-jum'}{s.category ? ` · ${s.category}` : ''}{s.platforms.length ? ` · ${s.platforms.join('/').toUpperCase()}` : ''}</span>
+                {#if s.owner || s.due}<span class="text-muted-foreground text-xs">{s.owner}{s.owner && s.due ? ' · ' : ''}{s.due ? `lest sa ${shortDay(s.due)}` : ''}</span>{/if}
+                <span class="flex flex-wrap gap-1">
+                  <Badge variant={s.status === 'done' ? 'default' : s.status === 'idea' ? 'outline' : 'secondary'}>{STATUS_NAMES[s.status]}</Badge>
+                  {#if counts(cal.todos, 'slot', s.id).open}<Badge variant="outline" title="Kompiti miftuħa">☐ {counts(cal.todos, 'slot', s.id).open}</Badge>{/if}
+                  {#if isQueued(s)}<Badge variant="secondary" title="Caption, fajl, pjattaforma u jum kollha mimlijin: jiġi skedat meta jkun hawn is-server">Fil-kju</Badge>{/if}
+                </span>
+              </span>
+            </Button>
+          {:else}
+            <p class="text-muted-foreground text-sm">Xejn ippjanat.</p>
+          {/each}
+          <Button variant="link" size="sm" class="justify-start px-2" onclick={() => newSlot()}>+ Ippjana post għal dan il-jum</Button>
+        </div>
+
+        <Separator />
+
+        <div class="grid gap-1">
+          <h3 class="text-muted-foreground text-sm font-medium">Kampanji</h3>
+          {#each currentCampaigns as c (c.id)}
+            <div class="flex items-center gap-1 rounded-lg {cal.campaign === c.id ? 'bg-accent' : ''}">
+              <Button variant="ghost" class="h-auto min-w-0 flex-1 justify-start gap-3 py-2 text-left font-normal" onclick={() => openCampaign(c)}>
+                <span class="h-8 w-1 shrink-0 rounded-full" style:background={c.color}></span>
+                <span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{c.name}</span><span class="text-muted-foreground font-mono text-xs">{shortDay(c.from)} – {shortDay(c.to)}{c.from <= todayStr ? ' · għaddejja' : ''}</span></span>
+              </Button>
+              <Button variant="outline" size="sm" aria-pressed={cal.campaign === c.id} title="Uri biss din il-kampanja" onclick={() => toggleFilter(c.id)}>{cal.campaign === c.id ? 'Kollox' : 'Biss'}</Button>
+            </div>
+          {:else}
+            <p class="text-muted-foreground text-sm">L-ebda kampanja għaddejja jew li ġejja.</p>
+          {/each}
+          {#if pastCampaigns.length}
+            <Button variant="link" size="sm" class="justify-start px-2" onclick={() => (showPast = !showPast)}>{showPast ? 'Aħbi' : 'Uri'} dawk li għaddew ({pastCampaigns.length})</Button>
+            {#if showPast}{#each pastCampaigns as c (c.id)}
+              <Button variant="ghost" class="h-auto w-full justify-start gap-3 py-2 text-left font-normal opacity-60" onclick={() => openCampaign(c)}><span class="h-8 w-1 shrink-0 rounded-full" style:background={c.color}></span><span class="grid min-w-0 gap-0.5"><span class="truncate text-sm font-medium">{c.name}</span><span class="text-muted-foreground font-mono text-xs">{shortDay(c.from)} – {shortDay(c.to)} {c.to.slice(0, 4)}</span></span></Button>
+            {/each}{/if}
+          {/if}
+          <Button variant="link" size="sm" class="justify-start px-2" onclick={() => newCampaign()}>+ Kampanja ġdida</Button>
+        </div>
       </div>
     {/if}
   </aside>
@@ -498,7 +543,6 @@
   .main { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; min-width: 0; }
   .head > * { flex-shrink: 0; }
-  .vdiv { width: 1px; align-self: stretch; min-height: 22px; background: var(--line); margin: 0 6px; }
   .filters { flex-basis: 100%; display: flex; align-items: center; gap: 6px; }
   .head .spacer { flex: 1 1 0; min-width: 0; }
   .head .camp { flex-shrink: 1; min-width: 0; max-width: 150px; }
@@ -506,30 +550,6 @@
   .foot { margin: 0; text-align: right; }
   .nav { display: flex; gap: 4px; }
   .spacer { flex: 1; }
-  .side { width: 300px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-  .day { margin: 0; font-size: 20px; }
-  .sec { display: flex; flex-direction: column; gap: 6px; }
-  .sec-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .ev { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; width: 100%; }
-  .ev:hover { background: var(--hover); }
-  .ev .bar { width: 4px; align-self: stretch; border-radius: 2px; }
-  .ev-t { display: flex; flex-direction: column; min-width: 0; }
-  .mono { font-family: var(--font-mono); font-size: 11.5px; }
-  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-  .insp { display: flex; flex-direction: column; gap: 10px; }
-  .insp-h { display: flex; justify-content: space-between; align-items: center; }
-  .insp-h h2 { margin: 0; font-size: 16px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .insp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .ev .bar.dotted { background: none; border-left: 3px dotted; width: 0; }
-  .ev.past { opacity: .6; }
-  .camp-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
-  .camp-row.on { background: var(--accent-soft); }
-  .camp-row .ev { flex: 1; min-width: 0; }
-  .cchip { all: unset; display: inline-block; margin: 4px 4px 0 0; padding: 1px 8px; border-radius: 9px; font-size: 11px; font-weight: 600; cursor: pointer; background: color-mix(in srgb, var(--c) 22%, transparent); border-left: 3px solid var(--c); }
-  .gapnote { margin-top: 6px; }
-  .filter { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; }
-  .filter .link { margin-left: auto; }
-  .sw { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .side { width: 296px; flex-shrink: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
   .camp { max-width: 180px; border-left: 4px solid var(--c); }
 </style>

@@ -4,7 +4,17 @@
   // and the FCPXML are pure (views/ordna/ordna.js); sidecar/footage.py measures the clips and matches the sound.
   // Nothing is ever written next to the clips: the timeline files go to a folder you pick.
   import { onMount } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import VideoIcon from '@lucide/svelte/icons/video';
+  import XIcon from '@lucide/svelte/icons/x';
   import { app, toast, confirm } from '../lib/app.svelte.js';
   import { invoke, listen, openDialog, onDragDrop, notify } from '../lib/tauri.js';
   import { OR, friendlyError } from '../strings.js';
@@ -195,174 +205,136 @@
   const syncText = (c) => (c.role !== 'secondary' ? '' : c.frameAdjustment ? `${OR.manualPlacement} (${c.frameAdjustment > 0 ? '+' : ''}${Math.round(c.frameAdjustment * O.sequenceFormat(clips).fps)}f)` : !c.audio ? OR.syncNone : !c.sync ? OR.syncWait : c.sync.method === 'audio' ? OR.syncMatched : OR.unmatched);
 </script>
 
-<div class="or">
-  <div class="wrap vdrop-wrap scroll">
-    <section class="bins card" aria-label={OR.cameras}>
-      <div class="bin-head">
-        <strong>{OR.cameras}</strong>
-        <button class="chip" type="button" aria-pressed={selectedBin === '__auto'} onclick={() => selectedBin = '__auto'} disabled={busy}>{OR.autoImport}</button>
-        <button class="btn sm" type="button" onclick={addBin} disabled={busy}>{OR.addCamera}</button>
+<div class="bg-background text-foreground flex min-h-0 flex-1 flex-col">
+  <div class="flex flex-1 flex-col items-center overflow-y-auto p-6">
+    <div class="flex w-full max-w-[860px] flex-col gap-4">
+    <h1 class="text-xl font-semibold tracking-tight">Ordna</h1>
+    <section aria-label={OR.cameras}>
+    <Card.Root size="sm" class="shrink-0"><Card.Content class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <strong class="flex-1 font-medium">{OR.cameras}</strong>
+        <Button variant={selectedBin === '__auto' ? 'secondary' : 'outline'} size="sm" aria-pressed={selectedBin === '__auto'} onclick={() => selectedBin = '__auto'} disabled={busy}>{OR.autoImport}</Button>
+        <Button variant="outline" size="sm" onclick={addBin} disabled={busy}>{OR.addCamera}</Button>
       </div>
-      <p class="small muted">{OR.binHint}</p>
-      <div class="cams">
+      <p class="text-muted-foreground text-xs">{OR.binHint}</p>
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2.5">
         {#each bins as bin (bin.id)}
-          <div class="cam" class:target={selectedBin === bin.id}>
-            <div class="cam-top">
-              <input class="input bin-name" aria-label={OR.cameraName} bind:value={bin.name} disabled={busy} />
-              <span class="small muted">{OR.count(good.filter(c => c.binId === bin.id).length)}</span>
+          <div class="flex flex-col gap-2 rounded-lg border p-2.5 {selectedBin === bin.id ? 'border-primary' : ''}">
+            <div class="flex items-center gap-2">
+              <Input class="min-w-0 flex-1" aria-label={OR.cameraName} bind:value={bin.name} disabled={busy} />
+              <span class="text-muted-foreground text-xs whitespace-nowrap">{OR.count(good.filter(c => c.binId === bin.id).length)}</span>
             </div>
-            <div class="cam-set">
-              <button class="chip" type="button" aria-pressed={selectedBin === bin.id} aria-label={`${OR.importHere}: ${bin.name}`} onclick={() => selectedBin = bin.id} disabled={busy}>{OR.importHere}</button>
-              <button class="chip" type="button" aria-pressed={referenceBin === bin.id} aria-label={`${OR.reference}: ${bin.name}`} onclick={() => { if (referenceBin !== bin.id) setReference(bin.id); }} disabled={busy}>{OR.reference}</button>
+            <div class="flex items-center gap-2">
+              <Button variant={selectedBin === bin.id ? 'secondary' : 'outline'} size="xs" aria-pressed={selectedBin === bin.id} aria-label={`${OR.importHere}: ${bin.name}`} onclick={() => selectedBin = bin.id} disabled={busy}>{OR.importHere}</Button>
+              <Button variant={referenceBin === bin.id ? 'secondary' : 'outline'} size="xs" aria-pressed={referenceBin === bin.id} aria-label={`${OR.reference}: ${bin.name}`} onclick={() => { if (referenceBin !== bin.id) setReference(bin.id); }} disabled={busy}>{OR.reference}</Button>
             </div>
           </div>
         {/each}
       </div>
+    </Card.Content></Card.Root>
     </section>
-    <div class="drop vdrop" class:over class:compact={good.length > 0} role="group">
-      <Icon name="video" size={good.length ? 24 : 40} />
-      <div class="drop-text">
-        <strong>{OR.dropTitle}</strong>
-        <span class="muted small">{OR.dropHint} · {OR.importingTo}: {selectedBin === '__auto' ? OR.autoImport : bins.find(b => b.id === selectedBin)?.name}</span>
+    <div class="flex shrink-0 items-center gap-3 rounded-xl border border-dashed {good.length ? 'flex-wrap px-4 py-3' : 'flex-col px-4 py-7 text-center'} {over ? 'border-primary bg-primary/10' : ''}" role="group">
+      <span class="bg-muted text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"><VideoIcon class="size-4" /></span>
+      <div class="flex min-w-0 flex-col gap-1 {good.length ? 'flex-[1_1_260px]' : 'items-center'}">
+        <strong class="font-medium">{OR.dropTitle}</strong>
+        <span class="text-muted-foreground text-xs">{OR.dropHint} · {OR.importingTo}: {selectedBin === '__auto' ? OR.autoImport : bins.find(b => b.id === selectedBin)?.name}</span>
       </div>
-      <div class="picks">
-        <button class="btn" type="button" onclick={pickFolder} disabled={busy}>{OR.pickFolder}</button>
-        <button class="btn" type="button" onclick={pickFiles} disabled={busy}>{OR.pickFiles}</button>
+      <div class="flex gap-2">
+        <Button variant="outline" onclick={pickFolder} disabled={busy}>{OR.pickFolder}</Button>
+        <Button variant="outline" onclick={pickFiles} disabled={busy}>{OR.pickFiles}</Button>
       </div>
     </div>
 
     {#if busy}
-      <div class="card job" role="status">
-        <div class="jt">
-          <strong>{status}</strong>
-          <div class="progress"><span style="width: {pct}%"></span></div>
+      <Card.Root size="sm" class="ring-primary shrink-0" role="status"><Card.Content class="flex items-center gap-3">
+        <div class="grid min-w-0 flex-1 gap-1.5">
+          <strong class="font-medium">{status}</strong>
+          <Progress value={pct} />
         </div>
-        <span class="small muted pcts">{pct}%</span>
-        <button class="btn sm" type="button" onclick={cancelJob}>{OR.cancel}</button>
-      </div>
+        <span class="text-muted-foreground min-w-9 text-right text-xs tabular-nums">{pct}%</span>
+        <Button variant="outline" size="sm" onclick={cancelJob}>{OR.cancel}</Button>
+      </Card.Content></Card.Root>
     {/if}
 
     {#if incompatible && !busy}
-      <div class="card small err" role="alert">{OR.oldMatcher}</div>
+      <Alert.Root variant="destructive" role="alert"><Alert.Description>{OR.oldMatcher}</Alert.Description></Alert.Root>
     {:else if syncFailed && waitingSync && !busy}
-      <div class="card small" role="alert">{OR.syncFailed} <button class="link small" type="button" onclick={syncMissing}>{OR.resync}</button></div>
+      <Alert.Root role="alert"><Alert.Description class="flex items-center gap-2">{OR.syncFailed} <Button variant="link" size="sm" class="h-auto px-0" onclick={syncMissing}>{OR.resync}</Button></Alert.Description></Alert.Root>
     {/if}
 
     {#if good.length}
-      <div class="bar">
-        <span class="small muted">{OR.summary(n.main, tls.secondary.items.length, n.broll, tls.unmatched.items.length)}</span>
-        <span class="spacer"></span>
-        <button class="btn sm" type="button" onclick={syncMissing} disabled={busy || !canSync}>{OR.syncNow}</button>
-        <button class="link small" type="button" onclick={() => retry()} disabled={busy || !canRetry}>{OR.retryAll}</button>
-        <button class="link small" type="button" title={OR.reportTip} onclick={copyReport}>{OR.report}</button>
-        <button class="link small" type="button" onclick={reset} disabled={busy}>{OR.clear}</button>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-muted-foreground text-xs">{OR.summary(n.main, tls.secondary.items.length, n.broll, tls.unmatched.items.length)}</span>
+        <span class="flex-1"></span>
+        <Button variant="outline" size="sm" onclick={syncMissing} disabled={busy || !canSync}>{OR.syncNow}</Button>
+        <Button variant="link" size="sm" class="h-auto px-0" onclick={() => retry()} disabled={busy || !canRetry}>{OR.retryAll}</Button>
+        <Button variant="link" size="sm" class="h-auto px-0" title={OR.reportTip} onclick={copyReport}>{OR.report}</Button>
+        <Button variant="link" size="sm" class="h-auto px-0" onclick={reset} disabled={busy}>{OR.clear}</Button>
       </div>
 
-      {#if good.length > 1 && !good.some(c => c.role === 'secondary')}<p class="small muted note">{OR.needSecondary}</p>{/if}
-      {#if n.secondary && !good.some(c => c.role === 'main' && c.audio)}<p class="small err" role="alert">{OR.needSound}</p>{/if}
-      {#if overlaps.length}<p class="small err" role="alert">{OR.overlapWarning}</p>{/if}
-      <section class="preview card" aria-label={OR.preview}>
-        <strong>{OR.preview}</strong><span class="small muted">{OR.previewHint}</span>
+      {#if good.length > 1 && !good.some(c => c.role === 'secondary')}<p class="text-muted-foreground text-xs">{OR.needSecondary}</p>{/if}
+      {#if n.secondary && !good.some(c => c.role === 'main' && c.audio)}<p class="text-destructive text-xs" role="alert">{OR.needSound}</p>{/if}
+      {#if overlaps.length}<p class="text-destructive text-xs" role="alert">{OR.overlapWarning}</p>{/if}
+      <section aria-label={OR.preview}>
+      <Card.Root size="sm" class="shrink-0"><Card.Content class="flex flex-col gap-2.5">
+        <strong class="font-medium">{OR.preview}</strong><span class="text-muted-foreground text-xs">{OR.previewHint}</span>
         {#each bins as bin (bin.id)}
           {@const items = [...tls.main.items, ...tls.secondary.items].filter(it => it.clip.binId === bin.id)}
-          <div class="preview-row"><span class="small truncate" title={bin.name}>{bin.name}</span><div class="track" aria-label={`${bin.name}: ${items.length} clips`}>
+          <div class="flex items-center gap-2"><span class="w-[110px] shrink-0 truncate text-xs" title={bin.name}>{bin.name}</span><div class="track" aria-label={`${bin.name}: ${items.length} clips`}>
             {#each items as it (it.clip.id)}<span class="segment" class:adjusted={!!it.clip.frameAdjustment} style={`left:${Math.max(0, it.at / previewLength * 100)}%;width:${Math.max(0.5, it.clip.duration / previewLength * 100)}%`} title={`${it.clip.name} · ${O.clock(it.at)} · ${syncText(it.clip) || OR.reference}`}></span>{/each}
           </div></div>
         {/each}
+      </Card.Content></Card.Root>
       </section>
       {#each groups as g (g.role)}
-        <section class="grp" aria-label={g.label}>
-          <div class="gh">
-            <strong>{g.label}</strong>
-            <span class="small muted">{g.hint}</span>
-            <span class="spacer"></span>
-            <span class="small muted">{OR.count(g.tl.items.length)}{g.tl.length ? ` · ${O.clock(g.tl.length)}` : ''}</span>
+        <section class="flex flex-col gap-1.5" aria-label={g.label}>
+          <div class="flex flex-wrap items-baseline gap-2.5 pt-1.5">
+            <strong class="font-medium">{g.label}</strong>
+            <span class="text-muted-foreground text-xs">{g.hint}</span>
+            <span class="flex-1"></span>
+            <span class="text-muted-foreground text-xs">{OR.count(g.tl.items.length)}{g.tl.length ? ` · ${O.clock(g.tl.length)}` : ''}</span>
           </div>
           {#each g.tl.items as it (it.clip.id)}
             {@const c = it.clip}
-            <div class="row card">
-              <div class="rt">
-                <strong class="truncate" title={c.path}>{c.name}</strong>
-                <span class="small muted truncate">{O.clock(c.duration)} · {c.width}×{c.height} · {Math.round(c.fps * 100) / 100} fps · {when(c.start)}{c.startSource === 'file' ? ' *' : ''}{g.role === 'broll' || it.at === null ? '' : ` · @ ${O.clock(it.at)}`}</span>
+            <Card.Root size="sm" class="shrink-0 py-0"><Card.Content class="flex flex-wrap items-center gap-2.5 py-2">
+              <div class="grid min-w-32 flex-1 gap-0.5">
+                <strong class="truncate font-medium" title={c.path}>{c.name}</strong>
+                <span class="text-muted-foreground truncate text-xs">{O.clock(c.duration)} · {c.width}×{c.height} · {Math.round(c.fps * 100) / 100} fps · {when(c.start)}{c.startSource === 'file' ? ' *' : ''}{g.role === 'broll' || it.at === null ? '' : ` · @ ${O.clock(it.at)}`}</span>
               </div>
-              {#if orderWarnings.has(c.id)}<span class="small err">{OR.orderWarning}</span>{/if}
-              {#if syncText(c)}<span class="small chip" class:ok={c.sync?.method === 'audio'}>{syncText(c)}</span>{/if}
-              <select class="select sel" aria-label={OR.moveCamera} title={OR.moveCamera} value={c.binId} onchange={(e) => assignBin(c, e.currentTarget.value)} disabled={busy}>
-                {#each bins as bin}<option value={bin.id}>{bin.name}</option>{/each}
-              </select>
-              <label class="check small"><input type="checkbox" checked={c.role === 'broll'} onchange={(e) => setBroll(c, e.currentTarget.checked)} disabled={busy} /> B-roll</label>
+              {#if orderWarnings.has(c.id)}<span class="text-destructive text-xs">{OR.orderWarning}</span>{/if}
+              {#if syncText(c)}<Badge variant={c.sync?.method === 'audio' ? 'secondary' : 'outline'}>{syncText(c)}</Badge>{/if}
+              <NativeSelect.Root size="sm" class="max-w-[180px]" aria-label={OR.moveCamera} title={OR.moveCamera} value={c.binId} onchange={(e) => assignBin(c, e.currentTarget.value)} disabled={busy}>
+                {#each bins as bin}<NativeSelect.Option value={bin.id}>{bin.name}</NativeSelect.Option>{/each}
+              </NativeSelect.Root>
+              <div class="flex items-center gap-1.5"><Checkbox id="br-{c.id}" checked={c.role === 'broll'} onCheckedChange={(v) => setBroll(c, v === true)} disabled={busy} /><Label for="br-{c.id}" class="text-xs font-normal">B-roll</Label></div>
               {#if c.role === 'secondary'}
-                <div class="adjust">{#if it.at !== null}<button class="btn sm" type="button" title={OR.backFrame} aria-label={`${OR.backFrame}: ${c.name}`} onclick={() => adjust(c, -1)} disabled={busy}>−1f</button><button class="btn sm" type="button" title={OR.forwardFrame} aria-label={`${OR.forwardFrame}: ${c.name}`} onclick={() => adjust(c, 1)} disabled={busy}>+1f</button>{/if}<button class="link small" type="button" onclick={() => retry([c.id])} disabled={busy || !canRetry || !c.audio}>{OR.retryOne}</button></div>
+                <div class="flex items-center gap-1.5">{#if it.at !== null}<Button variant="outline" size="xs" title={OR.backFrame} aria-label={`${OR.backFrame}: ${c.name}`} onclick={() => adjust(c, -1)} disabled={busy}>−1f</Button><Button variant="outline" size="xs" title={OR.forwardFrame} aria-label={`${OR.forwardFrame}: ${c.name}`} onclick={() => adjust(c, 1)} disabled={busy}>+1f</Button>{/if}<Button variant="link" size="sm" class="h-auto px-0" onclick={() => retry([c.id])} disabled={busy || !canRetry || !c.audio}>{OR.retryOne}</Button></div>
               {/if}
-              <button class="btn ghost sm" type="button" aria-label={OR.remove} title={OR.remove} onclick={() => remove(c.id)} disabled={busy}>✕</button>
-            </div>
+              <Button variant="ghost" size="icon-sm" aria-label={OR.remove} title={OR.remove} onclick={() => remove(c.id)} disabled={busy}><XIcon /></Button>
+            </Card.Content></Card.Root>
           {:else}
-            <p class="small muted none">{OR.empty}</p>
+            <p class="text-muted-foreground px-0.5 text-xs">{OR.empty}</p>
           {/each}
         </section>
       {/each}
 
       {#if broken.length}
-        <p class="small err">{OR.unreadable(broken.length)} {broken.slice(0, 3).map((c) => basename(c.path)).join(', ')}{broken.length > 3 ? '…' : ''}</p>
+        <p class="text-destructive text-xs">{OR.unreadable(broken.length)} {broken.slice(0, 3).map((c) => basename(c.path)).join(', ')}{broken.length > 3 ? '…' : ''}</p>
       {/if}
 
-      <p class="small muted">{OR.notice}</p>
-      <div class="go">
-        <button class="btn primary" type="button" title={OR.exportTip} onclick={exportAll} disabled={busy || !good.length}>{OR.export}</button>
+      <p class="text-muted-foreground text-xs">{OR.notice}</p>
+      <div class="flex justify-end pt-1">
+        <Button title={OR.exportTip} onclick={exportAll} disabled={busy || !good.length}>{OR.export}</Button>
       </div>
     {:else if !busy}
-      <p class="muted small explain">{OR.explain}</p>
+      <p class="text-muted-foreground text-sm">{OR.explain}</p>
     {/if}
+    </div>
   </div>
 </div>
 
 <style>
-  .bins, .preview { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
-  .bins p, .note { margin: 0; }
-  .bin-head, .preview-row, .adjust, .cam-top, .cam-set { display: flex; align-items: center; gap: 8px; }
-  .bin-head { flex-wrap: wrap; }
-  .bin-head strong { flex: 1; }
-  .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-  .cam { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
-  .cam.target { border-color: var(--accent); }
-  .bin-name { flex: 1; min-width: 0; }
-  .cam-top span { white-space: nowrap; }
-  .preview-row > span { width: 110px; flex-shrink: 0; }
-  .track { position: relative; flex: 1; height: 20px; background: var(--track); border-radius: 4px; overflow: hidden; }
-  .segment { position: absolute; top: 3px; height: 14px; background: var(--accent); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--bg); }
+  .track { position: relative; flex: 1; height: 20px; background: var(--muted); border-radius: 4px; overflow: hidden; }
+  .segment { position: absolute; top: 3px; height: 14px; background: var(--primary); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--background); }
   .segment.adjusted { background: #4984dc; }
-  .row, .bar { flex-wrap: wrap; }
-  .row .rt { min-width: 130px; }
-  .sel { width: auto; max-width: 180px; }
-  .or { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 40px 32px; overflow-y: auto; }
-  .wrap > * { width: min(820px, 100%); }
-  .drop {
-    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken); flex-shrink: 0; padding: 28px 16px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
-  }
-  .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; flex-shrink: 0; }
-  .drop-text { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; text-align: center; }
-  .drop.compact { height: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 12px; padding: 12px 14px; }
-  .drop.compact :global(svg) { margin: 0; }
-  .drop.compact .drop-text { flex: 1 1 260px; align-items: flex-start; text-align: left; gap: 2px; }
-  .drop.compact .picks { margin: 0; }
-  .drop strong { font-size: 15px; }
-  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .picks { display: flex; gap: 8px; margin-top: 6px; }
-  .job { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-color: var(--accent); }
-  .jt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .pcts { min-width: 4ch; text-align: right; }
-  .bar { display: flex; align-items: center; gap: 12px; }
-  .grp { display: flex; flex-direction: column; gap: 6px; }
-  .gh { display: flex; align-items: baseline; gap: 10px; padding-top: 6px; flex-wrap: wrap; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-  .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .chip { padding: 2px 8px; border-radius: 99px; background: var(--track); color: var(--muted); white-space: nowrap; }
-  .chip.ok { color: var(--ok-fg); }
-  .none { margin: 0; padding: 4px 2px; }
-  .err { color: var(--danger-fg); margin: 0; }
-  .go { display: flex; justify-content: flex-end; padding-top: 4px; }
-  .explain { margin: 0; }
-  @media (max-width: 960px) { .wrap { padding: 20px 14px; } }
 </style>

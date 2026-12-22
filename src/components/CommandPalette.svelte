@@ -1,7 +1,9 @@
 <script>
   // ⌘K (Ctrl+K on Windows): one box to go anywhere — screens, common actions, calendar events and projects. Matching is in lib/palette.js.
-  import Modal from './Modal.svelte';
+  import { onMount } from 'svelte';
+  import * as Command from '$lib/components/ui/command/index.js';
   import Icon from './Icon.svelte';
+  import { holdModal } from './Modal.svelte';
   import { app, go, openTool, openSettings, TOOLS } from '../lib/app.svelte.js';
   import { search } from '../lib/palette.js';
   import { keys } from '../lib/platform.js';
@@ -20,8 +22,8 @@
 
   let { onclose } = $props();
   let q = $state('');
-  let sel = $state(0);
-  let list = $state();
+  let value = $state('0');
+  onMount(holdModal);
 
   const dmy = (d) => `${+d.slice(8, 10)}/${+d.slice(5, 7)}/${d.slice(2, 4)}`;
   const run = (fn) => () => { onclose(); fn(); };
@@ -29,10 +31,10 @@
   // Built once when the box opens: the data does not change while it is open.
   const items = (() => {
     const out = [
-      { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: '1', rank: 0, run: run(() => go('kalendarju')) },
-      { title: 'Brand guide', hint: 'Soċjali', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
+      { title: 'Kalendarju', hint: 'Screen', icon: 'calendar', key: keys('⌘1'), rank: 0, run: run(() => go('kalendarju')) },
+      { title: 'Brand guide', hint: 'Screen', icon: 'flag', keywords: 'brand logo kuluri colours fonts lut tone captions marka', rank: 0, run: run(() => go('brand')) },
       { title: 'To-do', hint: 'Kalendarju', icon: 'calendar', keywords: 'kompiti tasks', rank: 0, run: run(() => openTodo()) },
-      { title: 'Pjana', hint: 'Screen', icon: 'grid', key: '2', keywords: 'xoghol boards tasks kanban gantt', rank: 0, run: run(() => go('xoghol')) },
+      { title: 'Pjana', hint: 'Screen', icon: 'grid', key: keys('⌘2'), keywords: 'xoghol boards tasks kanban gantt', rank: 0, run: run(() => go('xoghol')) },
       ...TOOLS.filter((t) => t.id !== 'awdjo' || awdjoOk()).map((t) => ({ title: t.label, hint: t.desc, icon: t.icon, key: t.key ? keys(`⌘${t.key}`) : '', keywords: TOOL_WORDS[t.id] ?? '', rank: 0, run: run(() => openTool(t.id)) })),
       { title: 'Avveniment ġdid', hint: 'Azzjoni', icon: 'plus', keywords: 'new event calendar', rank: 1, run: run(() => go('kalendarju')) },
       { title: 'Import watermark pack', hint: 'Settings → Watermarks', icon: 'drop', keywords: 'bwpack', rank: 1, run: run(() => openSettings('marki')) },
@@ -56,57 +58,23 @@
   })();
 
   const results = $derived(search(items, q, 12));
-  $effect(() => { q; sel = 0; });
-
-  function keydown(e) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const n = results.length;
-      if (n) sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
-      list?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      results[sel]?.run();
-    }
-  }
+  $effect(() => { q; value = '0'; });
 </script>
 
-<Modal width={620} {onclose}>
-  <div class="pal">
-    <label class="q">
-      <Icon name="search" size={16} />
-      <input type="text" placeholder="Mur fejn trid jew fittex… (screens, avvenimenti, proġetti)" aria-label="Fittex"
-             bind:value={q} onkeydown={keydown} autofocus spellcheck="false" autocomplete="off" />
-      <kbd>Esc</kbd>
-    </label>
-    <div class="list" role="listbox" aria-label="Riżultati" bind:this={list}>
+<Command.Dialog open={true} onOpenChange={(o) => { if (!o) onclose(); }} bind:value shouldFilter={false} loop
+  title="Fittex" description="Mur fejn trid jew fittex" class="sm:max-w-xl">
+  <Command.Input bind:value={q} placeholder="Mur fejn trid jew fittex… (screens, avvenimenti, proġetti)" aria-label="Fittex" spellcheck="false" autocomplete="off" />
+  <Command.List class="max-h-[min(420px,60vh)]" aria-label="Riżultati">
+    <Command.Empty>Ma nstab xejn.</Command.Empty>
+    <Command.Group>
       {#each results as r, i (i)}
-        <button type="button" role="option" aria-selected={i === sel} data-i={i} class:sel={i === sel}
-                onmousemove={() => (sel = i)} onclick={r.run}>
+        <Command.Item value={String(i)} onSelect={r.run}>
           <Icon name={r.icon || 'chevronRight'} size={16} />
-          <span class="t truncate">{r.title}</span>
-          <span class="h muted small truncate">{r.hint}</span>
-          {#if r.key}<kbd>{r.key}</kbd>{/if}
-        </button>
-      {:else}
-        <p class="muted small none">Ma nstab xejn.</p>
+          <span class="truncate">{r.title}</span>
+          <span class="text-muted-foreground min-w-0 flex-1 truncate text-right text-xs">{r.hint}</span>
+          {#if r.key}<Command.Shortcut class="ml-2 w-8 text-right">{r.key}</Command.Shortcut>{/if}
+        </Command.Item>
       {/each}
-    </div>
-  </div>
-</Modal>
-
-<style>
-  .pal { display: flex; flex-direction: column; gap: 8px; }
-  .q { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--input); color: var(--muted); }
-  .q input { flex: 1; border: 0; outline: none; background: none; color: var(--fg); font: inherit; font-size: 15px; }
-  .list { max-height: min(420px, 60vh); overflow-y: auto; display: flex; flex-direction: column; }
-  .list button {
-    display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 10px;
-    padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg); text-align: left;
-  }
-  .list button :global(svg) { color: var(--accent-fg); }
-  .list button.sel { background: var(--accent-soft); }
-  .t { font-weight: 500; }
-  .h { max-width: 260px; }
-  .none { padding: 12px 10px; }
-</style>
+    </Command.Group>
+  </Command.List>
+</Command.Dialog>

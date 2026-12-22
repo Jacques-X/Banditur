@@ -1,12 +1,26 @@
 <script>
-  // Brand guide (Soċjali): logos, colours, fonts, formats, templates, a LUT folder, tone and do/don't for the
-  // committee. Kept per profile on this computer (brand/brand.js); files are pasted Google Drive links that the
+  // Brand guide: logos, colours, fonts, formats, templates, a LUT folder, tone and do/don't. Tabs for Soċjetà
+  // (the main brand, with seasonal sub-brands under it) and for each committee's sub-brand (brand/sub-brands.js). Kept per profile on this computer (brand/brand.js); files are pasted Google Drive links that the
   // app only opens (no Drive access, DECISIONS.md 2026-12-07). "Biddel" edits a draft; "Issejvja" stores it.
   // While signed in to the own server the guide is read from /v1/admin/brand-guide and saved back with
   // PUT (partial + revision); a 409 reloads the server copy and lets the user re-apply. Signed out, the
   // local per-profile guide below stays exactly as it was. Server mapping: views/brand/server-brand.js.
   import { untrack } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Textarea } from '$lib/components/ui/textarea/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import PenIcon from '@lucide/svelte/icons/pencil';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import DownloadIcon from '@lucide/svelte/icons/download';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import TrashIcon from '@lucide/svelte/icons/trash-2';
+  import ExternalIcon from '@lucide/svelte/icons/external-link';
+  import FolderIcon from '@lucide/svelte/icons/folder';
   import { app, ls, toast, confirm } from '../lib/app.svelte.js';
   import { openUrl } from '../lib/tauri.js';
   import { store, cal, load } from './kalendarju/calendar.svelte.js';
@@ -16,6 +30,7 @@
   import { request } from '../lib/server/client.js';
   import { defaultProfileId } from '../lib/server/profiles.js';
   import { fromGuide, toPutBody } from './brand/server-brand.js';
+  import { subsKey, parseSubs, newSub, withFallback } from './brand/sub-brands.js';
   import { BRAND_SERVER, serverError } from '../strings.js';
 
   let { active } = $props();
@@ -28,12 +43,44 @@
   let srvError = $state('');
   let srvTried = false;
 
-  const serverMode = $derived(server.signedIn && srv !== null);
+  let subs = $state(parseSubs(ls.get(subsKey(app.profileId), '')));
+  let committee = $state('');         // '' = Soċjetà
+  let season = $state('');            // '' = Soċjetà's main brand
+  let draftName = $state('');
+
+  const current = $derived(committee ? subs.committees.find((x) => x.id === committee) : subs.seasons.find((x) => x.id === season));
+  const isMain = $derived(!current);
+  const isSeason = $derived(!committee && !!current);
+  const serverMode = $derived(server.signedIn && srv !== null && isMain);
   // The server guide has no templates/sizes/LUT/tone fields: while signed out (or while the read
   // failed) the screen renders the local guide, never the server-shaped one.
-  const g = $derived(serverMode ? (draft ?? srv ?? saved) : (draft ?? saved));
+  const main = $derived(serverMode ? (srv ?? saved) : saved);
+  // A season borrows from Soċjetà whatever it lacks; signed in, the colours and fonts are the server's.
+  const seasonView = $derived(isSeason ? withFallback(current.guide, server.signedIn && srv ? { ...saved, colours: srv.colours, fonts: srv.fonts } : saved) : null);
+  const g = $derived(draft ?? (isMain ? main : (seasonView?.guide ?? current.guide)));
+  const borrowed = $derived(!draft && seasonView ? seasonView.from : new Set());
   const editing = $derived(draft !== null);
-  const campaignSwatches = $derived(campaignColours(campaigns));
+  const campaignSwatches = $derived(committee ? [] : campaignColours(campaigns));
+
+  function show(c, s = '') { committee = c; season = s; draft = null; broken = {}; }
+  const storeSubs = () => ls.set(subsKey(app.profileId), JSON.stringify($state.snapshot(subs)));
+  async function addSub(kind) {
+    if (editing) await save();
+    const list = kind === 'committees' ? subs.committees : subs.seasons;
+    const item = newSub(kind === 'committees' ? 'Kumitat ġdid' : 'Staġun ġdid');
+    list.push(item);
+    storeSubs();
+    if (kind === 'committees') show(item.id); else show('', item.id);
+    edit();
+  }
+  async function removeSub() {
+    const { id, name } = current;
+    if (!(await confirm(`Tneħħi “${name}” bil-kontenut kollu tiegħu?`, { yes: 'Neħħi', no: 'Żomm', danger: true }))) return;
+    const kind = committee ? 'committees' : 'seasons';
+    subs[kind] = subs[kind].filter((x) => x.id !== id);
+    storeSubs();
+    show('');
+  }
 
   $effect(() => {
     const id = app.profileId;
@@ -42,7 +89,7 @@
     // when the view opens), the local store when signed out, exactly as before.
     if (server.signedIn && cal.loadedFor !== SERVER_MARKER) untrack(load);
     untrack(() => {
-      if (id !== loadedFor) { loadedFor = id; draft = null; saved = parse(ls.get(storageKey(id), '')); broken = {}; }
+      if (id !== loadedFor) { loadedFor = id; saved = parse(ls.get(storageKey(id), '')); subs = parseSubs(ls.get(subsKey(id), '')); show(''); }
     });
     try { campaigns = server.signedIn ? cal.campaigns : store.list(id).campaigns; } catch { campaigns = []; }
   });
@@ -64,7 +111,7 @@
     });
   });
 
-  const edit = () => { draft = $state.snapshot(g); };
+  const edit = () => { draft = $state.snapshot(current ? current.guide : g); draftName = current?.name ?? ''; };
   // The server's guide holds colours, fonts, logos and one notes text: the built-in starter fills those,
   // and its sizes, do's, don'ts and tone go into the notes text.
   function starterGuide() {
@@ -108,11 +155,17 @@
     }
   }
   function save() {
-    if (serverMode) { saveServer($state.snapshot(draft)); return; }
+    if (serverMode) return saveServer($state.snapshot(draft));
     const d = $state.snapshot(draft);
     const bad = [...d.logos, ...d.templates, ...d.fonts, d.lut].filter((x) => String(x.url ?? '').trim() && !driveLink(x.url)).length;
-    saved = clean(d);
-    ls.set(storageKey(app.profileId), JSON.stringify(saved));
+    if (current) {
+      current.guide = clean(d);
+      current.name = draftName.trim() || current.name;
+      storeSubs();
+    } else {
+      saved = clean(d);
+      ls.set(storageKey(app.profileId), JSON.stringify(saved));
+    }
     draft = null;
     toast(bad ? `Tiżżamm, imma ${bad} link li mhux Google Drive tneħħa.` : 'Il-brand guide tissejvjat.', bad ? 'warn' : 'ok');
   }
@@ -124,88 +177,123 @@
   const addTo = (list, item) => list.push({ id: newId(), ...item });
 </script>
 
-<div class="brand">
+<div class="brand bg-background text-foreground">
   <header class="top">
     <div>
-      <h1>Brand guide</h1>
-      <p class="muted">Il-marka tal-grupp f’post wieħed. Il-fajls jgħixu fi Drive; hawn il-links, il-kuluri u r-regoli.</p>
+      <h1 class="text-xl font-semibold tracking-tight">Brand guide</h1>
+      <p class="text-muted-foreground">Il-marka tal-grupp f’post wieħed. Il-fajls jgħixu fi Drive; hawn il-links, il-kuluri u r-regoli.</p>
       {#if serverMode}
-        <p class="muted small">{BRAND_SERVER.hint}{srv.updatedAt ? ` · ${BRAND_SERVER.updated(new Date(srv.updatedAt).toLocaleString())}` : ''}</p>
+        <p class="text-muted-foreground text-xs">{BRAND_SERVER.hint}{srv.updatedAt ? ` · ${BRAND_SERVER.updated(new Date(srv.updatedAt).toLocaleString())}` : ''}</p>
       {/if}
       {#if srvError && !serverMode}
-        <div class="notice danger" role="alert"><span>{srvError}</span></div>
+        <Alert.Root variant="destructive"><Alert.Description>{srvError}</Alert.Description></Alert.Root>
       {/if}
     </div>
     <div class="actions">
       {#if editing}
-        <button class="btn" type="button" onclick={cancel}>Ikkanċella</button>
-        <button class="btn primary" type="button" onclick={save}>Issejvja</button>
+        <Button variant="outline" onclick={cancel}>Ikkanċella</Button>
+        <Button onclick={save}>Issejvja</Button>
       {:else}
-        {#if serverMode}<button class="btn" type="button" onclick={useStarter}>Ħejji l-gwida tal-bidu</button>{/if}
-        <button class="btn" type="button" onclick={edit}><Icon name="pen" size={14} /> Biddel</button>
+        {#if serverMode}<Button variant="outline" onclick={useStarter}>Ħejji l-gwida tal-bidu</Button>{/if}
+        <Button variant="outline" onclick={edit}><PenIcon data-icon="inline-start" />Biddel</Button>
       {/if}
     </div>
   </header>
 
+  <nav class="flex shrink-0 flex-col gap-2" aria-label="Il-marki">
+    <div class="flex flex-wrap items-center gap-2">
+      <Tabs.Root value={committee || 'main'} onValueChange={(v) => show(v === 'main' ? '' : v)}>
+        <Tabs.List class="h-auto! flex-wrap">
+          <Tabs.Trigger value="main" disabled={editing && !!committee}>Soċjetà</Tabs.Trigger>
+          {#each subs.committees as c (c.id)}<Tabs.Trigger value={c.id} disabled={editing && committee !== c.id}>{c.name}</Tabs.Trigger>{/each}
+        </Tabs.List>
+      </Tabs.Root>
+      {#if editing}<Button variant="outline" size="sm" onclick={() => addSub('committees')}><PlusIcon data-icon="inline-start" />Żid kumitat</Button>{/if}
+    </div>
+    {#if !committee && (subs.seasons.length || editing)}
+      <div class="flex flex-wrap items-center gap-2">
+        <Tabs.Root value={season || 'main'} onValueChange={(v) => show('', v === 'main' ? '' : v)}>
+          <Tabs.List variant="line" class="h-auto! flex-wrap">
+            <Tabs.Trigger value="main" disabled={editing && !!season}>Prinċipali</Tabs.Trigger>
+            {#each subs.seasons as x (x.id)}<Tabs.Trigger value={x.id} disabled={editing && season !== x.id}>{x.name}</Tabs.Trigger>{/each}
+          </Tabs.List>
+        </Tabs.Root>
+        {#if editing}<Button variant="outline" size="sm" onclick={() => addSub('seasons')}><PlusIcon data-icon="inline-start" />Żid staġun</Button>{/if}
+      </div>
+    {/if}
+  </nav>
+
+  {#if current && editing}
+    <div class="flex shrink-0 flex-wrap items-end gap-2">
+      <Field.Field class="w-64"><Field.Label for="b-sub">{committee ? 'Isem tal-kumitat' : 'Isem tal-istaġun'}</Field.Label><Input id="b-sub" maxlength="60" bind:value={draftName} /></Field.Field>
+      <Button variant="ghost" class="text-destructive" onclick={removeSub}><TrashIcon data-icon="inline-start" />Neħħi</Button>
+    </div>
+  {/if}
+  {#if current}
+    <p class="text-muted-foreground shrink-0 text-xs">{isSeason ? 'Dak li dan l-istaġun m’għandux tiegħu jidher mill-marka ta’ Soċjetà.' : 'Il-marka ta’ dan il-kumitat.'}{server.signedIn ? ' Is-sub-brands jinżammu f’dan il-kompjuter biss.' : ''}</p>
+  {/if}
+
   <!-- Logos -->
   <section aria-labelledby="b-logos">
-    <h2 id="b-logos">Logos</h2>
-    {#if serverMode}<p class="muted small">{BRAND_SERVER.logos_hint}</p>{/if}
+    <h2 id="b-logos" class="text-base font-semibold tracking-tight">Logos {@render from('logos')}</h2>
+    {#if serverMode}<p class="text-muted-foreground text-xs">{BRAND_SERVER.logos_hint}</p>{/if}
+    {#if !g.logos.length && !editing}<p class="text-muted-foreground">Għad m’hemmx logos. Żidhom bil-Biddel.</p>{/if}
     <div class="grid">
       {#each g.logos as logo, i (logo.id)}
         {@const thumb = serverMode ? '' : thumbnailUrl(logo.url, 400)}
-        <article class="card">
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="box">
           {#if !serverMode}
             <div class="thumb">
-              {#if thumb && !broken[logo.id]}<img src={thumb} alt={logo.label} onerror={() => (broken[logo.id] = true)} />{:else}<Icon name="image" size={28} />{/if}
+              {#if thumb && !broken[logo.id]}<img src={thumb} alt={logo.label} onerror={() => (broken[logo.id] = true)} />{:else}<ImageIcon class="size-7" />{/if}
             </div>
           {/if}
           {#if editing}
-            <input class="input" aria-label="Isem tal-logo" bind:value={logo.label} />
-            {#if !serverMode}<input class="input" aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={logo.url} />{/if}
-            <input class="input" aria-label="Nota" placeholder="Nota" bind:value={logo.note} />
-            <button class="link danger" type="button" onclick={() => del(draft.logos, i)}>Neħħi</button>
+            <Input aria-label="Isem tal-logo" bind:value={logo.label} />
+            {#if !serverMode}<Input aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={logo.url} />{/if}
+            <Input aria-label="Nota" placeholder="Nota" bind:value={logo.note} />
+            <Button variant="link" size="sm" class="text-destructive h-auto px-0" onclick={() => del(draft.logos, i)}>Neħħi</Button>
           {:else}
             <strong>{logo.label}</strong>
-            {#if logo.note}<span class="muted small">{logo.note}</span>{/if}
-            {#if !serverMode && logo.url}<button class="btn sm" type="button" onclick={() => open(logo.url)}><Icon name="download" size={13} /> Niżżel</button>
-            {:else if !serverMode}<span class="muted small">Għad m’hemmx link.</span>{/if}
+            {#if logo.note}<span class="text-muted-foreground text-xs">{logo.note}</span>{/if}
+            {#if !serverMode && logo.url}<Button variant="outline" size="sm" onclick={() => open(logo.url)}><DownloadIcon data-icon="inline-start" />Niżżel</Button>
+            {:else if !serverMode}<span class="text-muted-foreground text-xs">Għad m’hemmx link.</span>{/if}
           {/if}
-        </article>
+        </Card.Content></Card.Root>
       {/each}
     </div>
-    {#if editing && !serverMode}<button class="btn sm" type="button" onclick={() => addTo(draft.logos, { label: 'Logo ġdid', url: '', note: '' })}><Icon name="plus" size={13} /> Żid logo</button>{/if}
+    {#if editing && !serverMode}<Button variant="outline" size="sm" class="self-start" onclick={() => addTo(draft.logos, { label: 'Logo ġdid', url: '', note: '' })}><PlusIcon data-icon="inline-start" />Żid logo</Button>{/if}
   </section>
 
   <!-- Colours -->
   <section aria-labelledby="b-colours">
-    <h2 id="b-colours">Kuluri</h2>
+    <h2 id="b-colours" class="text-base font-semibold tracking-tight">Kuluri {@render from('colours')}</h2>
+    {#if !g.colours.length && !editing}<p class="text-muted-foreground">Għad m’hemmx kuluri. Żidhom bil-Biddel.</p>{/if}
     <div class="swatches">
       {#each g.colours as c, i (c.id)}
         {#if editing}
-          <div class="card edit-row">
+          <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
             <input type="color" aria-label="Kulur" value={c.hex} oninput={(e) => (c.hex = e.currentTarget.value.toUpperCase())} />
-            <input class="input" aria-label="Hex" bind:value={c.hex} />
-            <input class="input" aria-label="Isem" bind:value={c.name} />
-            <input class="input wide" aria-label="Użu" placeholder="Użu" bind:value={c.use} />
-            <button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.colours, i)}><Icon name="trash" size={14} /></button>
-          </div>
+            <Input aria-label="Hex" bind:value={c.hex} />
+            <Input aria-label="Isem" bind:value={c.name} />
+            <Input class="wide" aria-label="Użu" placeholder="Użu" bind:value={c.use} />
+            <Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft.colours, i)}><TrashIcon /></Button>
+          </Card.Content></Card.Root>
         {:else}
           <button class="swatch" type="button" style:background={c.hex} style:color={readableOn(c.hex)} onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})">
             <strong>{c.name}</strong>
-            <span class="mono">{c.hex}</span>
-            <span class="mono small">{rgbOf(c.hex)?.join(', ')}</span>
-            {#if c.use}<span class="small">{c.use}</span>{/if}
+            <span class="font-mono text-xs">{c.hex}</span>
+            <span class="font-mono text-xs">{rgbOf(c.hex)?.join(', ')}</span>
+            {#if c.use}<span class="text-xs">{c.use}</span>{/if}
           </button>
         {/if}
       {/each}
     </div>
-    {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.colours, { name: 'Kulur ġdid', hex: '#888888', use: '' })}><Icon name="plus" size={13} /> Żid kulur</button>{/if}
+    {#if editing}<Button variant="outline" size="sm" class="self-start" onclick={() => addTo(draft.colours, { name: 'Kulur ġdid', hex: '#888888', use: '' })}><PlusIcon data-icon="inline-start" />Żid kulur</Button>{/if}
     {#if campaignSwatches.length}
-      <h3>Kuluri tal-kampanji <span class="muted small">(mill-Kalendarju, jinbidlu hemm)</span></h3>
+      <h3 class="text-sm font-medium">Kuluri tal-kampanji <span class="text-muted-foreground text-xs">(mill-Kalendarju, jinbidlu hemm)</span></h3>
       <div class="chips">
         {#each campaignSwatches as c (c.id)}
-          <button class="chip" type="button" onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})"><i style:background={c.hex}></i>{c.name} <span class="mono small muted">{c.hex}</span></button>
+          <button class="chip" type="button" onclick={() => copy(c.hex, c.hex)} aria-label="Ikkopja {c.hex} ({c.name})"><i style:background={c.hex}></i>{c.name} <span class="text-muted-foreground font-mono text-xs">{c.hex}</span></button>
         {/each}
       </div>
     {/if}
@@ -213,25 +301,26 @@
 
   <!-- Fonts -->
   <section aria-labelledby="b-fonts">
-    <h2 id="b-fonts">Fonts</h2>
+    <h2 id="b-fonts" class="text-base font-semibold tracking-tight">Fonts {@render from('fonts')}</h2>
+    {#if !g.fonts.length && !editing}<p class="text-muted-foreground">Għad m’hemmx fonts. Żidhom bil-Biddel.</p>{/if}
     {#each g.fonts as f, i (f.id)}
       {#if editing}
-        <div class="card edit-row">
-          <input class="input" aria-label="Font" bind:value={f.name} />
-          <input class="input" aria-label="Weights" placeholder="Bold 700" bind:value={f.weights} />
-          <input class="input wide" aria-label="Użu" placeholder="Użu" bind:value={f.use} />
-          {#if !serverMode}<input class="input wide" aria-label="Link ta’ Drive" placeholder="Link tal-fajl (mhux obbligatorju)" bind:value={f.url} />{/if}
-          <button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.fonts, i)}><Icon name="trash" size={14} /></button>
-        </div>
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
+          <Input aria-label="Font" bind:value={f.name} />
+          <Input aria-label="Weights" placeholder="Bold 700" bind:value={f.weights} />
+          <Input class="wide" aria-label="Użu" placeholder="Użu" bind:value={f.use} />
+          {#if !serverMode}<Input class="wide" aria-label="Link ta’ Drive" placeholder="Link tal-fajl (mhux obbligatorju)" bind:value={f.url} />{/if}
+          <Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft.fonts, i)}><TrashIcon /></Button>
+        </Card.Content></Card.Root>
       {:else}
-        <div class="card font">
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="font box">
           <span class="sample" style:font-family="'{f.name}', var(--font-sans)">Aa Għ ħ ż Festa 2027</span>
-          <span><strong>{f.name}</strong> <span class="muted">{f.weights}</span><br /><span class="muted small">{f.use}</span></span>
-          {#if !serverMode && f.url}<button class="btn sm" type="button" onclick={() => open(f.url)}><Icon name="download" size={13} /> Niżżel</button>{/if}
-        </div>
+          <span><strong>{f.name}</strong> <span class="text-muted-foreground">{f.weights}</span><br /><span class="text-muted-foreground text-xs">{f.use}</span></span>
+          {#if !serverMode && f.url}<Button variant="outline" size="sm" onclick={() => open(f.url)}><DownloadIcon data-icon="inline-start" />Niżżel</Button>{/if}
+        </Card.Content></Card.Root>
       {/if}
     {/each}
-    {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.fonts, { name: '', weights: '', use: '', url: '' })}><Icon name="plus" size={13} /> Żid font</button>{/if}
+    {#if editing}<Button variant="outline" size="sm" class="self-start" onclick={() => addTo(draft.fonts, { name: '', weights: '', use: '', url: '' })}><PlusIcon data-icon="inline-start" />Żid font</Button>{/if}
   </section>
 
   <!-- Daqsijiet / templates / LUT / ton / do-don't: local guide only; the server guide has
@@ -239,103 +328,104 @@
   {#if !serverMode}
   <!-- Sizes -->
   <section aria-labelledby="b-sizes">
-    <h2 id="b-sizes">Daqsijiet</h2>
+    <h2 id="b-sizes" class="text-base font-semibold tracking-tight">Daqsijiet {@render from('sizes')}</h2>
+    {#if !g.sizes.length && !editing}<p class="text-muted-foreground">Għad m’hemmx daqsijiet. Żidhom bil-Biddel.</p>{/if}
     <div class="sizes">
       {#each g.sizes as s, i (s.id)}
         {#if editing}
-          <div class="card edit-row">
-            <input class="input" aria-label="Isem" bind:value={s.name} />
-            <input class="input num" type="number" min="1" aria-label="Wisa’" bind:value={s.w} /> ×
-            <input class="input num" type="number" min="1" aria-label="Għoli" bind:value={s.h} />
-            <input class="input wide" aria-label="Użu" bind:value={s.use} />
-            <button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.sizes, i)}><Icon name="trash" size={14} /></button>
-          </div>
+          <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
+            <Input aria-label="Isem" bind:value={s.name} />
+            <Input class="num" type="number" min="1" aria-label="Wisa’" bind:value={s.w} /> ×
+            <Input class="num" type="number" min="1" aria-label="Għoli" bind:value={s.h} />
+            <Input class="wide" aria-label="Użu" bind:value={s.use} />
+            <Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft.sizes, i)}><TrashIcon /></Button>
+          </Card.Content></Card.Root>
         {:else}
-          <button class="card size" type="button" onclick={() => copy(`${s.w}x${s.h}`, sizeLabel(s))} aria-label="Ikkopja {sizeLabel(s)} ({s.name})">
+          <button class="size bg-card text-card-foreground ring-foreground/10 rounded-xl p-3 ring-1" type="button" onclick={() => copy(`${s.w}x${s.h}`, sizeLabel(s))} aria-label="Ikkopja {sizeLabel(s)} ({s.name})">
             <i class="frame" style:aspect-ratio="{s.w} / {s.h}"></i>
-            <strong>{s.name}</strong><span class="mono">{sizeLabel(s)}</span><span class="muted small">{ratioOf(s)} · {s.use}</span>
+            <strong>{s.name}</strong><span class="font-mono text-xs">{sizeLabel(s)}</span><span class="text-muted-foreground text-xs">{ratioOf(s)} · {s.use}</span>
           </button>
         {/if}
       {/each}
     </div>
-    {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.sizes, { name: '', w: 1080, h: 1080, use: '' })}><Icon name="plus" size={13} /> Żid daqs</button>{/if}
+    {#if editing}<Button variant="outline" size="sm" class="self-start" onclick={() => addTo(draft.sizes, { name: '', w: 1080, h: 1080, use: '' })}><PlusIcon data-icon="inline-start" />Żid daqs</Button>{/if}
   </section>
 
   <!-- Templates -->
   <section aria-labelledby="b-templates">
-    <h2 id="b-templates">Templates (posters u videos)</h2>
-    {#if !g.templates.length && !editing}<p class="muted">Għad m’hemm l-ebda template. Żidhom bil-Biddel.</p>{/if}
+    <h2 id="b-templates" class="text-base font-semibold tracking-tight">Templates (posters u videos) {@render from('templates')}</h2>
+    {#if !g.templates.length && !editing}<p class="text-muted-foreground">Għad m’hemm l-ebda template. Żidhom bil-Biddel.</p>{/if}
     {#each g.templates as t, i (t.id)}
       {#if editing}
-        <div class="card edit-row">
-          <input class="input" aria-label="Isem" bind:value={t.label} />
-          <input class="input wide" aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={t.url} />
-          <input class="input wide" aria-label="Nota" placeholder="Nota" bind:value={t.note} />
-          <button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.templates, i)}><Icon name="trash" size={14} /></button>
-        </div>
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
+          <Input aria-label="Isem" bind:value={t.label} />
+          <Input class="wide" aria-label="Link ta’ Drive" placeholder="https://drive.google.com/…" bind:value={t.url} />
+          <Input class="wide" aria-label="Nota" placeholder="Nota" bind:value={t.note} />
+          <Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft.templates, i)}><TrashIcon /></Button>
+        </Card.Content></Card.Root>
       {:else}
-        <div class="card font">
-          <span><strong>{t.label}</strong>{#if t.note}<br /><span class="muted small">{t.note}</span>{/if}</span>
-          {#if t.url}<button class="btn sm" type="button" onclick={() => open(t.url)}><Icon name="external" size={13} /> Iftaħ</button>{:else}<span class="muted small">Għad m’hemmx link.</span>{/if}
-        </div>
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="font box">
+          <span><strong>{t.label}</strong>{#if t.note}<br /><span class="text-muted-foreground text-xs">{t.note}</span>{/if}</span>
+          {#if t.url}<Button variant="outline" size="sm" onclick={() => open(t.url)}><ExternalIcon data-icon="inline-start" />Iftaħ</Button>{:else}<span class="text-muted-foreground text-xs">Għad m’hemmx link.</span>{/if}
+        </Card.Content></Card.Root>
       {/if}
     {/each}
-    {#if editing}<button class="btn sm" type="button" onclick={() => addTo(draft.templates, { label: '', url: '', note: '' })}><Icon name="plus" size={13} /> Żid template</button>{/if}
+    {#if editing}<Button variant="outline" size="sm" class="self-start" onclick={() => addTo(draft.templates, { label: '', url: '', note: '' })}><PlusIcon data-icon="inline-start" />Żid template</Button>{/if}
   </section>
 
   <!-- LUT folder -->
   <section aria-labelledby="b-lut">
-    <h2 id="b-lut">Pakkett tal-LUTs</h2>
+    <h2 id="b-lut" class="text-base font-semibold tracking-tight">Pakkett tal-LUTs {@render from('lut')}</h2>
     {#if editing}
-      <div class="card edit-row">
-        <input class="input" aria-label="Isem" bind:value={draft.lut.label} />
-        <input class="input wide" aria-label="Link tal-folder ta’ Drive" placeholder="https://drive.google.com/drive/folders/…" bind:value={draft.lut.url} />
-        <input class="input wide" aria-label="Nota" bind:value={draft.lut.note} />
-      </div>
+      <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
+        <Input aria-label="Isem" bind:value={draft.lut.label} />
+        <Input class="wide" aria-label="Link tal-folder ta’ Drive" placeholder="https://drive.google.com/drive/folders/…" bind:value={draft.lut.url} />
+        <Input class="wide" aria-label="Nota" bind:value={draft.lut.note} />
+      </Card.Content></Card.Root>
     {:else}
-      <div class="card font">
-        <span><strong>{g.lut.label}</strong>{#if g.lut.note}<br /><span class="muted small">{g.lut.note}</span>{/if}</span>
-        {#if g.lut.url}<button class="btn sm" type="button" onclick={() => open(g.lut.url)}><Icon name={isDriveFolder(g.lut.url) ? 'folder' : 'download'} size={13} /> Niżżel il-folder</button>{:else}<span class="muted small">Għad m’hemmx link.</span>{/if}
-      </div>
+      <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="font box">
+        <span><strong>{g.lut.label}</strong>{#if g.lut.note}<br /><span class="text-muted-foreground text-xs">{g.lut.note}</span>{/if}</span>
+        {#if g.lut.url}<Button variant="outline" size="sm" onclick={() => open(g.lut.url)}>{#if isDriveFolder(g.lut.url)}<FolderIcon data-icon="inline-start" />{:else}<DownloadIcon data-icon="inline-start" />{/if}Niżżel il-folder</Button>{:else}<span class="text-muted-foreground text-xs">Għad m’hemmx link.</span>{/if}
+      </Card.Content></Card.Root>
     {/if}
   </section>
 
   <!-- Tone -->
   <section aria-labelledby="b-tone">
-    <h2 id="b-tone">Ton u captions</h2>
+    <h2 id="b-tone" class="text-base font-semibold tracking-tight">Ton u captions {@render from('tone')}</h2>
     {#if editing}
-      <div class="field"><label class="label" for="b-voice">Leħen</label><textarea id="b-voice" class="textarea" rows="2" bind:value={draft.tone.voice}></textarea></div>
-      <div class="field"><label class="label" for="b-rules">Regoli tal-captions</label><textarea id="b-rules" class="textarea" rows="3" bind:value={draft.tone.rules}></textarea></div>
-      <div class="field"><label class="label" for="b-tags">Hashtags</label><input id="b-tags" class="input" placeholder="#festa #malta" bind:value={draft.tone.hashtags} /></div>
-      <h3>Eżempji ta’ captions</h3>
+      <Field.Field><Field.Label for="b-voice">Leħen</Field.Label><Textarea id="b-voice" rows={2} bind:value={draft.tone.voice} /></Field.Field>
+      <Field.Field><Field.Label for="b-rules">Regoli tal-captions</Field.Label><Textarea id="b-rules" rows={3} bind:value={draft.tone.rules} /></Field.Field>
+      <Field.Field><Field.Label for="b-tags">Hashtags</Field.Label><Input id="b-tags" placeholder="#festa #malta" bind:value={draft.tone.hashtags} /></Field.Field>
+      <h3 class="text-sm font-medium">Eżempji ta’ captions</h3>
       {#each draft.examples as _, i (i)}
-        <div class="edit-row"><textarea class="textarea" rows="2" aria-label="Eżempju {i + 1}" bind:value={draft.examples[i]}></textarea><button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft.examples, i)}><Icon name="trash" size={14} /></button></div>
+        <div class="edit-row"><Textarea class="flex-1" rows={2} aria-label="Eżempju {i + 1}" bind:value={draft.examples[i]} /><Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft.examples, i)}><TrashIcon /></Button></div>
       {/each}
-      <button class="btn sm" type="button" onclick={() => draft.examples.push('')}><Icon name="plus" size={13} /> Żid eżempju</button>
+      <Button variant="outline" size="sm" class="self-start" onclick={() => draft.examples.push('')}><PlusIcon data-icon="inline-start" />Żid eżempju</Button>
     {:else}
       {#if g.tone.voice}<p><strong>Leħen.</strong> {g.tone.voice}</p>{/if}
       {#if g.tone.rules}<p><strong>Regoli.</strong> {g.tone.rules}</p>{/if}
-      {#if g.tone.hashtags}<p><strong>Hashtags.</strong> <button class="link" type="button" onclick={() => copy(g.tone.hashtags, 'Il-hashtags')}>{g.tone.hashtags}</button></p>{/if}
-      {#each g.examples as ex}<blockquote>{ex} <button class="link small" type="button" onclick={() => copy(ex, 'Il-caption')}>Ikkopja</button></blockquote>{/each}
+      {#if g.tone.hashtags}<p><strong>Hashtags.</strong> <Button variant="link" class="h-auto p-0" onclick={() => copy(g.tone.hashtags, 'Il-hashtags')}>{g.tone.hashtags}</Button></p>{/if}
+      {#each g.examples as ex}<blockquote>{ex} <Button variant="link" size="sm" class="h-auto p-0" onclick={() => copy(ex, 'Il-caption')}>Ikkopja</Button></blockquote>{/each}
     {/if}
   </section>
 
   <!-- Do / don't -->
   <section aria-labelledby="b-do">
-    <h2 id="b-do">Agħmel u tagħmilx</h2>
+    <h2 id="b-do" class="text-base font-semibold tracking-tight">Agħmel u tagħmilx {@render from('dos')}</h2>
     <div class="two">
       {#each [['dos', 'Agħmel', 'ok'], ['donts', 'Tagħmilx', 'danger']] as [k, title, tone] (k)}
-        <div class="card dd {tone}">
-          <h3>{title}</h3>
+        <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="dd box">
+          <h3 class="text-sm font-medium {tone === 'danger' ? 'text-destructive' : ''}">{title}</h3>
           {#if editing}
             {#each draft[k] as _, i (i)}
-              <div class="edit-row"><input class="input wide" aria-label="{title} {i + 1}" bind:value={draft[k][i]} /><button class="btn ghost icon" type="button" aria-label="Neħħi" onclick={() => del(draft[k], i)}><Icon name="trash" size={14} /></button></div>
+              <div class="edit-row"><Input class="wide" aria-label="{title} {i + 1}" bind:value={draft[k][i]} /><Button variant="ghost" size="icon" aria-label="Neħħi" onclick={() => del(draft[k], i)}><TrashIcon /></Button></div>
             {/each}
-            <button class="btn sm" type="button" onclick={() => draft[k].push('')}><Icon name="plus" size={13} /> Żid</button>
+            <Button variant="outline" size="sm" class="self-start" onclick={() => draft[k].push('')}><PlusIcon data-icon="inline-start" />Żid</Button>
           {:else}
             <ul>{#each g[k] as line}<li>{line}</li>{/each}</ul>
           {/if}
-        </div>
+        </Card.Content></Card.Root>
       {/each}
     </div>
   </section>
@@ -344,10 +434,10 @@
   <!-- Notes: the server guide's one text field (while signed in). -->
   {#if serverMode}
   <section aria-labelledby="b-notes">
-    <h2 id="b-notes">{BRAND_SERVER.notes_label}</h2>
-    <p class="muted small">{BRAND_SERVER.notes_hint}</p>
+    <h2 id="b-notes" class="text-base font-semibold tracking-tight">{BRAND_SERVER.notes_label}</h2>
+    <p class="text-muted-foreground text-xs">{BRAND_SERVER.notes_hint}</p>
     {#if editing}
-      <textarea class="textarea" rows="8" aria-label={BRAND_SERVER.notes_label} bind:value={draft.notes}></textarea>
+      <Textarea rows={8} aria-label={BRAND_SERVER.notes_label} bind:value={draft.notes} />
     {:else}
       {#if g.notes}<blockquote class="notes">{g.notes}</blockquote>{/if}
     {/if}
@@ -355,47 +445,44 @@
   {/if}
 </div>
 
+{#snippet from(key)}
+  {#if borrowed.has(key)}<Badge variant="secondary" class="ml-1 align-middle">Minn Soċjetà</Badge>{/if}
+{/snippet}
+
 <style>
-  .brand { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 28px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+  .brand { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 32px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
   .top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-  h1 { margin: 0 0 4px; font-size: 22px; }
-  h2 { margin: 0 0 12px; font-size: 16px; }
-  h3 { margin: 16px 0 8px; font-size: 13px; }
-  p { margin: 0 0 8px; }
-  section { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  section { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; flex-shrink: 0; }
   section > :global(*) { max-width: 100%; }
   .actions { display: flex; gap: 8px; }
-  .small { font-size: 12px; }
   .mono { font-family: var(--font-mono); font-size: 12px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-self: stretch; }
-  .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; }
-  .thumb { width: 100%; height: 110px; display: grid; place-items: center; background: repeating-conic-gradient(var(--bg-sunken) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; border-radius: var(--radius-sm); color: var(--muted); overflow: hidden; }
+  :global(.brand .box) { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .thumb { width: 100%; height: 110px; display: grid; place-items: center; background: repeating-conic-gradient(var(--muted) 0 25%, var(--background) 0 50%) 0 0 / 16px 16px; border-radius: var(--radius-md); color: var(--muted-foreground); overflow: hidden; }
   .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; align-self: stretch; }
-  .swatch { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; min-height: 120px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; font: inherit; }
-  .swatch:hover { box-shadow: var(--shadow-pop); }
+  .swatches :global([data-slot='card']) { grid-column: 1 / -1; }
+  .swatch { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; min-height: 120px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-xl); cursor: pointer; }
+  .swatch:hover { box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font: inherit; cursor: pointer; }
-  .chip i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line-strong); }
-  .font { flex-direction: row; align-items: center; gap: 16px; align-self: stretch; }
-  .font > span:first-child { flex: 1; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); cursor: pointer; font-size: 13px; }
+  .chip:hover { background: var(--accent); }
+  .chip i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--border); }
+  :global(.brand .box.font) { flex-direction: row; align-items: center; gap: 16px; }
+  :global(.brand .box.font) > span:first-child { flex: 1; }
   .sample { font-size: 22px; min-width: 260px; }
   .sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; align-self: stretch; }
-  .size { cursor: pointer; font: inherit; color: inherit; }
-  .size:hover { box-shadow: var(--shadow-pop); }
-  .frame { display: block; height: 56px; max-width: 100%; border: 2px solid var(--accent); border-radius: 3px; background: var(--accent-soft); }
-  .edit-row { display: flex; gap: 8px; align-items: center; flex-direction: row; flex-wrap: wrap; align-self: stretch; }
-  .edit-row .input { flex: 1 1 140px; }
-  .edit-row .wide { flex: 3 1 240px; }
-  .edit-row .num { flex: 0 0 90px; }
-  .edit-row textarea { flex: 1; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-self: stretch; }
-  .dd h3 { margin-top: 0; }
-  .dd ul { margin: 0; padding-left: 18px; }
-  .dd.ok { border-top: 3px solid var(--ok); }
-  .dd.danger { border-top: 3px solid var(--danger); }
-  blockquote { margin: 0 0 8px; padding: 6px 12px; border-left: 3px solid var(--accent); background: var(--bg-sunken); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .sizes :global([data-slot='card']) { grid-column: 1 / -1; }
+  .size { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; cursor: pointer; }
+  .size:hover { background: var(--accent); }
+  .frame { display: block; height: 56px; max-width: 100%; border: 2px solid var(--primary); border-radius: 3px; background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  .edit-row, :global(.brand .box.edit-row) { display: flex; gap: 8px; align-items: center; flex-direction: row; flex-wrap: wrap; align-self: stretch; }
+  .edit-row :global(input), :global(.brand .box.edit-row input) { flex: 1 1 140px; width: auto; }
+  .edit-row :global(.wide), :global(.brand .box.edit-row .wide) { flex: 3 1 240px; }
+  .edit-row :global(.num), :global(.brand .box.edit-row .num) { flex: 0 0 90px; }
+  :global(.brand .box.edit-row input[type='color']) { flex: 0 0 40px; width: 40px; height: 32px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-self: stretch; align-items: start; }
+  .dd ul { margin: 0; padding-left: 18px; list-style: disc; }
+  blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--primary); background: var(--muted); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
   blockquote.notes { white-space: pre-wrap; }
-  .field { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
-  :global(.brand .btn.sm) { align-self: flex-start; }
 </style>

@@ -1,7 +1,12 @@
 <script>
   // One card on the Xogħol board. Ticking a checklist item saves at once;
   // anywhere else opens the edit dialog (or starts a drag, see Xoghol.svelte).
-  import Icon from '../../components/Icon.svelte';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import CalendarIcon from '@lucide/svelte/icons/calendar';
+  import CoinsIcon from '@lucide/svelte/icons/coins';
+  import CheckIcon from '@lucide/svelte/icons/check';
+  import NoteIcon from '@lucide/svelte/icons/file-text';
   import { labelById, datesInfo, progress, moneyInfo } from './model.js';
 
   let { task, today, finished = false, temp = false, ondown, onopen, ontoggle, onkey } = $props();
@@ -20,66 +25,31 @@
   );
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<article class="tcard" class:temp class:finished data-card={task.id} tabindex="0" aria-label={aria}
-         style={label ? `--lab: ${label.color}` : ''}
-         onpointerdown={e => ondown?.(e, task, e.currentTarget)}
-         onclick={e => { if (!e.target.closest('label, input')) onopen?.(task); }}
-         onkeydown={e => onkey?.(e, task)}>
-  <h3>{task.title}</h3>
-  {#if items.length}
-    <ul class="items">
-      {#each items as item (item.id)}
-        <li>
-          <label class:done={item.done}>
-            <input type="checkbox" checked={item.done} disabled={temp}
-                   onchange={e => ontoggle?.(task.id, item.id, e.currentTarget.checked)} />
-            <span>{item.text}</span>
-          </label>
-        </li>
-      {/each}
-    </ul>
-    {#if more}<p class="more">+{more} oħra</p>{/if}
-  {/if}
-  {#if due || money || prog.total || hasNotes}
-    <footer>
-      {#if due}<span class="due {due.tone}"><Icon name="calendar" size={12} />{due.text}</span>{/if}
-      {#if money}<span class="money {money.tone}"><Icon name="coins" size={12} />{money.text}</span>{/if}
-      {#if prog.total}<span class="prog" class:all={prog.done === prog.total}><Icon name="check" size={12} stroke={2.4} />{prog.done}/{prog.total}</span>{/if}
-      {#if hasNotes}<span class="notes" title="Għandu noti"><Icon name="doc" size={12} /></span>{/if}
-    </footer>
-  {/if}
-</article>
-
-<style>
-  .tcard {
-    position: relative; display: flex; flex-direction: column; gap: 8px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-    padding: 10px 12px 10px 14px; box-shadow: var(--shadow-sm); cursor: grab;
-    outline: none; touch-action: none;
-  }
-  .tcard::before {
-    content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px;
-    border-radius: 0 3px 3px 0; background: var(--lab, transparent);
-  }
-  .tcard:hover { border-color: var(--line-strong); }
-  .tcard:focus-visible { box-shadow: var(--focus); border-color: var(--accent); }
-  .tcard.temp { opacity: .65; cursor: progress; }
-  .tcard.finished h3 { color: var(--muted); }
-  h3 { font-size: 13.5px; font-weight: 600; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
-  .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .items label { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; color: var(--fg-2); cursor: pointer; line-height: 1.35; }
-  .items input { margin: 1px 0 0; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
-  .items span { overflow-wrap: anywhere; }
-  .items .done span { text-decoration: line-through; color: var(--muted); }
-  .more { margin: 0; font-size: 12px; color: var(--muted); }
-  footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  footer { gap: 10px; }
-  footer span { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
-  .due.overdue { color: var(--danger-fg); font-weight: 600; }
-  .due.today { color: var(--warn-fg); font-weight: 600; }
-  .due.soon { color: var(--fg-2); }
-  .money.over { color: var(--danger-fg); font-weight: 600; }
-  .prog.all { color: var(--ok-fg); }
-  .notes { padding: 2px 4px; }
-</style>
+<Card.Root size="sm" class="relative shrink-0 cursor-grab touch-none gap-0 py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring {temp ? 'cursor-progress opacity-65' : ''}" data-card={task.id} tabindex={0} role="article" aria-label={aria}
+  onpointerdown={(e) => ondown?.(e, task, e.currentTarget)}
+  onclick={(e) => { if (!e.target.closest('label, input, button')) onopen?.(task); }}
+  onkeydown={(e) => onkey?.(e, task)}>
+  {#if label}<span class="absolute top-2 bottom-2 left-0 w-1 rounded-r-full" style:background={label.color}></span>{/if}
+  <div class="flex flex-col gap-2 px-3 py-2.5">
+    <h3 class="text-sm leading-snug font-medium break-words {finished ? 'text-muted-foreground' : ''}">{task.title}</h3>
+    {#if items.length}
+      <ul class="grid gap-1.5">
+        {#each items as item (item.id)}
+          <li class="flex items-start gap-2 text-xs">
+            <Checkbox id="ci-{task.id}-{item.id}" checked={item.done} disabled={temp} onCheckedChange={(v) => ontoggle?.(task.id, item.id, v === true)} />
+            <label for="ci-{task.id}-{item.id}" class="cursor-pointer leading-4 break-words {item.done ? 'text-muted-foreground line-through' : ''}">{item.text}</label>
+          </li>
+        {/each}
+      </ul>
+      {#if more}<p class="text-muted-foreground text-xs">+{more} oħra</p>{/if}
+    {/if}
+    {#if due || money || prog.total || hasNotes}
+      <footer class="text-muted-foreground flex flex-wrap items-center gap-2.5 text-xs">
+        {#if due}<span class="flex items-center gap-1 {due.tone === 'overdue' ? 'text-destructive font-semibold' : due.tone === 'today' ? 'text-foreground font-semibold' : ''}"><CalendarIcon class="size-3" />{due.text}</span>{/if}
+        {#if money}<span class="flex items-center gap-1 {money.tone === 'over' ? 'text-destructive font-semibold' : ''}"><CoinsIcon class="size-3" />{money.text}</span>{/if}
+        {#if prog.total}<span class="flex items-center gap-1 {prog.done === prog.total ? 'text-foreground font-medium' : ''}"><CheckIcon class="size-3" />{prog.done}/{prog.total}</span>{/if}
+        {#if hasNotes}<span title="Għandu noti"><NoteIcon class="size-3" /></span>{/if}
+      </footer>
+    {/if}
+  </div>
+</Card.Root>

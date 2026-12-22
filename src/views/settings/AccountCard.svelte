@@ -1,4 +1,9 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
   import { onMount } from 'svelte';
   import { request } from '../../lib/server/client.js';
   import { changePassword, validatePasswordChange, listKeys, revokeKey, checkServer } from '../../lib/server/account.js';
@@ -64,51 +69,44 @@
   onMount(() => { loadDevices(); runCheck(); });
 </script>
 
-<div class="h"><h2>{ACCOUNT.password_title}</h2></div>
-<div class="card form">
-  <div class="field">
-    <span class="label" id="ac-cur">{ACCOUNT.current}</span>
-    <input class="input" type="password" bind:value={current} autocomplete="current-password" aria-labelledby="ac-cur" aria-invalid={!!bad.current} />
-    {#if bad.current}<p class="muted small">{BAD_TEXT.current}</p>{/if}
-  </div>
-  <div class="field">
-    <span class="label" id="ac-new">{ACCOUNT.next}</span>
-    <input class="input" type="password" bind:value={next} autocomplete="new-password" aria-labelledby="ac-new" aria-invalid={!!bad.next} />
-    {#if bad.next}<p class="muted small">{BAD_TEXT.next}</p>{/if}
-  </div>
-  <div class="field">
-    <span class="label" id="ac-conf">{ACCOUNT.confirm}</span>
-    <input class="input" type="password" bind:value={confirmPw} autocomplete="new-password" aria-labelledby="ac-conf" aria-invalid={!!bad.confirm} />
-    {#if bad.confirm}<p class="muted small">{BAD_TEXT.confirm}</p>{/if}
-  </div>
-  <div class="actions">
-    <button class="btn primary" type="button" disabled={busy} onclick={savePassword}>{ACCOUNT.password_save}</button>
-  </div>
-</div>
+<div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{ACCOUNT.password_title}</h2></div>
+<Card.Root class="shrink-0"><Card.Content>
+  <Field.Group class="gap-4">
+    <Field.Field data-invalid={bad.current ? 'true' : undefined}>
+      <Field.Label for="ac-cur">{ACCOUNT.current}</Field.Label>
+      <Input id="ac-cur" type="password" bind:value={current} autocomplete="current-password" aria-invalid={!!bad.current} />
+      {#if bad.current}<Field.Error>{BAD_TEXT.current}</Field.Error>{/if}
+    </Field.Field>
+    <Field.Field data-invalid={bad.next ? 'true' : undefined}>
+      <Field.Label for="ac-new">{ACCOUNT.next}</Field.Label>
+      <Input id="ac-new" type="password" bind:value={next} autocomplete="new-password" aria-invalid={!!bad.next} />
+      {#if bad.next}<Field.Error>{BAD_TEXT.next}</Field.Error>{/if}
+    </Field.Field>
+    <Field.Field data-invalid={bad.confirm ? 'true' : undefined}>
+      <Field.Label for="ac-conf">{ACCOUNT.confirm}</Field.Label>
+      <Input id="ac-conf" type="password" bind:value={confirmPw} autocomplete="new-password" aria-invalid={!!bad.confirm} />
+      {#if bad.confirm}<Field.Error>{BAD_TEXT.confirm}</Field.Error>{/if}
+    </Field.Field>
+    <div><Button disabled={busy} onclick={savePassword}>{ACCOUNT.password_save}</Button></div>
+  </Field.Group>
+</Card.Content></Card.Root>
 
-<div class="h">
-  <h2>{ACCOUNT.devices_title}</h2><span class="spacer"></span>
-  <button class="btn" type="button" disabled={devicesBusy} onclick={loadDevices}>{ACCOUNT.refresh}</button>
-</div>
-{#if devicesError}<div class="notice danger" role="alert"><span>{devicesError}</span></div>{/if}
-<div class="card list">
+<div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{ACCOUNT.devices_title}</h2><span class="flex-1"></span>
+  <Button variant="outline" size="sm" disabled={devicesBusy} onclick={loadDevices}>{ACCOUNT.refresh}</Button></div>
+{#if devicesError}<Alert.Root variant="destructive"><Alert.Description>{devicesError}</Alert.Description></Alert.Root>{/if}
+<Card.Root class="shrink-0"><Card.Content class="grid gap-2">
   {#each devices as d (d.id)}
-    <div class="srow">
-      <span>
-        <strong>{d.device || d.id}</strong>
-        {#if d.lastUsedAt}<span class="muted small"> · {ACCOUNT.last_used(d.lastUsedAt)}</span>{/if}
-      </span>
-      <button class="btn" type="button" onclick={() => removeDevice(d)}>{ACCOUNT.revoke}</button>
+    <div class="flex items-center gap-3 border-b pb-2 text-sm last:border-b-0 last:pb-0">
+      <span class="min-w-0 flex-1"><strong class="font-medium">{d.device || d.id}</strong>{#if d.lastUsedAt}<span class="text-muted-foreground text-xs"> · {ACCOUNT.last_used(d.lastUsedAt)}</span>{/if}</span>
+      <Button variant="outline" size="sm" onclick={() => removeDevice(d)}>{ACCOUNT.revoke}</Button>
     </div>
   {:else}
-    <p class="muted small">{ACCOUNT.devices_empty}</p>
+    <p class="text-muted-foreground text-sm">{ACCOUNT.devices_empty}</p>
   {/each}
-</div>
+</Card.Content></Card.Root>
 
-<div class="h">
-  <h2>{ACCOUNT.server_title}</h2><span class="spacer"></span>
-  <button class="btn" type="button" onclick={runCheck}>{ACCOUNT.check}</button>
-</div>
+<div class="flex items-center gap-2"><h2 class="text-base font-semibold tracking-tight">{ACCOUNT.server_title}</h2><span class="flex-1"></span>
+  <Button variant="outline" size="sm" onclick={runCheck}>{ACCOUNT.check}</Button></div>
 {#if health}
-  <div class="notice {health.ok ? 'ok' : 'danger'}" role="status"><span>{health.ok ? ACCOUNT.check_ok(health.version) : ACCOUNT.check_failed}</span></div>
+  <Alert.Root variant={health.ok ? 'default' : 'destructive'} role="status"><Alert.Description>{health.ok ? ACCOUNT.check_ok(health.version) : ACCOUNT.check_failed}</Alert.Description></Alert.Root>
 {/if}

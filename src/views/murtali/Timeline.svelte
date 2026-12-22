@@ -51,7 +51,7 @@
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const C = { wave: css('--muted', '#888'), accent: css('--accent', '#830026'), soft: css('--accent-soft-2', '#dde'), line: css('--line-strong', '#ccc'), fg: css('--fg', '#111'), warn: css('--warn', '#b7791f') };
+    const C = { wave: css('--muted-foreground', '#888'), accent: css('--primary', '#830026'), soft: css('--ring', '#aaa'), line: css('--border', '#ccc'), fg: css('--foreground', '#111'), warn: '#b7791f' };
     const top = 22, mid = top + (height - top) / 2, half = (height - top) / 2 - 4;
     // ruler
     ctx.fillStyle = C.wave; ctx.font = '11px system-ui'; ctx.textBaseline = 'top';
@@ -156,8 +156,8 @@
 </div>
 
 <style>
-  .tl { position: relative; height: 150px; min-height: 100px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-sunken); overflow: hidden; }
+  .tl { position: relative; height: 150px; min-height: 100px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--muted); overflow: hidden; }
   canvas { display: block; touch-action: none; }
-  .playhead { position: absolute; top: 0; left: 0; height: 100%; width: 2px; background: var(--fg); pointer-events: none; }
+  .playhead { position: absolute; top: 0; left: 0; height: 100%; width: 2px; background: var(--foreground); pointer-events: none; }
   .tl { -webkit-user-select: none; user-select: none; }
 </style>

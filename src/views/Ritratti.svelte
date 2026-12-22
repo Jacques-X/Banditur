@@ -20,6 +20,17 @@
   import { countFiles, sourceOf, planRun, runLabel, previewFiles, photoCount } from './ritratti/plan.js';
   const BLUR_NAMES = { light: 'Ħafifa', normal: 'Normali', strict: 'Stretta' };
   import { ERR, WM } from '../strings.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as RadioGroup from '$lib/components/ui/radio-group/index.js';
+  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import { Separator } from '$lib/components/ui/separator/index.js';
+  import { Image as ImageIcon } from '@lucide/svelte';
 
   let { active } = $props();
   const saved = ls.json('banditur_marka_opts', {});
@@ -119,110 +130,121 @@
 
 {#snippet planView()}
   {#if counts}
-    <div class="plan card">
-      <div class="ph"><strong>Il-pjan</strong><span class="muted small">{counts.raw && counts.images ? `${counts.raw} RAW · ${counts.images} JPG/PNG` : source === 'raw' ? `${photoCount(counts.raw)} RAW` : source === 'jpg' ? `${photoCount(counts.images)} JPG/PNG` : 'L-ebda ritratt f’dan il-folder'}</span></div>
-      {#if both}
-        <div class="seg" role="group" aria-label="Liema files">
-          <button type="button" aria-pressed={use === 'raw'} onclick={() => { use = 'raw'; }}>Uża r-RAW</button>
-          <button type="button" aria-pressed={use === 'jpg'} onclick={() => { use = 'jpg'; }}>Uża l-JPGs</button>
-        </div>
-      {/if}
-      <dl class="facts">
-        <dt>Daqs</dt><dd>{Number(maxDim) ? `${maxDim} px` : 'Original'} · kwalità {quality}%</dd>
-        <dt>Watermark</dt><dd>{watermark ? (picked ? `${picked.name} · ${picked.pack}` : 'Għad ma ntgħażilx') : 'Le'}</dd>
-        <dt>Fejn</dt><dd class="truncate" title={output}>{output ? baseName(output) : '—'}</dd>
-      </dl>
-      {#if shown.length}
-        <div class="thumbs" aria-label="L-ewwel ritratti">
-          {#each shown as f (f)}
-            <div class="th" title={baseName(f)}>
-              {#if source === 'jpg'}<img src={fileSrc(f)} alt="" loading="lazy" />{:else}<span class="ext">{(f.match(/\.([^./\\]+)$/)?.[1] || '').toUpperCase()}</span>{/if}
-              <span class="nm truncate">{baseName(f)}</span>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </div>
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>Il-pjan</Card.Title>
+        <Card.Description>{counts.raw && counts.images ? `${counts.raw} RAW · ${counts.images} JPG/PNG` : source === 'raw' ? `${photoCount(counts.raw)} RAW` : source === 'jpg' ? `${photoCount(counts.images)} JPG/PNG` : ''}</Card.Description>
+      </Card.Header>
+      <Card.Content class="grid gap-4">
+        {#if both}
+          <ToggleGroup.Root type="single" variant="outline" class="w-full" aria-label="Liema files" value={use} onValueChange={(v) => v && (use = v)}>
+            <ToggleGroup.Item value="raw" class="flex-1">Uża r-RAW</ToggleGroup.Item>
+            <ToggleGroup.Item value="jpg" class="flex-1">Uża l-JPGs</ToggleGroup.Item>
+          </ToggleGroup.Root>
+        {/if}
+        <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+          <dt class="text-muted-foreground">Daqs</dt><dd>{Number(maxDim) ? `${maxDim} px` : 'Original'} · kwalità {quality}%</dd>
+          <dt class="text-muted-foreground">Watermark</dt><dd>{watermark ? (picked ? `${picked.name} · ${picked.pack}` : 'Għad ma ntgħażilx') : 'Le'}</dd>
+          <dt class="text-muted-foreground">Fejn</dt><dd class="truncate" title={output}>{output ? baseName(output) : '—'}</dd>
+        </dl>
+        {#if shown.length}
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2" aria-label="L-ewwel ritratti">
+            {#each shown as f (f)}
+              <div class="text-muted-foreground grid min-w-0 gap-1 text-xs" title={baseName(f)}>
+                {#if source === 'jpg'}<img class="bg-muted aspect-[3/2] w-full rounded-md border object-cover" src={fileSrc(f)} alt="" loading="lazy" />{:else}<span class="bg-muted text-foreground grid aspect-[3/2] w-full place-items-center rounded-md border font-semibold">{(f.match(/\.([^./\\]+)$/)?.[1] || '').toUpperCase()}</span>{/if}
+                <span class="truncate">{baseName(f)}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </Card.Content>
+    </Card.Root>
   {:else}
-    <div class="empty idle"><span>Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn.</span></div>
+    <Empty.Root><Empty.Header><Empty.Media variant="icon"><ImageIcon /></Empty.Media><Empty.Description>Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn.</Empty.Description></Empty.Header></Empty.Root>
   {/if}
 {/snippet}
 
-<div class="tool">
-  <section class="settings" aria-label="Settings tax-xogħol">
-    <div class="form">
-      <h1>Album</h1>
+<div class="tool bg-background text-foreground">
+  <section class="flex w-[420px] shrink-0 flex-col border-r" aria-label="Settings tax-xogħol">
+    <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-5">
+      <h1 class="text-xl font-semibold tracking-tight">Album</h1>
 
-      <FolderField id="rt-in" label="Minn" bind:value={input} onpick={setInput} error={errors.input} placeholder="Agħżel jew waqqa' folder…" />
-      <FolderField id="rt-out" label="Fejn" bind:value={output} placeholder="Ħdejn il-folder tar-ritratti" />
+      <Field.Group>
+        <FolderField id="rt-in" label="Minn" bind:value={input} onpick={setInput} error={errors.input} placeholder="Agħżel jew waqqa' folder…" />
+        <FolderField id="rt-out" label="Fejn" bind:value={output} placeholder="Ħdejn il-folder tar-ritratti" />
 
-      <div class="field">
-        <div class="lrow">
-          <label class="check"><input type="checkbox" bind:checked={watermark} /><span class="label">Żid watermark</span></label>
-          <span class="spacer"></span>
-          <button class="link small" type="button" onclick={() => (packsOpen = true)}>Immaniġġja l-watermarks</button>
-        </div>
-        {#if watermark}
-          {#if !marks.loaded}
-            <p class="muted small">Qed jgħabbi…</p>
-          {:else if !markCount()}
-            <div class="notice warn">{WM.none_installed} <button class="link" type="button" onclick={() => (packsOpen = true)}>Import pack</button></div>
-          {:else}
-            <div class="marks" role="radiogroup" aria-label="Watermark">
-              <div class="gl">
-                {#each marks.packs.filter(p => p.watermarks.length) as p (p.id)}
+        <Field.Field>
+          <div class="flex items-center gap-2">
+            <Field.Field orientation="horizontal" class="flex-1">
+              <Checkbox id="rt-wm" bind:checked={watermark} />
+              <Field.Label for="rt-wm">Żid watermark</Field.Label>
+            </Field.Field>
+            <Button variant="link" size="sm" class="h-auto px-0" onclick={() => (packsOpen = true)}>Immaniġġja l-watermarks</Button>
+          </div>
+          {#if watermark}
+            {#if !marks.loaded}
+              <Field.Description>Qed jgħabbi…</Field.Description>
+            {:else if !markCount()}
+              <Alert.Root><Alert.Description>{WM.none_installed} <Button variant="link" size="sm" class="h-auto px-0" onclick={() => (packsOpen = true)}>Import pack</Button></Alert.Description></Alert.Root>
+            {:else}
+              <RadioGroup.Root value={marks.selected} onValueChange={(v) => { select(v); errors.mark = ''; }} aria-label="Watermark" class="-m-0.5 grid max-h-64 grid-cols-2 gap-2 overflow-auto p-0.5">
+                {#each marks.packs.filter((p) => p.watermarks.length) as p (p.id)}
                   {#each p.watermarks as w (w.id)}
                     {@const v = `${p.id}/${w.id}`}
-                    <button type="button" role="radio" aria-checked={marks.selected === v} class="mark" title={`${p.name}: ${w.name}`} onclick={() => { select(v); errors.mark = ''; }}>
-                      <strong class="truncate">{p.name}</strong>
-                      <span class="muted small truncate">{w.name}</span>
-                    </button>
+                    <Field.Label for="mk-{v}" title={`${p.name}: ${w.name}`} class="has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent w-full! min-w-0 rounded-lg border p-3 font-normal">
+                      <Field.Content class="min-w-0"><Field.Title class="truncate">{p.name}</Field.Title><Field.Description class="truncate">{w.name}</Field.Description></Field.Content>
+                      <RadioGroup.Item value={v} id="mk-{v}" />
+                    </Field.Label>
                   {/each}
                 {/each}
-              </div>
-            </div>
+              </RadioGroup.Root>
+            {/if}
+            {#if errors.mark}<Field.Error>{errors.mark}</Field.Error>{/if}
           {/if}
-          {#if errors.mark}<span class="field-error" role="alert">{errors.mark}</span>{/if}
-        {/if}
-      </div>
+        </Field.Field>
 
-      <ImageOptions id="rt-q" bind:quality bind:maxDim sizes={SIZES} />
+        <ImageOptions id="rt-q" bind:quality bind:maxDim sizes={SIZES} />
 
-      <fieldset class="also">
-        <legend class="label">Ukoll</legend>
-        <label class="check" title="Jaqbeż ritratt li jixbah ieħor fl-istess folder"><input type="checkbox" bind:checked={dedupe} />Aqbeż duplikati<span class="muted small"> · fil-folder kollu</span></label>
-        <label class="check" title="Ritratti skuri jitqabblu ma’ dawl normali; tista’ tagħmel dan ukoll ħdejn kull ritratt fil-grid"><input type="checkbox" bind:checked={bright} />Dawwal ir-ritratti skuri<span class="muted small"> · lejn neutral</span></label>
-        <label class="check" title="Iddawwar ir-ritratt sa fejn l-orizzont ikun ixxell, u jaqta’ l-kantunieri sewda. Tista’ tikkoreġi ħdejn kull ritratt fil-grid, b’Angolu u Qtugħ"><input type="checkbox" bind:checked={straighten} />Iddawwar ir-ritratti mejlin<span class="muted small"> · ixxell l-orizzont</span></label>
-        <label class="check" title="Ritratti mċajpra jitneħħew mill-għażla awtomatika (ara Aqbeż mċajpra)"><input type="checkbox" checked={!!blur} onchange={e => { blur = e.currentTarget.checked ? 'normal' : null; }} />Aqbeż mċajpra<span class="muted small"> · barra mill-fokus</span></label>
-        {#if bright}<p class="muted small">Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. Id-dawl jidher fil-grid.</p>{/if}
-        {#if blur}
-          <div class="seg" role="group" aria-label="Sensittività tal-mċajpar">
-            {#each Object.entries(BLUR_NAMES) as [k, l]}<button type="button" aria-pressed={blur === k} onclick={() => { blur = k; }}>{l}</button>{/each}
-          </div>
-          <p class="muted small">Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx.</p>
-        {/if}
-        <p class="muted small">Tista’ tibdel kull ritratt fil-grid.</p>
-        {#if source === 'raw' && (watermark || dedupe || blur || bright || straighten)}
-          <label class="check"><input type="checkbox" bind:checked={keepJpg} />Żomm JPGs sħaħ tar-RAW<span class="muted small"> · aktar bil-mod</span></label>
-          {#if plan.keptJpg}<p class="muted small">L-ewwel ir-RAW isiru JPG f’<span class="mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</p>{/if}
-        {/if}
-      </fieldset>
+        <Separator />
+
+        <Field.Set>
+          <Field.Legend variant="label">Ukoll</Field.Legend>
+          <Field.Group class="gap-3">
+            <Field.Field orientation="horizontal" title="Jaqbeż ritratt li jixbah ieħor fl-istess folder"><Checkbox id="o-dedupe" bind:checked={dedupe} /><Field.Label for="o-dedupe" class="font-normal">Aqbeż duplikati<span class="text-muted-foreground"> · fil-folder kollu</span></Field.Label></Field.Field>
+            <Field.Field orientation="horizontal" title="Ritratti skuri jitqabblu ma’ dawl normali; tista’ tagħmel dan ukoll ħdejn kull ritratt fil-grid"><Checkbox id="o-bright" bind:checked={bright} /><Field.Label for="o-bright" class="font-normal">Dawwal ir-ritratti skuri<span class="text-muted-foreground"> · lejn neutral</span></Field.Label></Field.Field>
+            {#if bright}<Field.Description>Biss ir-ritratti skuri jitgħaddlu, b’mod bil-mod; l-abjad jibqa’ abjad. Id-dawl jidher fil-grid.</Field.Description>{/if}
+            <Field.Field orientation="horizontal" title="Iddawwar ir-ritratt sa fejn l-orizzont ikun ixxell, u jaqta’ l-kantunieri sewda. Tista’ tikkoreġi ħdejn kull ritratt fil-grid, b’Angolu u Qtugħ"><Checkbox id="o-straight" bind:checked={straighten} /><Field.Label for="o-straight" class="font-normal">Iddawwar ir-ritratti mejlin<span class="text-muted-foreground"> · ixxell l-orizzont</span></Field.Label></Field.Field>
+            <Field.Field orientation="horizontal" title="Ritratti mċajpra jitneħħew mill-għażla awtomatika (ara Aqbeż mċajpra)"><Checkbox id="o-blur" checked={!!blur} onCheckedChange={(v) => { blur = v ? 'normal' : null; }} /><Field.Label for="o-blur" class="font-normal">Aqbeż mċajpra<span class="text-muted-foreground"> · barra mill-fokus</span></Field.Label></Field.Field>
+            {#if blur}
+              <ToggleGroup.Root type="single" variant="outline" class="w-full" aria-label="Sensittività tal-mċajpar" value={blur} onValueChange={(v) => v && (blur = v)}>
+                {#each Object.entries(BLUR_NAMES) as [k, l]}<ToggleGroup.Item value={k} class="flex-1">{l}</ToggleGroup.Item>{/each}
+              </ToggleGroup.Root>
+              <Field.Description>Tinqara l-aktar parti nitida tal-ritratt, mela sfond mċajpar f’portrait ma jgħoddx.</Field.Description>
+            {/if}
+            {#if source === 'raw' && (watermark || dedupe || blur || bright || straighten)}
+              <Field.Field orientation="horizontal"><Checkbox id="o-keep" bind:checked={keepJpg} /><Field.Label for="o-keep" class="font-normal">Żomm JPGs sħaħ tar-RAW<span class="text-muted-foreground"> · aktar bil-mod</span></Field.Label></Field.Field>
+              {#if plan.keptJpg}<Field.Description>L-ewwel ir-RAW isiru JPG f’<span class="font-mono">{baseName(plan.keptJpg)}</span> (jinżammu), imbagħad jitwaħħal il-watermark.</Field.Description>{/if}
+            {/if}
+            <Field.Description>Tista’ tibdel kull ritratt fil-grid.</Field.Description>
+          </Field.Group>
+        </Field.Set>
+      </Field.Group>
     </div>
-    <footer class="foot">
-      <button class="btn primary lg" type="button" disabled={grouping || (!!cull && !cull.include.length)} onclick={run}>
+    <footer class="shrink-0 border-t p-4">
+      <Button size="lg" class="w-full" disabled={grouping || (!!cull && !cull.include.length)} onclick={run}>
         {grouping ? 'Qed jiċċekkja r-ritratti…' : runLabel({ count, queued: job.running, convertOnly: source === 'raw' && !cull && !(watermark || dedupe || blur || bright || straighten) })}
-      </button>
+      </Button>
     </footer>
   </section>
 
-  <section class="out">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-5">
     {#if gridReady && pane === 'grid'}
       {#if job.running || job.result}
-        <div class="swap"><button class="link small" type="button" onclick={() => { pane = 'job'; }}>{job.running ? 'Ara l-progress tax-xogħol' : 'Ara r-riżultat tal-aħħar xogħol'}</button></div>
+        <div class="shrink-0"><Button variant="link" size="sm" class="h-auto px-0" onclick={() => { pane = 'job'; }}>{job.running ? 'Ara l-progress tax-xogħol' : 'Ara r-riżultat tal-aħħar xogħol'}</Button></div>
       {/if}
       <CullGrid {states} {bright} {output} />
     {:else}
-      {#if gridReady}<div class="swap"><button class="link small" type="button" onclick={() => { pane = 'grid'; }}>← Erġa’ għall-għażla tar-ritratti</button></div>{/if}
+      {#if gridReady}<div class="shrink-0"><Button variant="link" size="sm" class="h-auto px-0" onclick={() => { pane = 'grid'; }}>← Erġa’ għall-għażla tar-ritratti</Button></div>{/if}
       <JobPanel kind={['raw', 'marka']} idle="Agħżel folder ta’ ritratti jew RAW, imbagħad ibda. Il-progress u l-log jidhru hawn." plan={planView} />
     {/if}
   </section>
@@ -232,28 +254,4 @@
 
 <style>
   .tool { flex: 1; min-height: 0; display: flex; }
-  .settings { width: 420px; flex-shrink: 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-  .form { flex: 1; min-height: 0; overflow: auto; padding: 24px 24px 12px; display: flex; flex-direction: column; gap: 18px; }
-  .foot { flex-shrink: 0; padding: 12px 24px 16px; border-top: 1px solid var(--line); background: var(--bg); }
-  .foot .btn { width: 100%; }
-  .also { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .also legend { padding: 0 0 4px; }
-  .plan { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .ph { display: flex; align-items: baseline; gap: 10px; }
-  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
-  .facts dt { color: var(--muted); }
-  .facts dd { margin: 0; font-weight: 500; min-width: 0; }
-  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .th { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--muted); }
-  .th img, .th .ext { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; background: var(--bg-sunken); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; color: var(--fg-2); }
-  .lrow { display: flex; align-items: center; gap: 8px; }
-  .marks { max-height: 260px; overflow: auto; padding: 2px; }
-  .gl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .mark { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); min-width: 0; }
-  .mark:hover { border-color: var(--line-strong); }
-  .mark[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
-  .seg { width: 100%; }
-  .seg button { flex: 1; padding: 5px 4px; }
-  .out { flex: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 24px; background: var(--bg-sunken); display: flex; flex-direction: column; gap: 10px; }
-  .swap { flex-shrink: 0; }
 </style>

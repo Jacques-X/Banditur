@@ -16,6 +16,16 @@
   import { PM as S } from '../../strings.js';
   import TemplateEditor from './TemplateEditor.svelte';
   import WorkPanel from './WorkPanel.svelte';
+  import './stage.css';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import { Toggle } from '$lib/components/ui/toggle/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Empty from '$lib/components/ui/empty/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
 
   /** ontoast(message, type) logs exports. */
   let { ontoast = toast } = $props();
@@ -328,80 +338,88 @@
 </script>
 
 <!-- Any typing on this screen (names, panel fields) autosaves the project, as before. -->
-<div class="pm" bind:this={root} oninput={() => panel?.autosave()}>
-  <div class="pm-make" hidden={editing !== undefined}>
-    <div class="pm-head">
-      <h1 title="Awguri, kondoljanzi u posts oħra li jirrepetu: template + ritratt + isem.">Posts</h1>
-      <div class="pm-tplbar" role="tablist" aria-label={S.templates}>
-        {#each templates as t (t.id)}
-          <button class="pm-chip" type="button" role="tab" aria-selected={t.id === current?.id} disabled={busy} onclick={() => select(t)}>{t.name}</button>
-        {/each}
-        <button class="pm-chip pm-chip-new" type="button" disabled={busy} onclick={() => (editing = null)}>{S.newTemplate}</button>
+<div class="mx-auto w-full max-w-[1180px]" bind:this={root} oninput={() => panel?.autosave()}>
+  <div hidden={editing !== undefined}>
+    <div class="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6 max-[900px]:grid-cols-1">
+      <div class="col-span-full flex flex-wrap items-center gap-4">
+        <h1 class="text-xl font-semibold tracking-tight" title="Awguri, kondoljanzi u posts oħra li jirrepetu: template + ritratt + isem.">Posts</h1>
+        <Tabs.Root value={current?.id ?? ''} onValueChange={(id) => { const t = templates.find((x) => x.id === id); if (t && t.id !== current?.id) select(t); }}>
+          <Tabs.List aria-label={S.templates} class="h-auto flex-wrap">
+            {#each templates as t (t.id)}<Tabs.Trigger value={t.id} disabled={busy}>{t.name}</Tabs.Trigger>{/each}
+          </Tabs.List>
+        </Tabs.Root>
+        <Button variant="outline" size="sm" class="border-dashed" disabled={busy} onclick={() => (editing = null)}>{S.newTemplate}</Button>
       </div>
-    </div>
-    <div class="pm-stage-col">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div class="pm-stage" id="pm-stage" tabindex="0" role="application" aria-label={S.stageLabel}
-           class:pm-stage-none={!current} class:is-dragging={dragging} bind:this={stage} inert={busy}
-           onpointerdown={down} onpointermove={move} onpointerup={e => { up(e); panel?.placementChanged(); }} onpointercancel={up}
-           onwheel={e => { wheel(e); panel?.placementChanged(); }}
-           onkeydown={e => { const before = photo?.state; keydown(e); if (photo?.state !== before) panel?.placementChanged(); }} onkeyup={keyup}
-           ondragover={e => { e.preventDefault(); dropping = true; }} ondragleave={() => (dropping = false)} ondrop={drop}>
-        <canvas bind:this={canvas} width={W} height={H} style:aspect-ratio="{W}/{H}"></canvas>
-        <div class="pm-drop" hidden={!dropping}>{S.dropHint}</div>
+
+      <div class="flex min-w-0 flex-col items-center justify-center gap-3">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <div class="pm-stage" id="pm-stage" tabindex="0" role="application" aria-label={S.stageLabel}
+             class:pm-stage-none={!current} class:is-dragging={dragging} bind:this={stage} inert={busy}
+             onpointerdown={down} onpointermove={move} onpointerup={e => { up(e); panel?.placementChanged(); }} onpointercancel={up}
+             onwheel={e => { wheel(e); panel?.placementChanged(); }}
+             onkeydown={e => { const before = photo?.state; keydown(e); if (photo?.state !== before) panel?.placementChanged(); }} onkeyup={keyup}
+             ondragover={e => { e.preventDefault(); dropping = true; }} ondragleave={() => (dropping = false)} ondrop={drop}>
+          <canvas bind:this={canvas} width={W} height={H} style:aspect-ratio="{W}/{H}"></canvas>
+          <div class="pm-drop" hidden={!dropping}>{S.dropHint}</div>
+        </div>
       </div>
+
+      <aside class="flex min-w-0 flex-col gap-4 p-0.5">
+        {#if !current}
+          <Card.Root>
+            <Card.Content>
+              <Empty.Root class="p-0">
+                <Empty.Header><Empty.Title>{S.emptyTitle}</Empty.Title><Empty.Description>{S.emptyBody}</Empty.Description></Empty.Header>
+                <Empty.Content><Button disabled={busy} onclick={() => (editing = null)}>{S.newTemplate}</Button></Empty.Content>
+              </Empty.Root>
+            </Card.Content>
+          </Card.Root>
+        {:else}
+          <div id="pm-controls" class="flex flex-col gap-4">
+            <Card.Root class="shrink-0">
+              <Card.Header><Card.Title>1 · {S.photo}</Card.Title></Card.Header>
+              <Card.Content>
+                <Field.Group class="gap-3">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <Button variant="outline" size="sm" disabled={busy} onclick={pickPhoto}>{photo ? S.changePhoto : S.pickPhoto}</Button>
+                    <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">{photo?.name || ''}</span>
+                  </div>
+                  <Field.Field>
+                    <div class="flex items-center gap-2"><Field.Title>{S.zoom}</Field.Title><span class="flex-1"></span><span class="text-muted-foreground font-mono text-xs">{Math.round((photo?.state.zoom || 1) * 100)}%</span></div>
+                    <Slider type="single" min={100} max={MAX_ZOOM * 100} step={1} disabled={!photo || busy} aria-label={S.zoom}
+                      value={Math.round((photo?.state.zoom || 1) * 100)} onValueChange={(v) => { if (photo) { zoomTo(v / 100); panel?.placementChanged(); } }} />
+                  </Field.Field>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" disabled={!photo || busy} onclick={() => { setState(initialPhoto(W, H)); panel?.placementChanged(); }}>{S.reset}</Button>
+                    <Toggle variant="outline" size="sm" id="pm-hide" disabled={busy} bind:pressed={hideOverlay}>{S.hideOverlay}</Toggle>
+                  </div>
+                  <Field.Description>{S.photoHint}</Field.Description>
+                  {#if level !== 'ok'}<Alert.Root variant={level === 'bad' ? 'destructive' : 'default'}><Alert.Description>{level === 'bad' ? S.lowResBad : S.lowResSoft}</Alert.Description></Alert.Root>{/if}
+                </Field.Group>
+              </Card.Content>
+            </Card.Root>
+            <Card.Root class="shrink-0">
+              <Card.Header><Card.Title>2 · {S.text}</Card.Title></Card.Header>
+              <Card.Content>
+                <Field.Group class="gap-3" id="pm-fields">
+                  {#each current.zones as z, i (z.id)}
+                    <Field.Field>
+                      <Field.Label for="pm-text-{i}">{z.label}{#if i}<span class="text-muted-foreground font-normal">({S.optional})</span>{/if}</Field.Label>
+                      <Input id="pm-text-{i}" autocomplete="off" disabled={busy} placeholder={z.sample || z.label} bind:value={texts[z.id]} />
+                    </Field.Field>
+                  {/each}
+                  {#if tooLong.length}<Alert.Root variant="destructive"><Alert.Description>{tooLong.map(z => S.tooLong(z.label)).join(' ')}</Alert.Description></Alert.Root>{/if}
+                </Field.Group>
+              </Card.Content>
+            </Card.Root>
+            <div title={reason}><Button size="lg" class="w-full" disabled={!!reason || busy} title={reason || undefined} onclick={exportImage}>{S.exportBtn}</Button></div>
+            <div><Button variant="link" size="sm" class="h-auto px-0" disabled={busy} onclick={() => (editing = current)}>{S.edit}</Button></div>
+          </div>
+        {/if}
+        <WorkPanel bind:this={panel} bind:busy {maker} />
+      </aside>
+      <input type="file" id="pm-file" accept="image/*" hidden bind:this={fileInput} onchange={e => { loadPhoto(e.currentTarget.files[0]); e.currentTarget.value = ''; }} />
     </div>
-    <aside class="pm-side">
-      {#if !current}
-        <div class="form-card pm-empty">
-          <div class="pm-empty-title">{S.emptyTitle}</div>
-          <p>{S.emptyBody}</p>
-          <button class="btn-primary" type="button" disabled={busy} onclick={() => (editing = null)}>{S.newTemplate}</button>
-        </div>
-      {:else}
-        <div id="pm-controls">
-        <div class="form-card pm-card">
-          <div class="pm-card-title">1 · {S.photo}</div>
-          <div class="pm-row">
-            <button class="btn-secondary btn-sm" type="button" disabled={busy} onclick={pickPhoto}>{photo ? S.changePhoto : S.pickPhoto}</button>
-            <span class="pm-filename truncate">{photo?.name || ''}</span>
-          </div>
-          <div class="pm-row">
-            <label class="form-label" for="pm-zoom">{S.zoom}</label>
-            <input type="range" id="pm-zoom" min="100" max={MAX_ZOOM * 100} step="1" disabled={!photo || busy}
-                   value={Math.round((photo?.state.zoom || 1) * 100)} oninput={e => { if (photo) { zoomTo(Number(e.currentTarget.value) / 100); panel?.placementChanged(); } }} />
-            <span class="pm-zoomval tnum">{Math.round((photo?.state.zoom || 1) * 100)}%</span>
-          </div>
-          <div class="pm-row">
-            <button class="btn-secondary btn-sm" type="button" disabled={!photo || busy} onclick={() => { setState(initialPhoto(W, H)); panel?.placementChanged(); }}>{S.reset}</button>
-            <button class="btn-secondary btn-sm" type="button" id="pm-hide" disabled={busy} aria-pressed={hideOverlay} onclick={() => (hideOverlay = !hideOverlay)}>{S.hideOverlay}</button>
-          </div>
-          <p class="pm-hint">{S.photoHint}</p>
-          {#if level !== 'ok'}<div class="pm-warn" data-level={level}>{level === 'bad' ? S.lowResBad : S.lowResSoft}</div>{/if}
-        </div>
-        <div class="form-card pm-card">
-          <div class="pm-card-title">2 · {S.text}</div>
-          <div id="pm-fields">
-          {#each current.zones as z, i (z.id)}
-            <div class="pm-field">
-              <label class="form-label" for="pm-text-{i}">{z.label}{#if i}{' '}<span class="pm-opt">({S.optional})</span>{/if}</label>
-              <input type="text" class="form-input" id="pm-text-{i}" autocomplete="off" disabled={busy} placeholder={z.sample || z.label} bind:value={texts[z.id]} />
-            </div>
-          {/each}
-          </div>
-          {#if tooLong.length}<div class="pm-warn">{tooLong.map(z => S.tooLong(z.label)).join(' ')}</div>{/if}
-        </div>
-        <div class="pm-actions" title={reason}>
-          <button class="btn-primary" type="button" disabled={!!reason || busy} title={reason || undefined} onclick={exportImage}>{S.exportBtn}</button>
-        </div>
-        <div class="pm-tplactions">
-          <button class="btn-link" type="button" disabled={busy} onclick={() => (editing = current)}>{S.edit}</button>
-        </div>
-        </div>
-      {/if}
-      <WorkPanel bind:this={panel} bind:busy {maker} />
-    </aside>
-    <input type="file" id="pm-file" accept="image/*" hidden bind:this={fileInput} onchange={e => { loadPhoto(e.currentTarget.files[0]); e.currentTarget.value = ''; }} />
   </div>
 
   {#if editing !== undefined}

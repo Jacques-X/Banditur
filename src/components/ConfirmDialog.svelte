@@ -1,19 +1,36 @@
 <script>
-  import Modal from './Modal.svelte';
+  import { untrack } from 'svelte';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
+  import { holdModal } from './Modal.svelte';
   import { confirmState, answerConfirm } from '../lib/app.svelte.js';
+
+  let yes = $state(null), no = $state(null);
+
+  $effect(() => {
+    if (!confirmState.open) return;
+    const back = document.activeElement;
+    const release = untrack(holdModal);
+    return () => { release(); if (back?.isConnected) back.focus(); };
+  });
+
+  // A destructive question starts on "no", so Enter never deletes by accident.
+  function initialFocus(e) {
+    e.preventDefault();
+    (confirmState.danger ? no : yes)?.focus();
+  }
 </script>
 
-{#if confirmState.open}
-  <Modal width={440} onclose={() => answerConfirm(false)}>
-    <p class="msg">{confirmState.message}</p>
-    {#snippet footer()}
-      <button class="btn" type="button" onclick={() => answerConfirm(false)}>{confirmState.no}</button>
-      <!-- svelte-ignore a11y_autofocus -->
-      <button class="btn {confirmState.danger ? 'danger' : 'primary'}" type="button" autofocus={!confirmState.danger} onclick={() => answerConfirm(true)}>{confirmState.yes}</button>
-    {/snippet}
-  </Modal>
-{/if}
-
-<style>
-  .msg { font-size: 14px; line-height: 1.5; white-space: pre-line; padding-top: 4px; }
-</style>
+<!-- "No" closes the dialog itself (click, Enter or Space), so it answers through onOpenChange. -->
+<AlertDialog.Root open={confirmState.open} onOpenChange={(o) => { if (!o) answerConfirm(false); }}>
+  <AlertDialog.Content onOpenAutoFocus={initialFocus} onCloseAutoFocus={(e) => e.preventDefault()}
+    onEscapeKeydown={(e) => { e.preventDefault(); e.stopPropagation(); answerConfirm(false); }}>
+    <AlertDialog.Header>
+      <AlertDialog.Title class="sr-only">{confirmState.yes}</AlertDialog.Title>
+      <AlertDialog.Description class="text-foreground whitespace-pre-line">{confirmState.message}</AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel bind:ref={no}>{confirmState.no}</AlertDialog.Cancel>
+      <AlertDialog.Action bind:ref={yes} variant={confirmState.danger ? 'destructive' : 'default'} onclick={() => answerConfirm(true)}>{confirmState.yes}</AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

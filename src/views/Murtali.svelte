@@ -3,7 +3,25 @@
   // (sidecar measures, views/murtali/segments.js decides) → review them as separate items → export one
   // full 16:9 video, or a 9:16 Reel from 6-7 picked items. The clip's own sound is always kept.
   import { onMount, untrack } from 'svelte';
-  import Icon from '../components/Icon.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Progress } from '$lib/components/ui/progress/index.js';
+  import { Slider } from '$lib/components/ui/slider/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Kbd } from '$lib/components/ui/kbd/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import DropZone from '../components/DropZone.svelte';
+  import VideoIcon from '@lucide/svelte/icons/video';
+  import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+  import UndoIcon from '@lucide/svelte/icons/undo-2';
+  import RedoIcon from '@lucide/svelte/icons/redo-2';
+  import PlayIcon from '@lucide/svelte/icons/play';
+  import PauseIcon from '@lucide/svelte/icons/pause';
+  import MinusIcon from '@lucide/svelte/icons/minus';
+  import PlusIcon from '@lucide/svelte/icons/plus';
   import { modKey, keys } from '../lib/platform.js';
   import MenuButton from '../components/MenuButton.svelte';
   import { anyModalOpen } from '../components/Modal.svelte';
@@ -165,10 +183,10 @@
     const segs = findSegments(score, { sensitivity: settings.sensitivity, distance: settings.distance, duration: src.duration });
     return I.setItems(base, redetect(base.items, segs, 0));
   };
-  function onSensitivity(e) { settings.sensitivity = +e.currentTarget.value; begin(); live(detectInto); }
-  function onSensitivityDone(e) { end(); e.currentTarget.blur(); }
+  function onSensitivity(v) { settings.sensitivity = +v; begin(); live(detectInto); }
+  function onSensitivityDone() { end(); document.activeElement?.blur?.(); }
   function onDistance(e) { settings.distance = e.currentTarget.value; edit(detectInto); }
-  function onUseLight(e) { settings.useLight = e.currentTarget.checked; edit(detectInto); }
+  function onUseLight(on) { settings.useLight = on; edit(detectInto); }
 
   // The Murtali LUT is built into the engine and applied by itself in both exports and the thumbnails (sidecar/lut.py).
   async function videoError() {
@@ -410,9 +428,9 @@
 
   // ── keyboard ─────────────────────────────────────────────────────────────
   function keydown(e) {
-    if (!active || phase !== 'edit' || anyModalOpen()) return;
+    if (!active || phase !== 'edit' || anyModalOpen() || e.defaultPrevented) return;
     const el = e.target;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable || el.closest?.('[data-slot="slider"]')) return;
     const mod = modKey(e);
     if (mod) {
       if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
@@ -444,52 +462,52 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="mu">
+<div class="mu bg-background text-foreground">
   {#if phase !== 'edit'}
-    <div class="drop-view vdrop-wrap scroll">
-      <button class="drop vdrop" class:over class:busy={phase === 'analysing'} type="button" onclick={pick} disabled={busy}>
-        <Icon name="video" size={40} />
-        <strong>{phase === 'analysing' ? FW.analysing : FW.dropTitle}</strong>
-        <span class="muted">{phase === 'analysing' ? baseName(pending?.path || '') : FW.dropHint}</span>
-      </button>
-      {#if job}
-        <div class="status card" role="status">
-          <span>{job.status}</span>
-          <div class="progress" class:indeterminate={job.pct < 0}><span style="width: {job.pct < 0 ? 35 : job.pct}%"></span></div>
-          <div><button class="btn sm" type="button" onclick={cancelJob}>{FW.cancel}</button></div>
-        </div>
-      {:else}
-        <p class="muted small explain">{FW.dropExplain}</p>
-      {/if}
-      {#if recent.length && !busy}
-        <section class="recent" aria-label={FW.recent}>
-          <div class="rh"><span class="label">{FW.recent}</span><span class="spacer"></span>
-            <button class="link small" type="button" onclick={clearAll}>{armed === '*' ? FW.recentConfirm : FW.recentClear}</button>
-          </div>
-          {#each recent as p (p.id)}
-            <div class="rr card">
-              <button class="ro" type="button" title={p.summary?.sourcePath} onclick={() => loadProject(p)}>
-                <Icon name="video" size={18} />
-                <span class="rt"><strong class="truncate">{p.name}</strong><span class="muted small">{FW.recentMeta(ago(p.savedAt || Date.now()), p.summary?.items || 0)}</span></span>
-              </button>
-              <button class="btn ghost sm" type="button" aria-label={FW.recentDelete(p.name)} onclick={() => del(p)}>{armed === p.id ? FW.recentConfirm : FW.delete}</button>
+    <div class="flex flex-1 flex-col items-center gap-4 overflow-y-auto p-6">
+      <div class="flex w-full max-w-[720px] flex-col gap-4">
+        <h1 class="text-xl font-semibold tracking-tight">Murtali</h1>
+        <DropZone icon={VideoIcon} title={phase === 'analysing' ? FW.analysing : FW.dropTitle} hint={phase === 'analysing' ? baseName(pending?.path || '') : FW.dropHint}
+          {over} disabled={busy} class={phase === 'analysing' ? 'disabled:cursor-progress' : ''} onclick={pick} />
+        {#if job}
+          <Card.Root size="sm" class="shrink-0" role="status"><Card.Content class="grid gap-2.5">
+            <span>{job.status}</span>
+            <Progress value={job.pct < 0 ? 35 : job.pct} class={job.pct < 0 ? 'animate-pulse' : ''} />
+            <div><Button variant="outline" size="sm" onclick={cancelJob}>{FW.cancel}</Button></div>
+          </Card.Content></Card.Root>
+        {:else}
+          <p class="text-muted-foreground text-sm">{FW.dropExplain}</p>
+        {/if}
+        {#if recent.length && !busy}
+          <section class="flex flex-col gap-2" aria-label={FW.recent}>
+            <div class="flex items-center gap-3"><span class="text-sm font-medium">{FW.recent}</span><span class="flex-1"></span>
+              <Button variant="link" size="sm" class="h-auto px-0" onclick={clearAll}>{armed === '*' ? FW.recentConfirm : FW.recentClear}</Button>
             </div>
-          {/each}
-        </section>
-      {/if}
+            {#each recent as p (p.id)}
+              <Card.Root size="sm" class="shrink-0 py-0"><Card.Content class="flex items-center gap-2 p-2">
+                <button class="hover:bg-accent flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1.5 text-left" type="button" title={p.summary?.sourcePath} onclick={() => loadProject(p)}>
+                  <VideoIcon class="text-muted-foreground size-4 shrink-0" />
+                  <span class="grid min-w-0"><strong class="truncate font-medium">{p.name}</strong><span class="text-muted-foreground text-xs">{FW.recentMeta(ago(p.savedAt || Date.now()), p.summary?.items || 0)}</span></span>
+                </button>
+                <Button variant="ghost" size="sm" aria-label={FW.recentDelete(p.name)} onclick={() => del(p)}>{armed === p.id ? FW.recentConfirm : FW.delete}</Button>
+              </Card.Content></Card.Root>
+            {/each}
+          </section>
+        {/if}
+      </div>
     </div>
   {:else}
-    <div class="vhead">
-      <button class="btn ghost icon" type="button" onclick={back} disabled={busy} aria-label={FW.back} title={FW.back}><Icon name="chevronLeft" /></button>
-      <div class="fname"><strong class="truncate" title={src?.path}>{project.name}</strong><span class="muted small">{FW.headMeta(clock(src.duration), kept.length, clock(totalDuration(kept)))}</span></div>
-      <span class="spacer"></span>
-      <button class="btn ghost sm" type="button" onclick={undo} disabled={!canUndo} title="{FW.undo} ({keys('⌘Z')})" aria-label={FW.undo}>↶</button>
-      <button class="btn ghost sm" type="button" onclick={redo} disabled={!canRedo} title="{FW.redo} ({keys('⇧⌘Z')})" aria-label={FW.redo}>↷</button>
-      <MenuButton cls="btn primary sm" label={FW.export} items={exportItems} align="right" />
+    <div class="flex items-center gap-2 border-b px-4 py-2">
+      <Button variant="ghost" size="icon" onclick={back} disabled={busy} aria-label={FW.back} title={FW.back}><ChevronLeftIcon /></Button>
+      <div class="grid max-w-[360px] min-w-0 leading-tight"><strong class="truncate font-medium" title={src?.path}>{project.name}</strong><span class="text-muted-foreground text-xs">{FW.headMeta(clock(src.duration), kept.length, clock(totalDuration(kept)))}</span></div>
+      <span class="flex-1"></span>
+      <Button variant="ghost" size="icon-sm" onclick={undo} disabled={!canUndo} title="{FW.undo} ({keys('⌘Z')})" aria-label={FW.undo}><UndoIcon /></Button>
+      <Button variant="ghost" size="icon-sm" onclick={redo} disabled={!canRedo} title="{FW.redo} ({keys('⇧⌘Z')})" aria-label={FW.redo}><RedoIcon /></Button>
+      <MenuButton variant="default" label={FW.export} items={exportItems} align="right" />
     </div>
 
-    <div class="body scroll">
-      {#if missing}<div class="notice warn">{FW.missingFile}<button class="btn sm" type="button" onclick={locate}>{FW.findFile}</button></div>{/if}
+    <div class="body">
+      {#if missing}<Alert.Root class="shrink-0"><Alert.Description class="flex items-center gap-3">{FW.missingFile}<Button variant="outline" size="sm" onclick={locate}>{FW.findFile}</Button></Alert.Description></Alert.Root>{/if}
 
       <div class="cols">
         <div class="main">
@@ -505,19 +523,19 @@
             {/if}
           </div>
         </div>
-            <div class="side">
-              <button class="btn sm" type="button" onclick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-              <span class="small muted time">{clock(t)} / {clock(src.duration)}</span>
-              <button class="btn sm" type="button" onclick={() => edit((d) => I.split(d, t, 0))}>{FW.split}</button>
-              <button class="btn sm" type="button" disabled title={FW.addClipSoon}>{FW.addClip}</button>
-              <button class="btn sm" class:primary={!!here && !reelOf[here.id]} type="button" disabled={!here} onclick={toggleReelHere}>{here && reelOf[here.id] ? FW.forReelOut : FW.forReel}</button>
-              <button class="btn sm" type="button" disabled={!selectedId} onclick={() => { const id = selectedId; selectedId = null; edit((d) => I.remove(d, id)); }}>{FW.remove} <kbd>⌫</kbd></button>
-              <span class="spacer"></span>
-              <button class="btn sm" type="button" onclick={playEverything} disabled={!kept.length}>{playAll && playing ? FW.stopAll : FW.playAll}</button>
-              <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1 / 1.5)} title="{FW.zoomOut} (−)">−</button>
-              <button class="btn ghost sm" type="button" onclick={() => tl?.zoom(1.5)} title="{FW.zoomIn} (+)">+</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Button variant="outline" size="icon-sm" onclick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{#if playing}<PauseIcon />{:else}<PlayIcon />{/if}</Button>
+              <span class="text-muted-foreground min-w-[9ch] text-xs tabular-nums">{clock(t)} / {clock(src.duration)}</span>
+              <Button variant="outline" size="sm" onclick={() => edit((d) => I.split(d, t, 0))}>{FW.split}</Button>
+              <Button variant="outline" size="sm" disabled title={FW.addClipSoon}>{FW.addClip}</Button>
+              <Button variant={!!here && !reelOf[here.id] ? 'default' : 'outline'} size="sm" disabled={!here} onclick={toggleReelHere}>{here && reelOf[here.id] ? FW.forReelOut : FW.forReel}</Button>
+              <Button variant="outline" size="sm" disabled={!selectedId} onclick={() => { const id = selectedId; selectedId = null; edit((d) => I.remove(d, id)); }}>{FW.remove} <Kbd>⌫</Kbd></Button>
+              <span class="flex-1"></span>
+              <Button variant="outline" size="sm" onclick={playEverything} disabled={!kept.length}>{playAll && playing ? FW.stopAll : FW.playAll}</Button>
+              <Button variant="ghost" size="icon-sm" onclick={() => tl?.zoom(1 / 1.5)} title="{FW.zoomOut} (−)" aria-label={FW.zoomOut}><MinusIcon /></Button>
+              <Button variant="ghost" size="icon-sm" onclick={() => tl?.zoom(1.5)} title="{FW.zoomIn} (+)" aria-label={FW.zoomIn}><PlusIcon /></Button>
             </div>
-            <p class="keys small muted">{FW.keysHint}</p>
+            <p class="text-muted-foreground text-xs">{FW.keysHint}</p>
           </div>
 
           <Timeline bind:this={tl} peaks={src.curves.peaks} peaksRate={src.curves.peaksRate} {score} rate={src.curves.rate || 10} duration={src.duration}
@@ -525,19 +543,19 @@
                     onseek={seek} onselect={(id) => (selectedId = id)}
                     ontrimstart={begin} ontrim={(id, part) => live((d) => I.trim(d, id, part, { duration: src.duration }))} ontrimend={end} />
 
-          <div class="summary small muted">{summary({ sources: project.sources, items: doc.items, reel: doc.reel })}</div>
+          <div class="text-muted-foreground shrink-0 text-xs">{summary({ sources: project.sources, items: doc.items, reel: doc.reel })}</div>
 
           {#if job}
-            <div class="status card" role="status">
+            <Card.Root size="sm" class="shrink-0" role="status"><Card.Content class="grid gap-2.5">
               <span>{job.status}</span>
-              <div class="progress" class:indeterminate={job.pct < 0}><span style="width: {job.pct < 0 ? 35 : job.pct}%"></span></div>
-              <div><button class="btn sm" type="button" onclick={cancelJob}>{FW.cancel}</button></div>
-            </div>
+              <Progress value={job.pct < 0 ? 35 : job.pct} class={job.pct < 0 ? 'animate-pulse' : ''} />
+              <div><Button variant="outline" size="sm" onclick={cancelJob}>{FW.cancel}</Button></div>
+            </Card.Content></Card.Root>
           {:else if lastExport}
-            <div class="notice ok done">
-              <span>{FW.exportDone(lastExport.kind === 'reel' ? FW.exportReel : FW.exportFull)} <span class="muted small">{baseName(lastExport.path)}</span></span>
-              <button class="btn sm" type="button" onclick={() => openPath(lastExport.path)}>{FW.open}</button>
-            </div>
+            <Alert.Root class="shrink-0"><Alert.Description class="flex flex-wrap items-center gap-2">
+              <span>{FW.exportDone(lastExport.kind === 'reel' ? FW.exportReel : FW.exportFull)} <span class="text-muted-foreground text-xs">{baseName(lastExport.path)}</span></span>
+              <Button variant="outline" size="sm" onclick={() => openPath(lastExport.path)}>{FW.open}</Button>
+            </Alert.Description></Alert.Root>
           {/if}
 
         </div>
@@ -548,18 +566,31 @@
                    onreorder={(a, b) => edit((d) => I.reorderReel(d, a, b))} onremove={(id) => edit((d) => I.toggleReel(d, id))}
                    onbest={() => edit((d) => I.setReel(d, bestN(d.items, 7).map((i) => i.id)))} oncopy={() => edit((d) => I.copyCropToAll(d, selectedId))} />
 
-
-          <section class="card analiz" aria-label={FW.analysis}>
-            <strong>{FW.analysis}</strong>
-            <label class="small ctl col" title={FW.sensitivityTip}>{FW.sensitivity}
-              <input type="range" min="0" max="1" step="0.01" value={settings.sensitivity} oninput={onSensitivity} onchange={onSensitivityDone} disabled={busy} /></label>
-            <label class="small ctl col" title={FW.distanceTip}>{FW.distance}
-              <select class="input" value={settings.distance} onchange={onDistance} disabled={busy}>
-                {#each Object.entries(FW.distances) as [id, label] (id)}<option value={id}>{label}</option>{/each}
-              </select></label>
-            <label class="small ctl" title={lightOk ? FW.lightTip : FW.lightNone}>
-              <input type="checkbox" checked={settings.useLight !== false && lightOk} onchange={onUseLight} disabled={busy || !lightOk} /> {FW.light}</label>
-            <label class="small ctl"><input type="checkbox" bind:checked={settings.size1080} />{FW.size1080}</label>
+          <section aria-label={FW.analysis}>
+          <Card.Root size="sm" class="shrink-0"><Card.Content>
+            <Field.Group class="gap-3">
+              <strong class="font-medium">{FW.analysis}</strong>
+              <Field.Field title={FW.sensitivityTip}>
+                <Field.Label>{FW.sensitivity}</Field.Label>
+                <Slider type="single" min={0} max={1} step={0.01} value={+settings.sensitivity} aria-label={FW.sensitivity} disabled={busy}
+                  onValueChange={onSensitivity} onValueCommit={onSensitivityDone} />
+              </Field.Field>
+              <Field.Field title={FW.distanceTip}>
+                <Field.Label for="mu-dist">{FW.distance}</Field.Label>
+                <NativeSelect.Root id="mu-dist" class="w-full" value={settings.distance} onchange={onDistance} disabled={busy}>
+                  {#each Object.entries(FW.distances) as [id, label] (id)}<NativeSelect.Option value={id}>{label}</NativeSelect.Option>{/each}
+                </NativeSelect.Root>
+              </Field.Field>
+              <Field.Field orientation="horizontal" title={lightOk ? FW.lightTip : FW.lightNone}>
+                <Checkbox id="mu-light" checked={settings.useLight !== false && lightOk} onCheckedChange={(v) => onUseLight(v === true)} disabled={busy || !lightOk} />
+                <Field.Label for="mu-light" class="font-normal">{FW.light}</Field.Label>
+              </Field.Field>
+              <Field.Field orientation="horizontal">
+                <Checkbox id="mu-1080" bind:checked={settings.size1080} />
+                <Field.Label for="mu-1080" class="font-normal">{FW.size1080}</Field.Label>
+              </Field.Field>
+            </Field.Group>
+          </Card.Content></Card.Root>
           </section>
         </aside>
       </div>
@@ -568,42 +599,13 @@
 </div>
 
 <style>
-  .mu { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .drop-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 40px; }
-  .drop {
-    border-radius: 16px; border: 1.5px dashed var(--line-strong); background: var(--bg-sunken);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg);
-  }
-  .drop :global(svg) { color: var(--accent-fg); margin-bottom: 6px; }
-  .drop strong { font-size: 15px; }
-  .drop:hover:not(:disabled), .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .drop.busy { cursor: progress; }
-  .explain { width: min(720px, 100%); }
-  .status { width: min(720px, 100%); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .body .status { width: 100%; }
-  .recent { width: min(720px, 100%); display: flex; flex-direction: column; gap: 8px; }
-  .rh { display: flex; align-items: baseline; }
-  .rr { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; }
-  .ro { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 0; background: none; color: var(--fg); text-align: left; border-radius: 8px; }
-  .ro:hover { background: var(--hover); }
-  .ro :global(svg) { color: var(--accent-fg); flex-shrink: 0; }
-  .rt { display: flex; flex-direction: column; min-width: 0; }
-
-  .fname { display: flex; flex-direction: column; min-width: 0; max-width: 360px; line-height: 1.25; }
+  .mu { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
   .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .panels { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .analiz { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .ctl.col { flex-direction: column; align-items: stretch; }
-  .keys { margin: 0; }
-  .time { min-width: 9ch; }
-  .ctl { display: inline-flex; align-items: center; gap: 6px; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; overflow-y: auto; }
   .top { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
-  .pv { height: min(42vh, 420px); min-height: 160px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-radius: 8px; overflow: hidden; }
+  .pv { height: min(42vh, 420px); min-height: 160px; display: flex; align-items: center; justify-content: center; background: var(--stage); border-radius: var(--radius-lg); overflow: hidden; }
   .stage { position: relative; }
   .stage video { width: 100%; height: 100%; display: block; background: #000; }
-  .side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .summary { flex-shrink: 0; }
-  .done { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 </style>

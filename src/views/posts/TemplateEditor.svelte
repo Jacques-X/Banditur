@@ -8,6 +8,14 @@
   import { invoke, openDialog, fileSrc, baseName, allowFolder } from '../../lib/tauri.js';
   import { toast } from '../../lib/app.svelte.js';
   import { PM as S } from '../../strings.js';
+  import './stage.css';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import * as Card from '$lib/components/ui/card/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
 
   /** tpl: the template to edit, or null for a new one. onclose(savedId?) */
   let { tpl, overlay = null, templates, onclose, onremove = null } = $props();
@@ -115,8 +123,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="pm-edit" onkeydown={keydown}>
-  <div class="pm-stage-col">
+<div class="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6 max-[900px]:grid-cols-1" onkeydown={keydown}>
+  <div class="flex min-w-0 flex-col items-center justify-center gap-3">
     <div class="pm-stage pm-stage-edit">
       <canvas bind:this={canvas} width={W} height={H} style:aspect-ratio="{W}/{H}"></canvas>
       <div class="pm-zones" onpointermove={zoneMove} onpointerup={zoneUp} onpointercancel={zoneUp}>
@@ -129,73 +137,88 @@
         {/each}
       </div>
     </div>
-    <p class="pm-hint">{S.zoneHint}</p>
+    <p class="text-muted-foreground text-xs">{S.zoneHint}</p>
   </div>
 
-  <aside class="pm-side">
-    <div class="form-card pm-card">
-      <div class="pm-card-title">{isNew ? S.newTemplateTitle : S.editTemplateTitle}</div>
-      <div class="pm-field"><label class="form-label" for="pm-t-name">{S.templateName}</label>
-        <input class="form-input" id="pm-t-name" type="text" maxlength="60" bind:value={draft.name} placeholder="Awguri" autocomplete="off" /></div>
-      <div class="pm-field"><span class="form-label">{S.overlayFile}</span>
-        <div class="pm-row"><button class="btn-secondary btn-sm" type="button" onclick={pickOverlay}>{S.pickOverlay}</button>
-          <span class="pm-filename truncate">{overlayName}</span></div></div>
-    </div>
+  <aside class="flex min-w-0 flex-col gap-4 p-0.5">
+    <Card.Root class="shrink-0">
+      <Card.Header><Card.Title>{isNew ? S.newTemplateTitle : S.editTemplateTitle}</Card.Title></Card.Header>
+      <Card.Content>
+        <Field.Group class="gap-3">
+          <Field.Field><Field.Label for="pm-t-name">{S.templateName}</Field.Label>
+            <Input id="pm-t-name" maxlength="60" bind:value={draft.name} placeholder="Awguri" autocomplete="off" /></Field.Field>
+          <Field.Field><Field.Title>{S.overlayFile}</Field.Title>
+            <div class="flex min-w-0 items-center gap-3"><Button variant="outline" size="sm" onclick={pickOverlay}>{S.pickOverlay}</Button>
+              <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">{overlayName}</span></div></Field.Field>
+        </Field.Group>
+      </Card.Content>
+    </Card.Root>
 
-    <div class="form-card pm-card">
-      <div class="pm-card-title">{S.zones}</div>
-      <div class="pm-tplbar" role="tablist">
-        {#each draft.zones as z, i (z.id)}
-          <button type="button" class="pm-chip" role="tab" aria-selected={i === sel} onclick={() => (sel = i)}>{z.label || i + 1}</button>
-        {/each}
-        {#if draft.zones.length < MAX_ZONES}<button type="button" class="pm-chip pm-chip-new" onclick={addZone}>{S.addZone}</button>{/if}
-      </div>
-      {#key sel}
-        <div class="pm-field"><label class="form-label" for="pm-z-label">{S.zoneLabel}</label>
-          <input class="form-input" id="pm-z-label" type="text" maxlength="40" value={zone.label} oninput={e => setField('label', e.currentTarget.value)} /></div>
-        <div class="pm-field"><label class="form-label" for="pm-z-sample">{S.sample}</label>
-          <input class="form-input" id="pm-z-sample" type="text" maxlength="80" value={zone.sample} oninput={e => setField('sample', e.currentTarget.value)} /></div>
-        <div class="pm-grid2">
-          <div class="pm-field"><label class="form-label" for="pm-z-font">{S.font}</label>
-            <select class="form-input" id="pm-z-font" value={zone.font} onchange={e => setField('font', e.currentTarget.value)}>
-              {#each fontOptions as [v, l]}<option value={v}>{l}</option>{/each}
-            </select></div>
-          <div class="pm-field"><label class="form-label" for="pm-z-color">{S.color}</label>
-            <input class="form-input pm-color" id="pm-z-color" type="color" value={zone.color} oninput={e => setField('color', e.currentTarget.value)} /></div>
-          <div class="pm-field"><label class="form-label" for="pm-z-align">{S.align}</label>
-            <select class="form-input" id="pm-z-align" value={zone.align} onchange={e => setField('align', e.currentTarget.value)}>
-              {#each ALIGNS as a}<option value={a}>{S.aligns[a]}</option>{/each}
-            </select></div>
-          <div class="pm-field"><label class="form-label" for="pm-z-valign">{S.valign}</label>
-            <select class="form-input" id="pm-z-valign" value={zone.valign} onchange={e => setField('valign', e.currentTarget.value)}>
-              {#each VALIGNS as a}<option value={a}>{S.valigns[a]}</option>{/each}
-            </select></div>
-          <div class="pm-field"><label class="form-label" for="pm-z-case">{S.letters}</label>
-            <select class="form-input" id="pm-z-case" value={zone.case} onchange={e => setField('case', e.currentTarget.value)}>
-              {#each CASES as a}<option value={a}>{S.cases[a]}</option>{/each}
-            </select></div>
-          {#each NUMBERS as [key, min, max, step]}
-            <!-- Numbers apply when committed (Enter, blur, spinner), so typing isn't clamped mid-way. -->
-            <div class="pm-field"><label class="form-label" for="pm-z-{key}">{S[key]}</label>
-              <input class="form-input" type="number" id="pm-z-{key}" {min} {max} {step} value={zone[key]} onchange={e => setField(key, e.currentTarget.value)} /></div>
-          {/each}
-        </div>
-        <label class="pm-check"><input type="checkbox" checked={zone.shadow} onchange={e => setField('shadow', e.currentTarget.checked)} /> {S.shadow}</label>
-        <div class="pm-card-sub">{S.box}</div>
-        <div class="pm-grid4">
-          {#each ['x', 'y', 'w', 'h'] as k}
-            <div class="pm-field"><label class="form-label" for="pm-z-{k}">{k}</label>
-              <input class="form-input" type="number" id="pm-z-{k}" step="1" value={Math.round(zone[k])} onchange={e => setField(k, e.currentTarget.value)} /></div>
-          {/each}
-        </div>
-        {#if draft.zones.length > 1}<button class="btn-link pm-danger" type="button" onclick={removeZone}>{S.removeZone}</button>{/if}
-      {/key}
-    </div>
+    <Card.Root class="shrink-0">
+      <Card.Header><Card.Title>{S.zones}</Card.Title></Card.Header>
+      <Card.Content>
+        <Field.Group class="gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <Tabs.Root value={String(sel)} onValueChange={(v) => (sel = Number(v))}>
+              <Tabs.List>
+                {#each draft.zones as z, i (z.id)}<Tabs.Trigger value={String(i)}>{z.label || i + 1}</Tabs.Trigger>{/each}
+              </Tabs.List>
+            </Tabs.Root>
+            {#if draft.zones.length < MAX_ZONES}<Button variant="outline" size="sm" class="border-dashed" onclick={addZone}>{S.addZone}</Button>{/if}
+          </div>
+          {#key sel}
+            <Field.Field><Field.Label for="pm-z-label">{S.zoneLabel}</Field.Label>
+              <Input id="pm-z-label" maxlength="40" value={zone.label} oninput={e => setField('label', e.currentTarget.value)} /></Field.Field>
+            <Field.Field><Field.Label for="pm-z-sample">{S.sample}</Field.Label>
+              <Input id="pm-z-sample" maxlength="80" value={zone.sample} oninput={e => setField('sample', e.currentTarget.value)} /></Field.Field>
+            <div class="grid grid-cols-2 gap-3">
+            <Field.Field><Field.Label for="pm-z-font">{S.font}</Field.Label>
+              <NativeSelect.Root id="pm-z-font" class="w-full" value={zone.font} onchange={e => setField('font', e.currentTarget.value)}>
+                {#each fontOptions as [v, l]}<NativeSelect.Option value={v}>{l}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+            <Field.Field><Field.Label for="pm-z-color">{S.color}</Field.Label>
+              <Input id="pm-z-color" type="color" class="p-1" value={zone.color} oninput={e => setField('color', e.currentTarget.value)} /></Field.Field>
+            <Field.Field><Field.Label for="pm-z-align">{S.align}</Field.Label>
+              <NativeSelect.Root id="pm-z-align" class="w-full" value={zone.align} onchange={e => setField('align', e.currentTarget.value)}>
+                {#each ALIGNS as a}<NativeSelect.Option value={a}>{S.aligns[a]}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+            <Field.Field><Field.Label for="pm-z-valign">{S.valign}</Field.Label>
+              <NativeSelect.Root id="pm-z-valign" class="w-full" value={zone.valign} onchange={e => setField('valign', e.currentTarget.value)}>
+                {#each VALIGNS as a}<NativeSelect.Option value={a}>{S.valigns[a]}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+            <Field.Field><Field.Label for="pm-z-case">{S.letters}</Field.Label>
+              <NativeSelect.Root id="pm-z-case" class="w-full" value={zone.case} onchange={e => setField('case', e.currentTarget.value)}>
+                {#each CASES as a}<NativeSelect.Option value={a}>{S.cases[a]}</NativeSelect.Option>{/each}
+              </NativeSelect.Root></Field.Field>
+              {#each NUMBERS as [key, min, max, step]}
+                <!-- Numbers apply when committed (Enter, blur, spinner), so typing isn't clamped mid-way. -->
+                <Field.Field><Field.Label for="pm-z-{key}">{S[key]}</Field.Label>
+                  <Input type="number" id="pm-z-{key}" {min} {max} {step} value={zone[key]} onchange={e => setField(key, e.currentTarget.value)} /></Field.Field>
+              {/each}
+            </div>
+            <Field.Field orientation="horizontal">
+              <Checkbox id="pm-z-shadow" checked={zone.shadow} onCheckedChange={(v) => setField('shadow', v)} />
+              <Field.Label for="pm-z-shadow" class="font-normal">{S.shadow}</Field.Label>
+            </Field.Field>
+            <Field.Field>
+              <Field.Title>{S.box}</Field.Title>
+              <div class="grid grid-cols-4 gap-2">
+                {#each ['x', 'y', 'w', 'h'] as k}
+                  <Field.Field><Field.Label for="pm-z-{k}">{k}</Field.Label>
+                    <Input type="number" id="pm-z-{k}" step="1" value={Math.round(zone[k])} onchange={e => setField(k, e.currentTarget.value)} /></Field.Field>
+                {/each}
+              </div>
+            </Field.Field>
+            {#if draft.zones.length > 1}<Button variant="link" size="sm" class="text-destructive h-auto w-fit! px-0" onclick={removeZone}>{S.removeZone}</Button>{/if}
+          {/key}
+        </Field.Group>
+      </Card.Content>
+    </Card.Root>
 
-    <div class="pm-actions">
-      <button class="btn-primary" type="button" onclick={save}>{S.saveTemplate}</button>
-      <button class="btn-secondary" type="button" onclick={() => onclose()}>{S.cancel}</button>
+    <div class="flex gap-2">
+      <Button size="lg" class="flex-1" onclick={save}>{S.saveTemplate}</Button>
+      <Button size="lg" variant="outline" class="flex-1" onclick={() => onclose()}>{S.cancel}</Button>
     </div>
-    {#if !isNew && onremove}<div class="pm-tplactions"><button class="btn-link pm-danger" type="button" onclick={onremove}>{S.remove} (template)</button></div>{/if}
+    {#if !isNew && onremove}<div><Button variant="link" size="sm" class="text-destructive h-auto px-0" onclick={onremove}>{S.remove} (template)</Button></div>{/if}
   </aside>
 </div>

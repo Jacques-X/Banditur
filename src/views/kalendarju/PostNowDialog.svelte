@@ -7,6 +7,10 @@
   import { listAccounts } from '../settings/social.js';
   import { accountsForSlot, postToAccounts, isDirectMediaUrl, SOCIAL_OF } from './scheduling.js';
   import { formatOf } from './campaigns.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Checkbox } from '$lib/components/ui/checkbox/index.js';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import * as Alert from '$lib/components/ui/alert/index.js';
 
   /** The saved post to publish now. */
   let { slot, onclose } = $props();
@@ -48,47 +52,52 @@
 
 <Modal title={POSTNOW.title} width={520} {onclose} dismissable={!running}>
   {#if results}
-    <ul class="results">
+    <ul class="grid gap-2 text-sm">
       {#each results as r}
         <li>
           <strong>{name(r.account)}</strong>
           {#if r.ok}
             · {r.sentToDrafts ? POSTNOW.drafts : POSTNOW.done(1)}
-            {#if r.url} <a href={r.url} onclick={(e) => { e.preventDefault(); openUrl(r.url); }}>{POSTNOW.open}</a>{/if}
+            {#if r.url} <a class="text-primary underline" href={r.url} onclick={(e) => { e.preventDefault(); openUrl(r.url); }}>{POSTNOW.open}</a>{/if}
           {:else}
-            <span class="danger-text"> · {POSTNOW.failed('', serverError(r.error)).replace(/^: /, '')}</span>
+            <span class="text-destructive"> · {POSTNOW.failed('', serverError(r.error)).replace(/^: /, '')}</span>
           {/if}
         </li>
       {/each}
     </ul>
   {:else}
-    <p class="muted small">{POSTNOW.intro}</p>
-    {#if error}<div class="notice danger" role="alert"><span>{error}</span></div>{/if}
-    {#if !direct}<div class="notice danger" role="alert"><span>{POSTNOW.drive}</span></div>{/if}
-    {#if groups}
-      {#each Object.entries(groups) as [code, list]}
-        <div class="field">
-          <span class="label">{POSTNOW.platform[code]}</span>
-          {#each list as a (a.id)}
-            <label class="check"><input type="checkbox" bind:checked={picked[a.id]} /> {name(a)} <span class="muted small">· {a.shared ? POSTNOW.shared : POSTNOW.mine}</span></label>
-          {:else}
-            <p class="muted small">{POSTNOW.none}</p>
-          {/each}
-        </div>
-      {/each}
-      {#if webOnly}<p class="muted small">{POSTNOW.web}</p>{/if}
-      {#if hasTikTok}<p class="muted small">{POSTNOW.tiktok}</p>{/if}
-      {#if tiktokBlocked}<p class="danger-text small" role="alert">{POSTNOW.tiktok_video}</p>{/if}
-    {:else if !error}
-      <p class="muted small">…</p>
-    {/if}
+    <Field.Group class="gap-4">
+      <Field.Description>{POSTNOW.intro}</Field.Description>
+      {#if error}<Alert.Root variant="destructive"><Alert.Description>{error}</Alert.Description></Alert.Root>{/if}
+      {#if !direct}<Alert.Root variant="destructive"><Alert.Description>{POSTNOW.drive}</Alert.Description></Alert.Root>{/if}
+      {#if groups}
+        {#each Object.entries(groups) as [code, list]}
+          <Field.Set class="gap-2">
+            <Field.Legend variant="label">{POSTNOW.platform[code]}</Field.Legend>
+            {#each list as a (a.id)}
+              <Field.Field orientation="horizontal">
+                <Checkbox id="pn-{a.id}" checked={!!picked[a.id]} onCheckedChange={(v) => { picked[a.id] = v; }} />
+                <Field.Label for="pn-{a.id}" class="font-normal">{name(a)} <span class="text-muted-foreground text-xs">· {a.shared ? POSTNOW.shared : POSTNOW.mine}</span></Field.Label>
+              </Field.Field>
+            {:else}
+              <Field.Description>{POSTNOW.none}</Field.Description>
+            {/each}
+          </Field.Set>
+        {/each}
+        {#if webOnly}<Field.Description>{POSTNOW.web}</Field.Description>{/if}
+        {#if hasTikTok}<Field.Description>{POSTNOW.tiktok}</Field.Description>{/if}
+        {#if tiktokBlocked}<Field.Error>{POSTNOW.tiktok_video}</Field.Error>{/if}
+      {:else if !error}
+        <Field.Description>…</Field.Description>
+      {/if}
+    </Field.Group>
   {/if}
   {#snippet footer()}
     {#if results}
-      <button class="btn primary" type="button" onclick={() => onclose?.()}>{POSTNOW.close}</button>
+      <Button onclick={() => onclose?.()}>{POSTNOW.close}</Button>
     {:else}
-      <button class="btn" type="button" disabled={running} onclick={() => onclose?.()}>{POSTNOW.cancel}</button>
-      <button class="btn primary" type="button" disabled={running || !chosen.length || !direct || tiktokBlocked} title={chosen.length ? '' : POSTNOW.pick_one} onclick={publish}>{POSTNOW.publish}</button>
+      <Button variant="outline" disabled={running} onclick={() => onclose?.()}>{POSTNOW.cancel}</Button>
+      <Button disabled={running || !chosen.length || !direct || tiktokBlocked} title={chosen.length ? '' : POSTNOW.pick_one} onclick={publish}>{POSTNOW.publish}</Button>
     {/if}
   {/snippet}
 </Modal>

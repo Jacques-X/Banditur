@@ -1,5 +1,7 @@
 <script>
-  import Icon from './Icon.svelte';
+  import { Folder } from '@lucide/svelte';
+  import * as Field from '$lib/components/ui/field/index.js';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { openDialog, baseName } from '../lib/tauri.js';
 
   /** A folder picker that shows the folder's name (full path on hover). */
@@ -11,25 +13,15 @@
   }
 </script>
 
-<div class="field">
-  <span class="label" id="{id}-l">{label}</span>
-  <button class="folder" class:invalid={!!error} type="button" aria-labelledby="{id}-l" aria-describedby={error ? `${id}-e` : undefined} title={value || ''} onclick={pick}>
-    <Icon name="folder" size={16} />
-    <span class="name truncate" class:muted={!value}>{value ? baseName(value) : placeholder}</span>
-    {#if note}<span class="mono muted">{note}</span>{/if}
-    <span class="change">{value ? 'Biddel' : 'Agħżel'}</span>
-  </button>
-  {#if error}<span class="field-error" id="{id}-e" role="alert">{error}</span>{/if}
+<div style="display: contents">
+  <Field.Field data-invalid={error ? 'true' : undefined}>
+    <Field.Label id="{id}-l">{label}</Field.Label>
+    <Button variant="outline" class="h-10 w-full justify-start px-3 font-normal" aria-labelledby="{id}-l" aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-e` : undefined} title={value || ''} onclick={pick}>
+      <Folder class="text-muted-foreground" />
+      <span class="flex-1 truncate text-left {value ? '' : 'text-muted-foreground'}">{value ? baseName(value) : placeholder}</span>
+      {#if note}<span class="text-muted-foreground font-mono text-xs">{note}</span>{/if}
+      <span class="text-primary text-xs font-medium">{value ? 'Biddel' : 'Agħżel'}</span>
+    </Button>
+    {#if error}<Field.Error id="{id}-e">{error}</Field.Error>{/if}
+  </Field.Field>
 </div>
-
-<style>
-  .folder {
-    display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; text-align: left;
-    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--fg);
-  }
-  .folder:hover { border-color: var(--accent); }
-  .folder.invalid { border-color: var(--danger); }
-  .folder :global(svg) { color: var(--muted); flex-shrink: 0; }
-  .name { flex: 1; }
-  .change { color: var(--accent-fg); font-size: 12px; font-weight: 500; }
-</style>

@@ -1,0 +1,24 @@
+/* The post canvas (hand-built: shadcn has no canvas editor). Used by PostMaker and TemplateEditor, styled with shadcn tokens. */
+.pm-stage {
+  position: relative; width: min(100%, calc((100dvh - 260px) * 0.8)); min-width: 260px; aspect-ratio: 4 / 5; margin: 0 auto;
+  border-radius: var(--radius-lg); overflow: hidden; background: #16141a; box-shadow: 0 0 0 1px var(--border);
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; outline: none;
+}
+.pm-stage:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+.pm-stage.is-dragging { cursor: grabbing; }
+.pm-stage-edit, .pm-stage-none { cursor: default; }
+.pm-stage canvas { display: block; width: 100%; height: 100%; font-feature-settings: normal; font-variant-ligatures: normal; font-kerning: auto; }
+.pm-drop {
+  position: absolute; inset: 0; display: grid; place-items: center; background: rgba(23, 21, 26, .6); color: #fff;
+  font-weight: 600; font-size: 15px; border: 2px dashed rgba(255, 255, 255, .8); border-radius: var(--radius-lg);
+}
+.pm-drop[hidden] { display: none; }
+.pm-zones { position: absolute; inset: 0; }
+.pm-zone { position: absolute; cursor: move; touch-action: none; border: 2px dashed rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); background: rgba(110, 150, 255, .1); }
+.pm-zone[data-sel="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.pm-zone-tag { position: absolute; left: 0; top: -20px; font-size: 11px; line-height: 18px; padding: 0 6px; background: rgba(23, 21, 26, .85); color: #fff; border-radius: var(--radius-sm); white-space: nowrap; pointer-events: none; }
+.pm-handle { position: absolute; width: 14px; height: 14px; background: #fff; border: 2px solid var(--primary); border-radius: 3px; }
+.pm-h-nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.pm-h-ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.pm-h-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.pm-h-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
