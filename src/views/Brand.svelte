@@ -1,6 +1,6 @@
 <script>
-  // Brand guide (Soċjali): logos, colours, fonts, formats, templates, a LUT folder, tone and do/don't for the
-  // committee. Kept per profile on this computer (brand/brand.js); files are pasted Google Drive links that the
+  // Brand guide: logos, colours, fonts, formats, templates, a LUT folder, tone and do/don't. Tabs for Soċjetà
+  // (the main brand, with seasonal sub-brands under it) and for each committee's sub-brand (brand/sub-brands.js). Kept per profile on this computer (brand/brand.js); files are pasted Google Drive links that the
   // app only opens (no Drive access, DECISIONS.md 2026-12-07). "Biddel" edits a draft; "Issejvja" stores it.
   // While signed in to the own server the guide is read from /v1/admin/brand-guide and saved back with
   // PUT (partial + revision); a 409 reloads the server copy and lets the user re-apply. Signed out, the
@@ -12,6 +12,8 @@
   import * as Card from '$lib/components/ui/card/index.js';
   import * as Field from '$lib/components/ui/field/index.js';
   import * as Alert from '$lib/components/ui/alert/index.js';
+  import * as Tabs from '$lib/components/ui/tabs/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
   import PenIcon from '@lucide/svelte/icons/pencil';
   import ImageIcon from '@lucide/svelte/icons/image';
   import DownloadIcon from '@lucide/svelte/icons/download';
@@ -28,6 +30,7 @@
   import { request } from '../lib/server/client.js';
   import { defaultProfileId } from '../lib/server/profiles.js';
   import { fromGuide, toPutBody } from './brand/server-brand.js';
+  import { subsKey, parseSubs, newSub, withFallback } from './brand/sub-brands.js';
   import { BRAND_SERVER, serverError } from '../strings.js';
 
   let { active } = $props();
@@ -40,12 +43,44 @@
   let srvError = $state('');
   let srvTried = false;
 
-  const serverMode = $derived(server.signedIn && srv !== null);
+  let subs = $state(parseSubs(ls.get(subsKey(app.profileId), '')));
+  let committee = $state('');         // '' = Soċjetà
+  let season = $state('');            // '' = Soċjetà's main brand
+  let draftName = $state('');
+
+  const current = $derived(committee ? subs.committees.find((x) => x.id === committee) : subs.seasons.find((x) => x.id === season));
+  const isMain = $derived(!current);
+  const isSeason = $derived(!committee && !!current);
+  const serverMode = $derived(server.signedIn && srv !== null && isMain);
   // The server guide has no templates/sizes/LUT/tone fields: while signed out (or while the read
   // failed) the screen renders the local guide, never the server-shaped one.
-  const g = $derived(serverMode ? (draft ?? srv ?? saved) : (draft ?? saved));
+  const main = $derived(serverMode ? (srv ?? saved) : saved);
+  // A season borrows from Soċjetà whatever it lacks; signed in, the colours and fonts are the server's.
+  const seasonView = $derived(isSeason ? withFallback(current.guide, server.signedIn && srv ? { ...saved, colours: srv.colours, fonts: srv.fonts } : saved) : null);
+  const g = $derived(draft ?? (isMain ? main : (seasonView?.guide ?? current.guide)));
+  const borrowed = $derived(!draft && seasonView ? seasonView.from : new Set());
   const editing = $derived(draft !== null);
-  const campaignSwatches = $derived(campaignColours(campaigns));
+  const campaignSwatches = $derived(committee ? [] : campaignColours(campaigns));
+
+  function show(c, s = '') { committee = c; season = s; draft = null; broken = {}; }
+  const storeSubs = () => ls.set(subsKey(app.profileId), JSON.stringify($state.snapshot(subs)));
+  async function addSub(kind) {
+    if (editing) await save();
+    const list = kind === 'committees' ? subs.committees : subs.seasons;
+    const item = newSub(kind === 'committees' ? 'Kumitat ġdid' : 'Staġun ġdid');
+    list.push(item);
+    storeSubs();
+    if (kind === 'committees') show(item.id); else show('', item.id);
+    edit();
+  }
+  async function removeSub() {
+    const { id, name } = current;
+    if (!(await confirm(`Tneħħi “${name}” bil-kontenut kollu tiegħu?`, { yes: 'Neħħi', no: 'Żomm', danger: true }))) return;
+    const kind = committee ? 'committees' : 'seasons';
+    subs[kind] = subs[kind].filter((x) => x.id !== id);
+    storeSubs();
+    show('');
+  }
 
   $effect(() => {
     const id = app.profileId;
@@ -54,7 +89,7 @@
     // when the view opens), the local store when signed out, exactly as before.
     if (server.signedIn && cal.loadedFor !== SERVER_MARKER) untrack(load);
     untrack(() => {
-      if (id !== loadedFor) { loadedFor = id; draft = null; saved = parse(ls.get(storageKey(id), '')); broken = {}; }
+      if (id !== loadedFor) { loadedFor = id; saved = parse(ls.get(storageKey(id), '')); subs = parseSubs(ls.get(subsKey(id), '')); show(''); }
     });
     try { campaigns = server.signedIn ? cal.campaigns : store.list(id).campaigns; } catch { campaigns = []; }
   });
@@ -76,7 +111,7 @@
     });
   });
 
-  const edit = () => { draft = $state.snapshot(g); };
+  const edit = () => { draft = $state.snapshot(current ? current.guide : g); draftName = current?.name ?? ''; };
   // The server's guide holds colours, fonts, logos and one notes text: the built-in starter fills those,
   // and its sizes, do's, don'ts and tone go into the notes text.
   function starterGuide() {
@@ -120,11 +155,17 @@
     }
   }
   function save() {
-    if (serverMode) { saveServer($state.snapshot(draft)); return; }
+    if (serverMode) return saveServer($state.snapshot(draft));
     const d = $state.snapshot(draft);
     const bad = [...d.logos, ...d.templates, ...d.fonts, d.lut].filter((x) => String(x.url ?? '').trim() && !driveLink(x.url)).length;
-    saved = clean(d);
-    ls.set(storageKey(app.profileId), JSON.stringify(saved));
+    if (current) {
+      current.guide = clean(d);
+      current.name = draftName.trim() || current.name;
+      storeSubs();
+    } else {
+      saved = clean(d);
+      ls.set(storageKey(app.profileId), JSON.stringify(saved));
+    }
     draft = null;
     toast(bad ? `Tiżżamm, imma ${bad} link li mhux Google Drive tneħħa.` : 'Il-brand guide tissejvjat.', bad ? 'warn' : 'ok');
   }
@@ -159,10 +200,44 @@
     </div>
   </header>
 
+  <nav class="flex shrink-0 flex-col gap-2" aria-label="Il-marki">
+    <div class="flex flex-wrap items-center gap-2">
+      <Tabs.Root value={committee || 'main'} onValueChange={(v) => show(v === 'main' ? '' : v)}>
+        <Tabs.List class="h-auto! flex-wrap">
+          <Tabs.Trigger value="main" disabled={editing && !!committee}>Soċjetà</Tabs.Trigger>
+          {#each subs.committees as c (c.id)}<Tabs.Trigger value={c.id} disabled={editing && committee !== c.id}>{c.name}</Tabs.Trigger>{/each}
+        </Tabs.List>
+      </Tabs.Root>
+      {#if editing}<Button variant="outline" size="sm" onclick={() => addSub('committees')}><PlusIcon data-icon="inline-start" />Żid kumitat</Button>{/if}
+    </div>
+    {#if !committee && (subs.seasons.length || editing)}
+      <div class="flex flex-wrap items-center gap-2">
+        <Tabs.Root value={season || 'main'} onValueChange={(v) => show('', v === 'main' ? '' : v)}>
+          <Tabs.List variant="line" class="h-auto! flex-wrap">
+            <Tabs.Trigger value="main" disabled={editing && !!season}>Prinċipali</Tabs.Trigger>
+            {#each subs.seasons as x (x.id)}<Tabs.Trigger value={x.id} disabled={editing && season !== x.id}>{x.name}</Tabs.Trigger>{/each}
+          </Tabs.List>
+        </Tabs.Root>
+        {#if editing}<Button variant="outline" size="sm" onclick={() => addSub('seasons')}><PlusIcon data-icon="inline-start" />Żid staġun</Button>{/if}
+      </div>
+    {/if}
+  </nav>
+
+  {#if current && editing}
+    <div class="flex shrink-0 flex-wrap items-end gap-2">
+      <Field.Field class="w-64"><Field.Label for="b-sub">{committee ? 'Isem tal-kumitat' : 'Isem tal-istaġun'}</Field.Label><Input id="b-sub" maxlength="60" bind:value={draftName} /></Field.Field>
+      <Button variant="ghost" class="text-destructive" onclick={removeSub}><TrashIcon data-icon="inline-start" />Neħħi</Button>
+    </div>
+  {/if}
+  {#if current}
+    <p class="text-muted-foreground shrink-0 text-xs">{isSeason ? 'Dak li dan l-istaġun m’għandux tiegħu jidher mill-marka ta’ Soċjetà.' : 'Il-marka ta’ dan il-kumitat.'}{server.signedIn ? ' Is-sub-brands jinżammu f’dan il-kompjuter biss.' : ''}</p>
+  {/if}
+
   <!-- Logos -->
   <section aria-labelledby="b-logos">
-    <h2 id="b-logos" class="text-base font-semibold tracking-tight">Logos</h2>
+    <h2 id="b-logos" class="text-base font-semibold tracking-tight">Logos {@render from('logos')}</h2>
     {#if serverMode}<p class="text-muted-foreground text-xs">{BRAND_SERVER.logos_hint}</p>{/if}
+    {#if !g.logos.length && !editing}<p class="text-muted-foreground">Għad m’hemmx logos. Żidhom bil-Biddel.</p>{/if}
     <div class="grid">
       {#each g.logos as logo, i (logo.id)}
         {@const thumb = serverMode ? '' : thumbnailUrl(logo.url, 400)}
@@ -191,7 +266,8 @@
 
   <!-- Colours -->
   <section aria-labelledby="b-colours">
-    <h2 id="b-colours" class="text-base font-semibold tracking-tight">Kuluri</h2>
+    <h2 id="b-colours" class="text-base font-semibold tracking-tight">Kuluri {@render from('colours')}</h2>
+    {#if !g.colours.length && !editing}<p class="text-muted-foreground">Għad m’hemmx kuluri. Żidhom bil-Biddel.</p>{/if}
     <div class="swatches">
       {#each g.colours as c, i (c.id)}
         {#if editing}
@@ -225,7 +301,8 @@
 
   <!-- Fonts -->
   <section aria-labelledby="b-fonts">
-    <h2 id="b-fonts" class="text-base font-semibold tracking-tight">Fonts</h2>
+    <h2 id="b-fonts" class="text-base font-semibold tracking-tight">Fonts {@render from('fonts')}</h2>
+    {#if !g.fonts.length && !editing}<p class="text-muted-foreground">Għad m’hemmx fonts. Żidhom bil-Biddel.</p>{/if}
     {#each g.fonts as f, i (f.id)}
       {#if editing}
         <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
@@ -251,7 +328,8 @@
   {#if !serverMode}
   <!-- Sizes -->
   <section aria-labelledby="b-sizes">
-    <h2 id="b-sizes" class="text-base font-semibold tracking-tight">Daqsijiet</h2>
+    <h2 id="b-sizes" class="text-base font-semibold tracking-tight">Daqsijiet {@render from('sizes')}</h2>
+    {#if !g.sizes.length && !editing}<p class="text-muted-foreground">Għad m’hemmx daqsijiet. Żidhom bil-Biddel.</p>{/if}
     <div class="sizes">
       {#each g.sizes as s, i (s.id)}
         {#if editing}
@@ -275,7 +353,7 @@
 
   <!-- Templates -->
   <section aria-labelledby="b-templates">
-    <h2 id="b-templates" class="text-base font-semibold tracking-tight">Templates (posters u videos)</h2>
+    <h2 id="b-templates" class="text-base font-semibold tracking-tight">Templates (posters u videos) {@render from('templates')}</h2>
     {#if !g.templates.length && !editing}<p class="text-muted-foreground">Għad m’hemm l-ebda template. Żidhom bil-Biddel.</p>{/if}
     {#each g.templates as t, i (t.id)}
       {#if editing}
@@ -297,7 +375,7 @@
 
   <!-- LUT folder -->
   <section aria-labelledby="b-lut">
-    <h2 id="b-lut" class="text-base font-semibold tracking-tight">Pakkett tal-LUTs</h2>
+    <h2 id="b-lut" class="text-base font-semibold tracking-tight">Pakkett tal-LUTs {@render from('lut')}</h2>
     {#if editing}
       <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="edit-row box">
         <Input aria-label="Isem" bind:value={draft.lut.label} />
@@ -314,7 +392,7 @@
 
   <!-- Tone -->
   <section aria-labelledby="b-tone">
-    <h2 id="b-tone" class="text-base font-semibold tracking-tight">Ton u captions</h2>
+    <h2 id="b-tone" class="text-base font-semibold tracking-tight">Ton u captions {@render from('tone')}</h2>
     {#if editing}
       <Field.Field><Field.Label for="b-voice">Leħen</Field.Label><Textarea id="b-voice" rows={2} bind:value={draft.tone.voice} /></Field.Field>
       <Field.Field><Field.Label for="b-rules">Regoli tal-captions</Field.Label><Textarea id="b-rules" rows={3} bind:value={draft.tone.rules} /></Field.Field>
@@ -334,7 +412,7 @@
 
   <!-- Do / don't -->
   <section aria-labelledby="b-do">
-    <h2 id="b-do" class="text-base font-semibold tracking-tight">Agħmel u tagħmilx</h2>
+    <h2 id="b-do" class="text-base font-semibold tracking-tight">Agħmel u tagħmilx {@render from('dos')}</h2>
     <div class="two">
       {#each [['dos', 'Agħmel', 'ok'], ['donts', 'Tagħmilx', 'danger']] as [k, title, tone] (k)}
         <Card.Root size="sm" class="shrink-0 self-stretch" ><Card.Content class="dd box">
@@ -366,6 +444,10 @@
   </section>
   {/if}
 </div>
+
+{#snippet from(key)}
+  {#if borrowed.has(key)}<Badge variant="secondary" class="ml-1 align-middle">Minn Soċjetà</Badge>{/if}
+{/snippet}
 
 <style>
   .brand { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 32px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }

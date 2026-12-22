@@ -1324,3 +1324,13 @@ The built-in server address is now `https://api.stcatherineband.org.mt` (it was 
 - **Estimate on the export, not in the grid.** The straighten angle is measured from a 480 px copy during the run, not stored, so the export and the grid cannot drift apart over it. Cost: the grid and the cover editor do not show the turn yet.
 - **Crop follows the turn.** A turned picture is cropped to the largest same-aspect rectangle with no black corner; manual insets apply after that. The estimate and the crop limits are starting values, untuned.
 - **Shadows join the look.** Shadows are one more curve in the look (`look_tables_tone` / `lookTables`), so the grid, the export and the cover LUTs keep the same maths.
+
+## 2026-12-22 — The interface is shadcn-svelte, neutral, with red as the only brand colour
+
+The whole app moved to Tailwind 4 and shadcn-svelte components used as documented, with their neutral theme; only `--primary` is Banditur red (light and dark). One global stylesheet (`src/styles/app.css`) replaces the old control classes and colour variables. **Supersedes** the 2026-12-07 palette ("Kwiet Toolbar", warm charcoal) and `tokens.css`.
+- **Hand-built where shadcn has nothing**: month, week and campaign views, Gantt, photo cull grid and cover, Posts canvas, video timelines, Isfond preview, colour picker, and the captions editor, which builds its own markup and so takes the tokens and metrics but not the Svelte components.
+- **Follows the component where it differs**: confirm dialogs no longer close on an outside click.
+
+## 2026-12-22 — Brand guide sub-brands
+
+Soċjetà is the main brand and can have seasonal sub-brands; each committee has a sub-brand of its own (Żgħażagħ and Armar to start; both lists are editable). A season shows Soċjetà's content wherever it has none, so it only holds what changes; a committee borrows nothing. Sub-brands are stored on the computer, apart from the main guide, because the server holds one guide per profile; syncing them needs a server change.
