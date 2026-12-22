@@ -31,6 +31,7 @@
   import { defaultProfileId } from '../lib/server/profiles.js';
   import { fromGuide, toPutBody } from './brand/server-brand.js';
   import { subsKey, parseSubs, newSub, withFallback } from './brand/sub-brands.js';
+  import { SUBS_PATH, migratedKey, fromServerList, fromServerBrand, createBody, patchBody, migrationPlan } from './brand/server-subs.js';
   import { BRAND_SERVER, serverError } from '../strings.js';
 
   let { active } = $props();
@@ -47,6 +48,9 @@
   let committee = $state('');         // '' = Soċjetà
   let season = $state('');            // '' = Soċjetà's main brand
   let draftName = $state('');
+  let subsLoaded = $state(false);     // the committee and season brands are the server's (signed in, read ok)
+  let subsTried = false;
+  const subsOnServer = $derived(server.signedIn && subsLoaded);
 
   const current = $derived(committee ? subs.committees.find((x) => x.id === committee) : subs.seasons.find((x) => x.id === season));
   const isMain = $derived(!current);
@@ -63,11 +67,42 @@
   const campaignSwatches = $derived(committee ? [] : campaignColours(campaigns));
 
   function show(c, s = '') { committee = c; season = s; draft = null; broken = {}; }
-  const storeSubs = () => ls.set(subsKey(app.profileId), JSON.stringify($state.snapshot(subs)));
+  // Signed out the brands live in localStorage; signed in the server's copy is shown and the local one stays as it was.
+  const storeSubs = () => { if (!subsOnServer) ls.set(subsKey(app.profileId), JSON.stringify($state.snapshot(subs))); };
+  // Signed in: the brands of the committees and seasons are the server's, read once per sign-in. The first time,
+  // the ones kept on this computer that the server lacks are uploaded (never again: a brand removed later stays removed).
+  async function loadSubs() {
+    let remote = fromServerList(await request('GET', SUBS_PATH));
+    const flag = migratedKey(app.profileId);
+    if (!ls.get(flag, '')) {
+      const local = parseSubs(ls.get(subsKey(app.profileId), ''));
+      let failed = 0;
+      for (const { kind, sub } of migrationPlan(local, remote)) {
+        try { await request('POST', SUBS_PATH, { body: createBody(kind, sub.name, sub.guide) }); } catch { failed++; }
+      }
+      if (failed) toast(BRAND_SERVER.subs_upload_failed(failed), 'warn');
+      else ls.set(flag, '1');
+      remote = fromServerList(await request('GET', SUBS_PATH));
+    }
+    subs = remote;
+    subsLoaded = true;
+    show('');
+  }
+  async function reloadSubs() {
+    try { subs = fromServerList(await request('GET', SUBS_PATH)); } catch { /* keeps what is shown */ }
+  }
   async function addSub(kind) {
     if (editing) await save();
     const list = kind === 'committees' ? subs.committees : subs.seasons;
-    const item = newSub(kind === 'committees' ? 'Kumitat ġdid' : 'Staġun ġdid');
+    let item = newSub(kind === 'committees' ? 'Kumitat ġdid' : 'Staġun ġdid');
+    if (subsOnServer) {
+      // The name must be free on the server: "Kumitat ġdid 2", …
+      let n = 1;
+      const taken = (t) => list.some((x) => x.name.toLowerCase() === t.toLowerCase());
+      while (taken(n === 1 ? item.name : `${item.name} ${n}`)) n++;
+      if (n > 1) item = { ...item, name: `${item.name} ${n}` };
+      try { item = fromServerBrand(await request('POST', SUBS_PATH, { body: createBody(kind, item.name, item.guide) })); } catch (e) { toast(serverError(e), 'error'); return; }
+    }
     list.push(item);
     storeSubs();
     if (kind === 'committees') show(item.id); else show('', item.id);
@@ -77,6 +112,9 @@
     const { id, name } = current;
     if (!(await confirm(`Tneħħi “${name}” bil-kontenut kollu tiegħu?`, { yes: 'Neħħi', no: 'Żomm', danger: true }))) return;
     const kind = committee ? 'committees' : 'seasons';
+    if (subsOnServer) {
+      try { await request('DELETE', `${SUBS_PATH}/${id}`); } catch (e) { if (e.status !== 404) { toast(serverError(e), 'error'); return; } }
+    }
     subs[kind] = subs[kind].filter((x) => x.id !== id);
     storeSubs();
     show('');
@@ -98,7 +136,16 @@
   $effect(() => {
     if (!active) return;
     untrack(async () => {
-      if (!server.signedIn) { srv = null; srvError = ''; srvTried = false; draft = null; return; }
+      if (!server.signedIn) {
+        const wasServer = subsLoaded;
+        srv = null; srvError = ''; srvTried = false; draft = null; subsTried = false; subsLoaded = false;
+        if (wasServer) { subs = parseSubs(ls.get(subsKey(app.profileId), '')); show(''); }
+        return;
+      }
+      if (!subsTried) {
+        subsTried = true;
+        try { await loadSubs(); } catch (e) { toast(serverError(e), 'error'); }
+      }
       if (srvTried) return;
       srvTried = true;
       try {
@@ -154,8 +201,27 @@
       }
     }
   }
+  async function saveSub(d) {
+    const sub = current;
+    const kind = committee ? 'committees' : 'seasons';
+    try {
+      const name = draftName.trim() || sub.name;
+      const res = fromServerBrand(await request('PATCH', `${SUBS_PATH}/${sub.id}`, { body: patchBody(sub.revision, { name, guide: d }) }));
+      subs[kind] = subs[kind].map((x) => (x.id === res.id ? res : x));
+      draft = null;
+      toast(BRAND_SERVER.saved, 'ok');
+    } catch (e) {
+      if (e.status === 409 && e.code === 'conflict') {
+        // Someone else saved first (or the name is taken): show the server's copy and let the user re-apply.
+        await reloadSubs();
+        draft = null;
+        toast(BRAND_SERVER.sub_conflict, 'warn');
+      } else toast(serverError(e), 'error');
+    }
+  }
   function save() {
     if (serverMode) return saveServer($state.snapshot(draft));
+    if (current && subsOnServer) return saveSub($state.snapshot(draft));
     const d = $state.snapshot(draft);
     const bad = [...d.logos, ...d.templates, ...d.fonts, d.lut].filter((x) => String(x.url ?? '').trim() && !driveLink(x.url)).length;
     if (current) {
@@ -230,7 +296,7 @@
     </div>
   {/if}
   {#if current}
-    <p class="text-muted-foreground shrink-0 text-xs">{isSeason ? 'Dak li dan l-istaġun m’għandux tiegħu jidher mill-marka ta’ Soċjetà.' : 'Il-marka ta’ dan il-kumitat.'}{server.signedIn ? ' Is-sub-brands jinżammu f’dan il-kompjuter biss.' : ''}</p>
+    <p class="text-muted-foreground shrink-0 text-xs">{isSeason ? 'Dak li dan l-istaġun m’għandux tiegħu jidher mill-marka ta’ Soċjetà.' : 'Il-marka ta’ dan il-kumitat.'}{server.signedIn && !subsOnServer ? ' Ma setgħux jinqraw mis-server: jidhru dawk ta’ dan il-kompjuter biss.' : ''}</p>
   {/if}
 
   <!-- Logos -->
