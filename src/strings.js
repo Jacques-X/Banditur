@@ -832,6 +832,8 @@ export const BRAND_SERVER = {
   notes_hint:  'Test wieħed mas-server (daqsijiet, templates u ton ma jgħixux mas-server dan ir-round).',
   logos_hint:  'Is-server jaħżen logos bħala images mill-media library; hawn jidhru biss (label u noti). Biex tiżdied logo, uża l-media library.',
   updated:     (when) => `aġġornat ${when}`,
+  sub_conflict: 'Dan il-brand nbidel minn xi ħadd ieħor jew l-isem diġà jintuża. L-editi ma daħlux — erġa’ bbiddel u issejvja.',
+  subs_upload_failed: (n) => `${n === 1 ? 'Brand wieħed' : `${n} brands`} ta’ dan il-kompjuter ma tellax mas-server. Jerġa’ jiġi provat mal-istess sign-in.`,
 };
 
 // ── Watermark packs mas-server (Marki modal u Settings, missejjħel; views/marka/server-packs.js)
