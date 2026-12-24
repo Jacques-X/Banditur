@@ -49,8 +49,14 @@
 
   let { active } = $props();
 
-  $effect(() => { app.profileId; server.signedIn; untrack(load); });
-  $effect(() => { if (active) untrack(load); });
+  // One read when the source changes (profile, sign-in) or the screen is opened, never two at once.
+  let readFor = '';
+  $effect(() => {
+    const now = `${app.profileId}|${server.signedIn}`;
+    if (!active && now === readFor) return;
+    readFor = now;
+    untrack(load);
+  });
 
   // ── What is on screen ─────────────────────────────────────────────────────
   const range = $derived(rangeFor(cal.view, cal.day));
@@ -204,9 +210,10 @@
     finally { saving = false; }
   }
   /** Delete now, Undo in the toast. While signed in the delete lands on the server (an undo of a
-   *  server row would mean recreating it, so no Undo is offered there). */
+   *  server row would mean recreating it, so no Undo is offered there); the remove itself reads
+   *  the lists again. */
   const deleting = (message, change) => (server.signedIn
-    ? Promise.resolve().then(change).then(load)
+    ? Promise.resolve().then(change)
     : withUndo(CAL_KEY, message, change, load));
   async function remove() {
     const id = inspector.id, series = !!inspector.freq;
