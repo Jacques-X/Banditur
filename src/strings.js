@@ -817,7 +817,7 @@ export const KALENDARJU_SERVER = {
   local_hint:     'Il-kalendarju fuq dan il-kompjuter (mhux missejjħel)',
   load_failed:    'Il-kalendarju mas-server ma setax jinqara.',
   save_failed:    'Issejvja mas-server falliet — il-lista ġiet aġġornata mill-ġdid.',
-  conflict:       'Ibbidel x’imkien ieħor; il-bidla ma daħletx. Erġa’ pprova.',
+  conflict:       'Xi ħadd ieħor biddel l-istess ħaġa, u l-bidla tiegħek ma daħlitx. Jekk terġa’ tissejvja, tibqa’ tiegħek.',
   session_expired: 'Is-session intemmat. Idħol mill-ġdid f’Settings → Server.',
 };
 

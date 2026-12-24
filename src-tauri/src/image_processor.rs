@@ -1157,29 +1157,59 @@ pub(crate) fn crop_fraction(img: &image::RgbImage, c: [f32; 4]) -> image::RgbIma
 ///
 /// Shrink to 480 px, then for each angle from -5° to +5° in 0.25° steps turn the picture and measure the row profile
 /// of its vertical gradient (the variance of the per-row sums, a 6 % border left out). Level horizons and verticals
-/// make that profile peaky. Returns 0 unless the best angle beats level by 5 %. Starting values, untuned.
+/// make that profile peaky. Returns 0 unless the best angle beats level by 5 %. One step past 5° is measured too: a
+/// score still rising there is a slope (a hillside, a street), not a tilt, and the photo is left as it is. Starting
+/// values, untuned. Turns only the rows it measures; same numbers as `rotate_rgb` followed by the luma of each pixel.
 pub(crate) fn straighten_angle(img: &image::RgbImage) -> f32 {
+    const STEP: f32 = 0.25;
+    const STEPS: i32 = 20; // 5°
     let small = image::DynamicImage::ImageRgb8(img.clone()).thumbnail(480, 480).to_rgb8();
-    if small.height() < 16 || small.width() < 16 {
+    let (w, h) = (small.width() as usize, small.height() as usize);
+    if h < 16 || w < 16 {
         return 0.0;
     }
+    let raw = small.as_raw().as_slice();
+    let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
     let score = |deg: f32| -> f64 {
-        let r = rotate_rgb(&small, deg);
         // Only the inscribed rectangle counts: the black corners of the turned picture would add edges of their own.
-        let (w, h) = (r.width() as usize, r.height() as usize);
         let t = inscribed_scale(w as f64, h as f64, deg as f64);
         let (cw, ch) = ((t * (w - 1) as f64).floor() as usize + 1, (t * (h - 1) as f64).floor() as usize + 1);
         let (x0, y0) = ((w - cw) / 2, (h - ch) / 2);
         let (bx, by) = (cw * 6 / 100, ch * 6 / 100);
         let (xs, ys) = (x0 + bx, y0 + by);
         let (xe, ye) = (x0 + cw - bx, y0 + ch - by);
-        let luma = |x: usize, y: usize| {
-            let p = r.get_pixel(x as u32, y as u32);
-            0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64
+        let (s, c) = (deg as f64).to_radians().sin_cos();
+        let luma_row = |y: usize, out: &mut Vec<f64>| {
+            out.clear();
+            let qy = y as f64 - cy;
+            for x in xs..xe {
+                let qx = x as f64 - cx;
+                let (sx, sy) = (cx + qx * c - qy * s, cy + qx * s + qy * c);
+                if sx < 0.0 || sy < 0.0 || sx > (w - 1) as f64 || sy > (h - 1) as f64 {
+                    out.push(0.0);
+                    continue;
+                }
+                let (ix, iy) = (sx as usize, sy as usize);
+                let (jx, jy) = ((ix + 1).min(w - 1), (iy + 1).min(h - 1));
+                let (fx, fy) = (sx - ix as f64, sy - iy as f64);
+                let at = |x: usize, y: usize| &raw[(y * w + x) * 3..][..3];
+                let (a, b, d, e) = (at(ix, iy), at(jx, iy), at(ix, jy), at(jx, jy));
+                let mix = |k: usize| {
+                    let top = a[k] as f64 * (1.0 - fx) + b[k] as f64 * fx;
+                    let bot = d[k] as f64 * (1.0 - fx) + e[k] as f64 * fx;
+                    (top * (1.0 - fy) + bot * fy + 0.5) as u8 as f64
+                };
+                out.push(0.299 * mix(0) + 0.587 * mix(1) + 0.114 * mix(2));
+            }
         };
-        let rows: Vec<f64> = (ys..ye.saturating_sub(1))
-            .map(|y| (xs..xe).map(|x| (luma(x, y + 1) - luma(x, y)).abs()).sum())
-            .collect();
+        let (mut prev, mut next) = (Vec::with_capacity(w), Vec::with_capacity(w));
+        luma_row(ys, &mut prev);
+        let mut rows = Vec::with_capacity(h);
+        for y in ys + 1..ye {
+            luma_row(y, &mut next);
+            rows.push(prev.iter().zip(&next).map(|(p, n)| (n - p).abs()).sum::<f64>());
+            std::mem::swap(&mut prev, &mut next);
+        }
         if rows.is_empty() {
             return 0.0;
         }
@@ -1188,19 +1218,18 @@ pub(crate) fn straighten_angle(img: &image::RgbImage) -> f32 {
         rows.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / n
     };
     let level = score(0.0);
-    let (mut best, mut best_score) = (0.0f32, level);
-    for i in -20..=20 {
-        let a = i as f32 * 0.25;
-        let s = score(a);
+    let (mut best, mut best_score) = (0i32, level);
+    for i in (-STEPS - 1..=STEPS + 1).filter(|i| *i != 0) {
+        let s = score(i as f32 * STEP);
         if s > best_score {
-            best = a;
+            best = i;
             best_score = s;
         }
     }
-    if best == 0.0 || best_score < level * 1.05 {
+    if best.abs() > STEPS || best_score < level * 1.05 {
         0.0
     } else {
-        best
+        best as f32 * STEP
     }
 }
 
@@ -1623,6 +1652,20 @@ mod dedupe_tests {
         assert_eq!(straighten_angle(&stripes), 0.0, "level stripes need no turn");
         let flat = image::RgbImage::from_pixel(200, 120, image::Rgb([128, 128, 128]));
         assert_eq!(straighten_angle(&flat), 0.0);
+    }
+
+    #[test]
+    fn straighten_angle_leaves_a_slope_past_the_limit_alone() {
+        // Soft stripes that lean 7° keep looking better the further they are turned: a slope, not a tilt to correct by 5°.
+        let mut stripes = image::RgbImage::new(480, 320);
+        for (_, y, p) in stripes.enumerate_pixels_mut() {
+            let v = (127.0 + 100.0 * (y as f32 * std::f32::consts::TAU / 80.0).sin()) as u8;
+            *p = image::Rgb([v, v, v]);
+        }
+        let lean = |deg: f32| straighten_angle(&straighten_geometry(&stripes, deg));
+        assert_eq!(lean(7.0), 0.0);
+        assert_eq!(lean(-7.0), 0.0);
+        assert!((lean(4.0) + 4.0).abs() <= 0.5, "a tilt inside the limit is still corrected");
     }
 
     #[test]

@@ -281,15 +281,17 @@ export function toggleItem(taskId, itemId, done) {
  * Save the edit dialog. Sends the revision the dialog was opened with, so a
  * change someone else made meanwhile is not overwritten: that throws an Error
  * with status 409 (the board is re-read first, so the caller can show the
- * newer version and offer to save anyway).
+ * newer version and offer to save anyway). On the server `how.base` (the card as
+ * opened) lets both people's changes stay when they touched different things, and
+ * `how.overwrite` is "save anyway".
  */
-export async function saveTask(taskId, fields, revision) {
+export async function saveTask(taskId, fields, revision, how) {
   if (signedIn() && (fields.budget_cents != null || fields.spent_cents != null))
     localHint('money', XOGHOL_SERVER.local_money);
   pending++;
   try {
     const row = signedIn()
-      ? await serverStore.saveTask(taskId, fields, revision)
+      ? await serverStore.saveTask(taskId, fields, revision, how)
       : await api('/api/tasks', { method: 'PATCH', query: { id: taskId }, body: { ...fields, revision } });
     if (signedIn()) keepLocal(row, fields); // the server answer has no start dates/amounts: keep them on screen
     putTask(row);

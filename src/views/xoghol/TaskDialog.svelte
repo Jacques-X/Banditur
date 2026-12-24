@@ -78,7 +78,7 @@
     }
   }
 
-  async function save(revision = base.revision) {
+  async function save(revision = base.revision, overwrite = false) {
     error = '';
     const budget = eurosToCents(draft.budget);
     const spent = eurosToCents(draft.spent);
@@ -103,7 +103,7 @@
     if (invalid) { error = invalid; return; }
     saving = true;
     try {
-      await saveTask(task.id, body, revision);
+      await saveTask(task.id, body, revision, { base: $state.snapshot(base), overwrite });
       onclose();
     } catch (e) {
       if (e.status === 409 || e.status === 404) {
@@ -145,7 +145,7 @@
           <Alert.Description class="grid gap-2">Xi ħadd ieħor biddel dan il-kompitu waqt li kont qed teditja.
             <div class="flex gap-2">
               <Button variant="outline" size="sm" onclick={takeTheirs}>Ara l-verżjoni tagħhom</Button>
-              <Button variant="outline" size="sm" onclick={() => save(conflict.revision)}>Issejvja tiegħi xorta</Button>
+              <Button variant="outline" size="sm" onclick={() => save(conflict.revision, true)}>Issejvja tiegħi xorta</Button>
             </div>
           </Alert.Description>
         </Alert.Root>

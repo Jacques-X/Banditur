@@ -21,9 +21,13 @@
 // Positions: the app keeps sparse positions (steps of 1024); the server keeps dense 0-based indexes.
 // Writes convert (a move sends the drop index; the caller re-densifies its lists after the answer).
 //
-// A stale revision answers 409: the store re-reads the row and retries once with the fresh revision;
-// a second 409 is thrown (the caller reloads the board). Errors are ApiError from the client.
+// A stale revision answers 409. Moves, renames and dates dragged in the Gantt re-read the row and retry
+// once with the fresh revision (one field, the last one wins); a second 409 is thrown (the caller
+// reloads the board). The edit dialog sends only what changed since it was opened and keeps both
+// people's changes, checklist steps included (lib/server/merge.js); where both changed the same thing
+// it throws the 409 and the dialog asks. The server gives checklist steps no revision. Errors are ApiError from the client.
 import { request as apiRequest, ApiError } from '../../lib/server/client.js';
+import { merge3, changedFields, mergeChecklist } from '../../lib/server/merge.js';
 import { DEFAULT_COLUMNS } from '../../../shared/task-rules.js';
 import { defaultProfileId } from '../../lib/server/profiles.js';
 
@@ -87,16 +91,17 @@ export function cardBody(fields) {
 export function createServerStore({ request = apiRequest } = {}) {
   const prof = () => ({ profile_id: defaultProfileId() });
 
-  /** Every board with its columns and cards, in app shape (one detail read per board). */
+  /** Every board with its columns and cards, in app shape (one detail read per board, all at once). */
   async function load() {
     const list = await request('GET', P, { query: { limit: PAGE } });
+    const all = list?.boards ?? [];
+    const details = await Promise.all(all.map((b) => request('GET', `${P}/${b.id}`, { query: prof() })));
     const boards = [];
     const columns = [];
     const tasks = [];
-    for (const [i, b] of (list?.boards ?? []).entries()) {
-      const detail = await request('GET', `${P}/${b.id}`, { query: prof() });
+    for (const [i, b] of all.entries()) {
       boards.push(boardToRow(b, i));
-      for (const c of detail?.columns ?? []) {
+      for (const c of details[i]?.columns ?? []) {
         columns.push(columnToRow(c));
         for (const card of c.cards ?? []) tasks.push(cardToRow(card));
       }
@@ -138,13 +143,41 @@ export function createServerStore({ request = apiRequest } = {}) {
     }
   }
 
-  /** Save the edit dialog: content, then the place (move route), then the checklist (item routes). */
-  async function saveTask(id, fields, revision) {
-    let row = await patchCard(id, cardBody(fields), revision);
+  /** Save the dialog's content fields. `base`: the card as the dialog was opened. → the server card */
+  async function saveContent(id, fields, revision, base, overwrite) {
+    const read = () => request('GET', cardPath(id), { query: prof() });
+    const was = base ? cardBody(base) : null;
+    const mine = cardBody(fields);
+    let body = was ? changedFields(Object.fromEntries(Object.keys(mine).map((k) => [k, was[k]])), mine) : mine;
+    if (!Object.keys(body).length) return read();
+    try {
+      return await request('PATCH', cardPath(id), { body: { ...body, revision } });
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409 || !was) throw e;
+      const fresh = await read();
+      const now = cardBody(cardToRow(fresh));
+      const { clashes } = merge3(was, body, now);
+      if (clashes.length && !overwrite) throw e;
+      return request('PATCH', cardPath(id), { body: { ...body, revision: fresh.revision } });
+    }
+  }
+
+  /** Save the edit dialog: content, then the place (move route), then the checklist (item routes).
+   *  `base`: the card as the dialog was opened, so what someone else changed since is kept; without it
+   *  a stale revision is refused. `overwrite`: where both changed the same thing, take the dialog's. */
+  async function saveTask(id, fields, revision, { base = null, overwrite = false } = {}) {
+    let row = await saveContent(id, fields, revision, base, overwrite);
     if (fields.column_id && fields.column_id !== row.columnId)
       row = await request('POST', `${cardPath(id)}/move`, { body: { columnId: fields.column_id } }); // position: last
     if (Array.isArray(fields.checklist)) {
-      await syncChecklist(id, fields.checklist, row.checklist ?? []);
+      const current = row.checklist ?? [];
+      let list = fields.checklist;
+      if (base) {
+        const merged = mergeChecklist(base.checklist ?? [], fields.checklist, current);
+        if (merged.clashes.length && !overwrite) throw new ApiError(409, 'conflict', 'a step was renamed by someone else');
+        list = merged.list;
+      }
+      await syncChecklist(id, list, current);
       return cardToRow(await request('GET', cardPath(id), { query: prof() }));
     }
     return cardToRow(row);
