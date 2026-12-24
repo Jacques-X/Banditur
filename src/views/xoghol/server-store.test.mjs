@@ -237,6 +237,65 @@ test('saveTask() syncs the checklist and re-reads the card', async () => {
   assert.equal(row.revision, 5);
 });
 
+// A card kept in memory that answers like the server: a stale revision is a 409, steps have no revision.
+function fakeCard(over = {}) {
+  let card = cardDto(over);
+  const log = [];
+  const request = async (method, path, { body } = {}) => {
+    log.push({ method, path, body });
+    const item = path.split('/checklist/')[1];
+    if (method === 'GET') return structuredClone(card);
+    if (method === 'DELETE') { card.checklist = card.checklist.filter((i) => i.id !== item); return { ok: true }; }
+    if (method === 'POST') { const row = itemDto({ id: `n${card.checklist.length}`, text: body.text, done: body.done }); card.checklist.splice(body.position, 0, row); return row; }
+    if (item) { const row = card.checklist.find((i) => i.id === item); Object.assign(row, body); return { ...row }; }
+    if (body.revision !== card.revision) throw new ApiError(409, 'conflict', 'stale');
+    card = { ...card, ...body, revision: card.revision + 1 };
+    return structuredClone(card);
+  };
+  return { store: createServerStore({ request }), log, get card() { return card; } };
+}
+const opened = (srv) => { const r = cardToRow(structuredClone(srv.card)); return { base: r, form: { title: r.title, notes: r.notes, due_date: r.due_date, label: r.label, checklist: r.checklist.map((x) => ({ ...x })) } }; };
+
+test('two people save the same card: both changes stay, the steps too', async () => {
+  const srv = fakeCard({ labels: ['red', 'extra'] });
+  const ann = opened(srv), me = opened(srv);
+  await srv.store.saveTask('k1', { ...ann.form, notes: 'by Ann', checklist: [{ ...ann.form.checklist[0], done: true }, { id: 'x1', text: 'Ann added', done: false }] }, ann.base.revision, { base: ann.base });
+  await srv.store.saveTask('k1', { ...me.form, title: 'Mine', checklist: [...me.form.checklist, { id: 'x2', text: 'I added', done: false }] }, me.base.revision, { base: me.base });
+  assert.equal(srv.card.title, 'Mine'); assert.equal(srv.card.description, 'by Ann');
+  assert.deepEqual(srv.card.labels, ['red', 'extra'], 'a label the app does not show is left alone');
+  assert.equal(srv.card.checklist[0].done, true, 'the tick stays');
+  assert.deepEqual(srv.card.checklist.map((i) => i.text).sort(), ['Ammont', 'Ann added', 'I added']);
+});
+
+test('both change the same field or step: refused, then "save anyway" keeps mine and the rest of theirs', async () => {
+  const srv = fakeCard();
+  const ann = opened(srv), me = opened(srv);
+  await srv.store.saveTask('k1', { ...ann.form, title: 'Ann', notes: 'by Ann' }, ann.base.revision, { base: ann.base });
+  const mine = { ...me.form, title: 'Mine' };
+  await assert.rejects(srv.store.saveTask('k1', mine, me.base.revision, { base: me.base }), (e) => e.status === 409);
+  assert.equal(srv.card.title, 'Ann');
+  await srv.store.saveTask('k1', mine, srv.card.revision, { base: me.base, overwrite: true });
+  assert.equal(srv.card.title, 'Mine'); assert.equal(srv.card.description, 'by Ann');
+  srv.card.checklist[0].text = 'Ann renamed'; // steps have no revision: no 409 from the server
+  const renamed = { ...me.form, title: 'Mine', notes: 'by Ann', checklist: [{ ...me.form.checklist[0], text: 'I renamed' }] };
+  await assert.rejects(srv.store.saveTask('k1', renamed, srv.card.revision, { base: { ...me.base, title: 'Mine', notes: 'by Ann' } }), (e) => e.status === 409);
+  assert.equal(srv.card.checklist[0].text, 'Ann renamed');
+});
+
+test('load() asks for every board at once', async () => {
+  let open = 0, most = 0;
+  const request = async (method, path) => {
+    if (path === '/v1/admin/boards') return { boards: ['b1', 'b2', 'b3'].map((id) => boardDto({ id })), total: 3 };
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 5));
+    open--;
+    return { columns: [columnDto({ id: `c-${path.split('/').at(-1)}` })] };
+  };
+  const r = await createServerStore({ request }).load();
+  assert.equal(most, 3);
+  assert.deepEqual(r.columns.map((c) => c.id), ['c-b1', 'c-b2', 'c-b3'], 'in board order');
+});
+
 // ── failures ─────────────────────────────────────────────────────────────────
 test('a failure is thrown as ApiError so the caller rolls back and toasts', async () => {
   mockFetch({ 'POST /v1/admin/boards/b1/cards': [reply(400, { error: { code: 'bad_request', message: 'Titlu meħtieġ', fields: { title: 'meħtieġ' } } })] });

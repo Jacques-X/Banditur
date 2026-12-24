@@ -100,7 +100,8 @@ export const campaignOf = (id) => cal.campaigns.find((c) => c.id === id) || null
 // a validation refusal the server lists are reloaded and the caller toasts the Maltese sentence
 // (a 401 means the session expired: sign in again). Where the screen does not hold these lists
 // yet, or a change reaches other rows (a removal unlinks events and posts), the lists are read
-// once again. A refused save (409) is handled by the store: it reloads and retries once.
+// once again. A stale save (409) is handled by the store: it merges
+// both changes, and only a field both changed comes back here as a conflict.
 const LISTS = { event: 'events', campaign: 'campaigns', slot: 'slots', todo: 'todos' };
 function put(kind, row) {
   if (cal.loadedFor !== source()) { load(); return; }
@@ -151,10 +152,11 @@ async function createKind(kind, input) {
   }
   return created(kind, store[STORE[kind].create](app.profileId, { ...input, request_id: crypto.randomUUID() }));
 }
-async function updateKind(kind, id, patch) {
+/** `how.overwrite` (server only): the user was told about a clash and saved again, so theirs wins. */
+async function updateKind(kind, id, patch, how) {
   if (server.signedIn) {
     try {
-      const row = await serverSave(sstore, STORE[kind].update, [id, patch], load);
+      const row = await serverSave(sstore, STORE[kind].update, [id, patch, how], load);
       put(kind, row);
       return row;
     } catch (e) { throw maltese(e); }
@@ -174,14 +176,14 @@ async function removeKind(kind, id) {
   if (kind === 'campaign' && cal.campaign === id) setCampaignFilter('');
 }
 export const createEvent = (input) => createKind('event', input);
-export const updateEvent = (id, patch) => updateKind('event', id, patch);
+export const updateEvent = (id, patch, how) => updateKind('event', id, patch, how);
 export const removeEvent = (id) => removeKind('event', id);
 export const createCampaign = (input) => createKind('campaign', input);
-export const updateCampaign = (id, patch) => updateKind('campaign', id, patch);
+export const updateCampaign = (id, patch, how) => updateKind('campaign', id, patch, how);
 export const removeCampaign = (id) => removeKind('campaign', id);
 export const createSlot = (input) => createKind('slot', input);
-export const updateSlot = (id, patch) => updateKind('slot', id, patch);
+export const updateSlot = (id, patch, how) => updateKind('slot', id, patch, how);
 export const removeSlot = (id) => removeKind('slot', id);
 export const createTodo = (input) => createKind('todo', input);
-export const updateTodo = (id, patch) => updateKind('todo', id, patch);
+export const updateTodo = (id, patch, how) => updateKind('todo', id, patch, how);
 export const removeTodo = (id) => removeKind('todo', id);

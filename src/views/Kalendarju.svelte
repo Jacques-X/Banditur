@@ -49,8 +49,14 @@
 
   let { active } = $props();
 
-  $effect(() => { app.profileId; server.signedIn; untrack(load); });
-  $effect(() => { if (active) untrack(load); });
+  // One read when the source changes (profile, sign-in) or the screen is opened, never two at once.
+  let readFor = '';
+  $effect(() => {
+    const now = `${app.profileId}|${server.signedIn}`;
+    if (!active && now === readFor) return;
+    readFor = now;
+    untrack(load);
+  });
 
   // ── What is on screen ─────────────────────────────────────────────────────
   const range = $derived(rangeFor(cal.view, cal.day));
@@ -144,6 +150,15 @@
       }
     } catch (e) { toast(e.message, 'error'); }
   }
+  // ── Saving an open form ───────────────────────────────────────────────────
+  // Refused because someone else changed the same field: the form stays open and saving it again keeps
+  // this version (the message says so). Keyed by the revision the form was opened with.
+  const refused = new Set();
+  async function saveOpen(update, id, fields, revision) {
+    const form = `${id}@${revision}`;
+    try { return await update(id, { ...fields, revision }, { overwrite: refused.has(form) }); }
+    catch (e) { if (e.status === 409) refused.add(form); throw e; }
+  }
   // ── Event form ────────────────────────────────────────────────────────────
   let inspector = $state(null);
   let saving = false;
@@ -195,7 +210,7 @@
     const body = { title: i.title, allDay: i.allDay, start: i.start, end: i.allDay ? addDays(dayOf(i.start), 1) : shiftWall(i.start, SLOT), location: i.location, description: i.description, repeat: i.freq ? { freq: i.freq, interval: i.interval, until: i.until || null } : null, campaign: i.campaign || '' };
     saving = true;
     try {
-      if (i.mode === 'edit') await updateEvent(i.id, { ...body, revision: i.revision });
+      if (i.mode === 'edit') await saveOpen(updateEvent, i.id, body, i.revision);
       else page = (await createEvent(body))?.id || null;
       toast(i.mode === 'edit' ? 'Avveniment issejvjat.' : 'Avveniment miżjud.', 'ok');
       cal.day = dayOf(body.start);
@@ -204,9 +219,10 @@
     finally { saving = false; }
   }
   /** Delete now, Undo in the toast. While signed in the delete lands on the server (an undo of a
-   *  server row would mean recreating it, so no Undo is offered there). */
+   *  server row would mean recreating it, so no Undo is offered there); the remove itself reads
+   *  the lists again. */
   const deleting = (message, change) => (server.signedIn
-    ? Promise.resolve().then(change).then(load)
+    ? Promise.resolve().then(change)
     : withUndo(CAL_KEY, message, change, load));
   async function remove() {
     const id = inspector.id, series = !!inspector.freq;
@@ -245,7 +261,7 @@
   /** Save the form; returns the saved slot (or null after an error toast). */
   async function storeSlot(f, extra = {}) {
     try {
-      return f.id ? await updateSlot(f.id, { ...slotFields(f), ...extra, revision: f.revision }) : await createSlot({ ...slotFields(f), ...extra });
+      return f.id ? await saveOpen(updateSlot, f.id, { ...slotFields(f), ...extra }, f.revision) : await createSlot({ ...slotFields(f), ...extra });
     } catch (e) { toast(e.message, 'error'); return null; }
   }
   async function saveSlot(f) {
@@ -314,7 +330,7 @@
   async function saveCampaign(f) {
     const fields = { name: f.name, color: f.color, from: f.from, to: f.to, target: f.target, goal: f.goal, notes: f.notes };
     try {
-      const c = f.id ? await updateCampaign(f.id, { ...fields, revision: f.revision }) : await createCampaign(fields);
+      const c = f.id ? await saveOpen(updateCampaign, f.id, fields, f.revision) : await createCampaign(fields);
       toast(f.id ? 'Kampanja issejvjata.' : 'Kampanja miżjuda.', 'ok');
       closePanels();
       campPage = c.id;

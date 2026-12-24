@@ -1,6 +1,6 @@
 // server-store.test.mjs: the local↔server mapping, the list (paging + what the server holds
 // that a local row cannot express), create validation and the idempotency key, the revision
-// rules (a stale 409 reloads the list and retries once), and the signed-out fallback.
+// rules (a stale save keeps both people's changes, or is refused), and the signed-out fallback.
 // Mocked requests; no real server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -174,7 +174,7 @@ test('create validates first (the same Maltese 400 as locally) and sends an Idem
   assert.equal(srv.calls.filter((c) => c.method === 'POST').at(-1).key, uuid, 'a uuid request_id is the idempotency key');
 });
 
-test('update sends the revision; a drag without one reads the row first, so it always lands', async () => {
+test('update sends the revision; a drag has none and always lands', async () => {
   const srv = fakeServer();
   srv.seed('events', dtoBase({ id: 'e1', title: 'Festa', startDate: '2026-11-12', endDate: null, startTime: '19:00', endTime: '21:00', allDay: false, description: '', location: '', status: 'confirmed', campaignId: null, recurrence: null, exceptions: [] }));
   const store = createServerStore({ request: srv.request, uuid: () => 'k' });
@@ -187,28 +187,71 @@ test('update sends the revision; a drag without one reads the row first, so it a
   assert.equal(srv.db.events.get('e1').revision, 3, 'the drag landed without a revision');
 });
 
-test('a stale revision reloads the list and retries once with the fresh revision', async () => {
+const postDto = (extra) => dtoBase({ id: 'p1', title: 'Festa', body: 'old', channel: 'facebook', status: 'idea', scheduledDate: '2026-11-12', scheduledTime: null, campaignId: null, eventId: null, ...extra });
+
+test('two people change different fields of one post: both changes stay', async () => {
   const srv = fakeServer();
-  srv.seed('events', dtoBase({ id: 'e1', title: 'Festa', startDate: '2026-11-12', endDate: null, startTime: '19:00', endTime: '21:00', allDay: false, description: '', location: '', status: 'confirmed', campaignId: null, recurrence: null, exceptions: [] }));
+  srv.seed('posts', postDto());
+  const [ann, me] = [0, 1].map(() => createServerStore({ request: srv.request, uuid: () => 'k' }));
+  const [hers, mine] = [(await ann.list()).slots[0], (await me.list()).slots[0]];
+  await ann.updateSlot('p1', { ...hers, caption: 'by Ann' });
+  const row = await me.updateSlot('p1', { ...mine, title: 'Festa 2026' });
+  assert.equal(row.title, 'Festa 2026'); assert.equal(row.caption, 'by Ann');
+  assert.deepEqual(srv.calls.at(-1).body, { title: 'Festa 2026', revision: 2 }, 'only the change is sent, on the fresh revision');
+});
+
+test('both change the same field: refused with nothing written, and saving again keeps mine', async () => {
+  const srv = fakeServer();
+  srv.seed('posts', postDto());
+  const [ann, me] = [0, 1].map(() => createServerStore({ request: srv.request, uuid: () => 'k' }));
+  const [hers, mine] = [(await ann.list()).slots[0], (await me.list()).slots[0]];
+  await ann.updateSlot('p1', { ...hers, title: 'Ann', time: '10:00' });
+  await assert.rejects(() => me.updateSlot('p1', { ...mine, title: 'Jien' }), (e) => e.status === 409 && e.code === 'conflict');
+  assert.equal(srv.db.posts.get('p1').title, 'Ann');
+  await me.list(); // the failed save reloads the screen; the form still carries its old revision
+  const row = await me.updateSlot('p1', { ...mine, title: 'Jien' }, { overwrite: true });
+  assert.equal(row.title, 'Jien'); assert.equal(row.time, '10:00', 'what I did not touch stays theirs');
+});
+
+test('a stale revision the store never saw is refused, not guessed', async () => {
+  const srv = fakeServer();
+  srv.seed('posts', postDto({ revision: 5 }));
   const store = createServerStore({ request: srv.request, uuid: () => 'k' });
-  // someone changed it behind our back: the stored revision is now 2, my patch carries 1
-  srv.db.events.get('e1').revision = 2;
-  const row = await store.update('e1', { title: 'Minn hawn', revision: 1 });
-  assert.equal(row.title, 'Minn hawn'); assert.equal(row.revision, 3);
-  const patches = srv.calls.filter((c) => c.method === 'PATCH');
-  assert.equal(patches.length, 2, 'one retry');
-  assert.equal(patches.at(-1).body.revision, 2, 'the retry carries the fresh revision from the reloaded list');
-  assert.ok(srv.calls.some((c) => c.method === 'GET' && c.path === '/v1/admin/calendar/events'), 'the list was reloaded before the retry');
+  await assert.rejects(() => store.updateSlot('p1', { title: 'x', revision: 1 }), (e) => e.status === 409);
+  assert.equal(srv.db.posts.get('p1').title, 'Festa');
+});
+
+test('a save is one request, and leaves alone what the app cannot show', async () => {
+  const srv = fakeServer();
+  srv.seed('events', dtoBase({ id: 'e1', title: 'Festa', startDate: '2026-11-12', endDate: null, startTime: '19:00', endTime: '21:00', allDay: false, description: '', location: '', status: 'tentative', campaignId: 'c1', recurrence: null, exceptions: [] }));
+  const store = createServerStore({ request: srv.request, uuid: () => 'k' });
+  const e = (await store.list()).events[0];
+  srv.calls.length = 0;
+  await store.update('e1', { ...e, title: 'Quddiesa' });
+  assert.deepEqual(srv.calls.map((c) => [c.method, c.body]), [['PATCH', { title: 'Quddiesa', revision: 1 }]]);
+  await store.update('e1', { campaign: '', allDay: true, start: '2026-11-12', end: '2026-11-13' });
+  const now = srv.db.events.get('e1');
+  assert.equal(now.campaignId, null, 'taking the campaign off reaches the server');
+  assert.equal(now.startTime, null, 'an all-day event has no times'); assert.equal(now.status, 'tentative');
+});
+
+test('a drag on a stale row lands on top of the other change', async () => {
+  const srv = fakeServer();
+  srv.seed('posts', postDto());
+  const store = createServerStore({ request: srv.request, uuid: () => 'k' });
+  await store.list();
+  srv.db.posts.set('p1', postDto({ revision: 2, body: 'by Ann', scheduledDate: '2026-11-20' }));
+  const row = await store.updateSlot('p1', { day: '2026-11-15' });
+  assert.equal(row.day, '2026-11-15'); assert.equal(row.caption, 'by Ann');
 });
 
 test('a second 409 is thrown; a gone row answers the Maltese 404', async () => {
   const srv = fakeServer();
   srv.seed('events', dtoBase({ id: 'e1', title: 'Festa', startDate: '2026-11-12', endDate: null, startTime: '19:00', endTime: '21:00', allDay: false, description: '', location: '', status: 'confirmed', campaignId: null, recurrence: null, exceptions: [] }));
   const store = createServerStore({ request: srv.request, uuid: () => 'k' });
-  srv.db.events.get('e1').revision = 2;
   // make every PATCH stale: the stored revision keeps moving
   const request = async (method, path, opts) => {
-    if (method === 'PATCH') srv.db.events.get('e1').revision += 1;
+    if (method === 'PATCH') srv.db.events.set('e1', { ...srv.db.events.get('e1'), revision: srv.db.events.get('e1').revision + 1 });
     return srv.request(method, path, opts);
   };
   const stubborn = createServerStore({ request, uuid: () => 'k' });

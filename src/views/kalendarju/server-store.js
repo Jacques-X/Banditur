@@ -5,7 +5,7 @@
 // Mapping (local row shape ↔ server DTO; tested in server-store.test.mjs):
 //  events  ↔ /events   start/end wall strings ↔ startDate/endDate + startTime/endTime (all-day end
 //                          is exclusive locally, inclusive on the server); allDay ↔ allDay;
-//                          repeat ↔ recurrence. The body always carries status 'confirmed' (the app
+//                          repeat ↔ recurrence. A new event goes with status 'confirmed' (the app
 //                          keeps no status); color and exceptions have no local field, so they are
 //                          left out of the body and dropped on read, with poster (the server has
 //                          none). Cancelled events are left out of the list.
@@ -25,10 +25,14 @@
 //
 // Saves are validated first with the shared rules (cleanEvent / cleanCampaign / cleanSlot /
 // cleanTodo), so a bad body answers the same Maltese 400 as the local store. A PATCH carries the
-// revision; a stale one answers 409 — the store reloads that kind's list and retries once with the
-// fresh revision (a second 409 is thrown, the caller reloads and toasts). A patch without a
-// revision (a drag) first reads the row, so a drag always lands.
-import { request as apiRequest } from '../../lib/server/client.js';
+// revision and only the fields that changed, so what the app cannot show (an event's status, a
+// second channel) is left alone. The store remembers the rows it handed out, so a save is one
+// request. A stale revision answers 409: the row is read again and both changes are kept, field by
+// field (lib/server/merge.js). When both changed the same field nothing is written and a 409
+// `conflict` is thrown, unless the save says `overwrite` (the user was told and saved again). A
+// patch without a revision (a drag) always lands: the last one wins.
+import { request as apiRequest, ApiError } from '../../lib/server/client.js';
+import { merge3, changedFields } from '../../lib/server/merge.js';
 import { DEFAULT_PROFILE_ID } from '../../lib/server/profiles.js';
 import { cleanEvent, cleanCampaign, cleanSlot, cleanTodo } from '../../../shared/event-rules.js';
 
@@ -61,7 +65,7 @@ export function eventToServer(row) {
     location: String(row.location ?? '').trim(),
     allDay,
     startDate: String(row.start ?? '').slice(0, 10),
-    // The app keeps no status: every event goes as confirmed (tentative/cancelled are read-only).
+    // The app keeps no status: a new event goes as confirmed; a PATCH never sends it (it never changes here).
     status: 'confirmed',
   };
   if (allDay) out.endDate = notBefore(dayBefore(String(row.end ?? out.startDate)), out.startDate); // local end is exclusive
@@ -191,9 +195,24 @@ const CLEAN = { event: cleanEvent, campaign: cleanCampaign, slot: cleanSlot, tod
 // each cleaner answers under its own key: { event } / { campaign } / { slot } / { todo }
 const CLEAN_KEY = { event: 'event', campaign: 'campaign', slot: 'slot', todo: 'todo' };
 const FROM = { event: eventFromServer, campaign: campaignFromServer, slot: slotFromServer, todo: todoFromServer };
+// Fields that only make sense together: two people changing a start and an end is one clash, not a mix.
+const TOGETHER = { event: [['allDay', 'start', 'end']], campaign: [['from', 'to']], slot: [], todo: [['slot', 'event', 'campaign']] };
 const TO = { event: eventToServer, campaign: campaignToServer, slot: slotToServer, todo: todoToServer };
 
 export function createServerStore({ request = apiRequest, uuid = () => crypto.randomUUID() } = {}) {
+  // The server's rows as they were handed out, by id and revision: the common starting point a stale
+  // save is merged from. A few revisions per row are enough (a form left open while others save).
+  const seen = new Map();
+  function remember(dto) {
+    let revs = seen.get(dto.id);
+    if (!revs) seen.set(dto.id, (revs = new Map()));
+    revs.delete(dto.revision);
+    revs.set(dto.revision, dto);
+    if (revs.size > 8) revs.delete(revs.keys().next().value);
+    return dto;
+  }
+  const latest = (id) => [...(seen.get(id)?.values() ?? [])].at(-1);
+
   /** Every row of one kind, paging until `total`. */
   async function all(kind, query = {}) {
     const out = [];
@@ -201,7 +220,7 @@ export function createServerStore({ request = apiRequest, uuid = () => crypto.ra
     for (;;) {
       const res = await request('GET', PATHS[kind], { query: { ...query, limit: PAGE, offset } });
       const rows = res?.[LIST_KEY[kind]] ?? [];
-      out.push(...rows);
+      out.push(...rows.map(remember));
       if (!rows.length || out.length >= (res?.total ?? out.length)) break;
       offset += rows.length;
     }
@@ -223,35 +242,46 @@ export function createServerStore({ request = apiRequest, uuid = () => crypto.ra
     // The server wants a uuid as the Idempotency-Key; a request_id that is one is used as it is.
     const key = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_id) ? body.request_id : uuid();
     const dto = await request('POST', PATHS[kind], { body: TO[kind](item), idempotencyKey: key });
-    return FROM[kind](dto);
+    return FROM[kind](remember(dto));
   }
 
-  /** patch: the row's fields with the change on top (the caller merges, like the local store
-   *  does), plus `revision` when it was read. Without a revision the row is read first, so a
-   *  drag always lands; a stale revision answers 409 — reload this kind and retry once. */
-  async function update(kind, id, patch) {
-    const cur = await get(kind, id);
-    const merged = { ...cur, ...patch };
-    const revision = patch.revision ?? cur.revision;
-    const send = (rev) => request('PATCH', `${PATHS[kind]}/${id}`, { body: { ...TO[kind](merged), revision: rev } });
-    try {
-      return FROM[kind](await send(revision));
-    } catch (e) {
-      if (e.status !== 409) throw e;
-      const fresh = (await listKind(kind)).find((x) => x.id === id); // reload, retry once
-      if (!fresh) throw fail(404, GONE[kind]);
-      return FROM[kind](await send(fresh.revision));
+  /** patch: the row's fields with the change on top, plus the `revision` the form was opened with
+   *  (none = a drag). `overwrite`: where both sides changed the same field, take this one. */
+  async function update(kind, id, patch, { overwrite = false } = {}) {
+    const { revision, ...mine } = patch;
+    const base = revision === undefined ? latest(id) : seen.get(id)?.get(revision);
+    let on = base ?? await read(kind, id); // the server row the change is written on
+    for (let attempt = 0; ; attempt++) {
+      const now = FROM[kind](on);
+      let next = { ...now, ...mine };
+      if (revision !== undefined && on.revision !== revision) {
+        const { row, clashes } = base ? merge3(FROM[kind](base), mine, now, TOGETHER[kind])
+          : { row: next, clashes: Object.keys(changedFields(now, next)) }; // starting point unknown: any difference may be theirs
+        if (clashes.length && !overwrite) throw new ApiError(409, 'conflict', `changed by someone else: ${clashes.join(', ')}`);
+        next = row;
+      }
+      const body = changedFields(TO[kind](now), TO[kind](next));
+      if (!Object.keys(body).length) return on === base ? FROM[kind](await read(kind, id)) : now; // nothing to write
+      try {
+        return FROM[kind](remember(await request('PATCH', `${PATHS[kind]}/${id}`, { body: { ...body, revision: on.revision } })));
+      } catch (e) {
+        if (e.status === 404) throw fail(404, GONE[kind]);
+        if (e.status !== 409 || attempt) throw e;
+        on = await read(kind, id); // changed meanwhile: once more, on top of the newer row
+      }
     }
   }
 
-  async function get(kind, id) {
+  /** One row as the server has it. */
+  async function read(kind, id) {
     try {
-      return FROM[kind](await request('GET', `${PATHS[kind]}/${id}`));
+      return remember(await request('GET', `${PATHS[kind]}/${id}`));
     } catch (e) {
       if (e.status === 404) throw fail(404, GONE[kind]);
       throw e;
     }
   }
+  const get = async (kind, id) => FROM[kind](await read(kind, id));
 
   /** Deleting twice is fine (as locally): a 404 is not an error here. */
   async function remove(kind, id) {
@@ -260,6 +290,7 @@ export function createServerStore({ request = apiRequest, uuid = () => crypto.ra
     } catch (e) {
       if (e.status !== 404) throw e;
     }
+    seen.delete(id);
     return { ok: true };
   }
 
@@ -272,16 +303,16 @@ export function createServerStore({ request = apiRequest, uuid = () => crypto.ra
     },
     get(id) { return get('event', id); },
     create(profileId, body) { return create('event', body); },
-    update(id, patch) { return update('event', id, patch); },
+    update(id, patch, how) { return update('event', id, patch, how); },
     remove(id) { return remove('event', id); },
     createCampaign: (profileId, body) => create('campaign', body),
-    updateCampaign: (id, patch) => update('campaign', id, patch),
+    updateCampaign: (id, patch, how) => update('campaign', id, patch, how),
     removeCampaign: (id) => remove('campaign', id),
     createSlot: (profileId, body) => create('slot', body),
-    updateSlot: (id, patch) => update('slot', id, patch),
+    updateSlot: (id, patch, how) => update('slot', id, patch, how),
     removeSlot: (id) => remove('slot', id),
     createTodo: (profileId, body) => create('todo', body),
-    updateTodo: (id, patch) => update('todo', id, patch),
+    updateTodo: (id, patch, how) => update('todo', id, patch, how),
     removeTodo: (id) => remove('todo', id),
   };
 }
